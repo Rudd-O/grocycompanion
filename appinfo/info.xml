@@ -1,0 +1,41 @@
+<?xml version="1.0"?>
+<info xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	  xsi:noNamespaceSchemaLocation="https://apps.nextcloud.com/schema/apps/info.xsd">
+	<id>grocyimporter</id>
+	<name>Grocy Importer</name>
+	<summary>Bulk-import your Grocy purchase queue into Grocy as stock entries</summary>
+	<description>
+		Bulk-import your shopping lists and deliveries into Grocy as stock
+		entries — directly from Nextcloud, with an on-screen preview of every
+		request before anything is written. Grocy Importer keeps a per-user
+		import queue — a grid of rows (product, quantity, unit, location,
+		note) you type, with typeahead for your Grocy's products, units and
+		locations — and transfers them to a Grocy instance as stock entries
+		(product lots, transaction_type: purchase). The whole cycle happens
+		inside Nextcloud: type the rows, preview the plan and every request
+		that would be sent (API key masked), then import with one button and
+		live per-row progress, removing the imported rows from the queue by
+		default. Validation is strict and all-or-nothing, with every problem
+		listed; quantities use exact decimal arithmetic (bcmath, never
+		floats). Configuration is per user (Grocy base URL and API key in
+		Nextcloud's personal settings).
+	</description>
+	<version>1.1.3</version>
+	<licence>agpl3</licence>
+	<author>Grocy Importer contributors</author>
+	<namespace>GrocyImporter</namespace>
+	<category>integration</category>
+	<bugs>https://github.com/grocy-bulk-importer/grocy-bulk-importer/issues</bugs>
+	<dependencies>
+		<php min-version="8.1"/>
+		<nextcloud min-version="30" max-version="35"/>
+	</dependencies>
+	<navigations>
+		<navigation>
+			<name>Grocy Importer</name>
+			<route>grocyimporter.page.index</route>
+			<icon>app-dark.svg</icon>
+			<order>15</order>
+		</navigation>
+	</navigations>
+</info>

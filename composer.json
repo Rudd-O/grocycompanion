@@ -1,0 +1,31 @@
+{
+	"name": "nextcloud/grocyimporter",
+	"description": "Bulk-import a per-user import queue into Grocy as stock entries (Nextcloud app)",
+	"type": "project",
+	"license": "AGPL-3.0-or-later",
+	"require": {
+		"php": ">=8.1",
+		"ext-bcmath": "*"
+	},
+	"require-dev": {
+		"nextcloud/ocp": "^34.0",
+		"phpunit/phpunit": "^10.5"
+	},
+	"config": {
+		"platform": {
+			"php": "8.1"
+		}
+	},
+	"scripts": {
+		"test:unit": "phpunit --testsuite Unit",
+		"test:integration": "phpunit -c phpunit-integration.xml",
+		"test:functional": "phpunit -c phpunit-functional.xml",
+		"test:php": "php tests/run.php"
+	},
+	"autoload-dev": {
+		"psr-4": {
+			"OCA\\GrocyImporter\\Tests\\": "tests/",
+			"OCP\\": "vendor/nextcloud/ocp/OCP/"
+		}
+	}
+}

@@ -1,0 +1,413 @@
+/* SPDX-FileCopyrightText: 2026 Grocy Importer contributors
+ * SPDX-License-Identifier: AGPL-3.0-or-later */
+
+.grocyimporter {
+	padding: 16px 24px 24px;
+	max-width: 1100px;
+	margin: 0 auto;
+}
+
+.grocyimporter__header {
+	display: flex;
+	align-items: flex-end;
+	justify-content: space-between;
+	gap: 16px;
+	flex-wrap: wrap;
+	margin-bottom: 16px;
+}
+
+.grocyimporter__subtitle {
+	margin: 4px 0 0;
+	color: var(--color-text-maxcontrast);
+	opacity: 0.7;
+}
+
+.grocyimporter__actions {
+	display: flex;
+	gap: 8px;
+}
+
+.grocyimporter__section {
+	margin-top: 20px;
+}
+
+.grocyimporter__needs-config {
+	margin-bottom: 16px;
+	padding: 12px 16px;
+	background: var(--color-background-dark);
+	border-radius: var(--border-radius-large);
+	max-width: 640px;
+}
+
+.grocyimporter__needs-config p {
+	margin: 8px 0;
+}
+
+.grocyimporter__needs-config-missing {
+	margin: 8px 0;
+	padding-left: 24px;
+}
+
+.grocyimporter__needs-config-missing li {
+	margin: 4px 0;
+}
+
+.grocyimporter__needs-config-fallback {
+	opacity: 0.75;
+}
+
+.grocyimporter__import-in-progress {
+	margin-bottom: 16px;
+	padding: 12px 16px;
+	max-width: 640px;
+	background: var(--color-background-dark);
+	border-inline-start: 3px solid var(--color-warning, #ee2a76);
+	border-radius: var(--border-radius-large);
+}
+
+.grocyimporter__progress-bar {
+	height: 8px;
+	margin: 8px 0 12px;
+	background: var(--color-background-dark);
+	border-radius: var(--border-radius-large);
+	overflow: hidden;
+}
+
+.grocyimporter__progress-bar-fill {
+	height: 100%;
+	background: var(--color-primary-element);
+	transition: width 0.3s ease;
+}
+
+.grocyimporter__progress-bar--failed .grocyimporter__progress-bar-fill {
+	background: var(--color-error);
+}
+
+.grocyimporter__progress-rows {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.grocyimporter__progress-row {
+	display: flex;
+	align-items: flex-start;
+	gap: 10px;
+	padding: 8px 12px;
+	background: var(--color-background-dark);
+	border-radius: var(--border-radius-large);
+}
+
+.grocyimporter__progress-state {
+	flex: 0 0 auto;
+	width: 20px;
+	height: 20px;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	font-weight: bold;
+}
+
+.grocyimporter__progress-row--imported .grocyimporter__progress-state,
+.grocyimporter__progress-row--deleted .grocyimporter__progress-state {
+	color: var(--color-success);
+}
+
+.grocyimporter__progress-row--import_failed .grocyimporter__progress-state,
+.grocyimporter__progress-row--delete_failed .grocyimporter__progress-state {
+	color: var(--color-error);
+}
+
+.grocyimporter__progress-line {
+	flex: 1 1 auto;
+	font-family: var(--font-monospace, monospace);
+	font-size: 0.9em;
+	white-space: pre-wrap;
+	word-break: break-word;
+}
+
+.grocyimporter__progress-status {
+	flex: 0 0 auto;
+	white-space: nowrap;
+	font-size: 0.9em;
+	opacity: 0.75;
+}
+
+.grocyimporter__progress-row--imported .grocyimporter__progress-status,
+.grocyimporter__progress-row--deleted .grocyimporter__progress-status {
+	color: var(--color-success);
+	opacity: 1;
+}
+
+.grocyimporter__progress-row--import_failed .grocyimporter__progress-status,
+.grocyimporter__progress-row--delete_failed .grocyimporter__progress-status {
+	color: var(--color-error);
+	opacity: 1;
+}
+
+.grocyimporter__progress-error {
+	flex-basis: 100%;
+	margin-top: 2px;
+	color: var(--color-error);
+	font-size: 0.9em;
+}
+
+.grocyimporter__progress-requests {
+	margin-top: 12px;
+}
+
+.grocyimporter__onboarding-steps {
+	margin: 8px 0;
+	padding-left: 24px;
+}
+
+.grocyimporter__onboarding-steps li {
+	margin: 4px 0;
+}
+
+.grocyimporter__settings-form {
+	display: flex;
+	flex-direction: column;
+	gap: 16px;
+	max-width: 640px;
+}
+
+.grocyimporter__settings-actions {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+
+.grocyimporter__settings-help {
+	margin-top: 8px;
+	max-width: 640px;
+}
+
+.grocyimporter__settings-help > summary {
+	cursor: pointer;
+	user-select: none;
+	font-weight: var(--font-weight-heading, 600);
+	color: var(--color-text-maxcontrast);
+}
+
+.grocyimporter__settings-help-note {
+	margin-top: 8px;
+	color: var(--color-text-maxcontrast);
+	opacity: 0.75;
+}
+
+.grocyimporter__config-ok {
+	color: var(--color-success);
+}
+
+.grocyimporter__config-error {
+	color: var(--color-error);
+}
+
+.grocyimporter__spinner {
+	margin-right: 8px;
+}
+
+.grocyimporter__requests-toggle {
+	cursor: pointer;
+	user-select: none;
+}
+
+.grocyimporter__requests {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.grocyimporter__request {
+	background: var(--color-background-dark);
+	border-radius: var(--border-radius-large);
+	padding: 8px 12px;
+	overflow-x: auto;
+}
+
+.grocyimporter__request-line {
+	font-family: var(--font-monospace, monospace);
+	font-weight: bold;
+}
+
+.grocyimporter__request-method {
+	color: var(--color-primary-element);
+	margin-right: 8px;
+}
+
+.grocyimporter__request-url {
+	color: var(--color-text);
+}
+
+.grocyimporter__request-header,
+.grocyimporter__request-body,
+.grocyimporter__request-note {
+	margin: 4px 0 0;
+	font-family: var(--font-monospace, monospace);
+	font-size: 0.9em;
+	white-space: pre-wrap;
+	word-break: break-all;
+}
+
+.grocyimporter__request-note {
+	color: var(--color-text-maxcontrast);
+	opacity: 0.7;
+	font-family: inherit;
+	white-space: normal;
+}
+
+.grocyimporter__plan-table-wrapper {
+	overflow-x: auto;
+}
+
+.grocyimporter__plan-table {
+	width: 100%;
+	border-collapse: collapse;
+}
+
+.grocyimporter__plan-table th,
+.grocyimporter__plan-table td {
+	text-align: left;
+	padding: 6px 10px;
+	border-bottom: 1px solid var(--color-border);
+	white-space: nowrap;
+}
+
+.grocyimporter__note {
+	white-space: normal;
+	min-width: 160px;
+}
+
+.grocyimporter__errors {
+	margin: 0;
+	padding-left: 20px;
+}
+
+.grocyimporter__log {
+	background: var(--color-background-dark);
+	border-radius: var(--border-radius-large);
+	padding: 12px;
+	white-space: pre-wrap;
+}
+
+.grocyimporter__run {
+	margin-top: 24px;
+	display: flex;
+	align-items: center;
+	gap: 16px;
+	flex-wrap: wrap;
+}
+
+/* --- Import queue grid ---------------------------------------------------- */
+
+.grocyimporter__queue-section {
+	margin-top: 8px;
+}
+
+.grocyimporter__queue-heading {
+	display: flex;
+	align-items: baseline;
+	gap: 12px;
+}
+
+.grocyimporter__save-state {
+	font-size: 13px;
+	color: var(--color-text-maxcontrast);
+	opacity: 0.7;
+}
+
+.grocyimporter__save-state--error {
+	color: var(--color-error);
+	opacity: 1;
+}
+
+.grocyimporter__reference-error,
+.grocyimporter__reference-loading {
+	margin: 8px 0 0;
+	font-size: 13px;
+	color: var(--color-text-maxcontrast);
+	opacity: 0.7;
+}
+
+.grocyimporter__grid {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+}
+
+.grocyimporter__grid-row {
+	display: grid;
+	grid-template-columns: minmax(160px, 2fr) minmax(90px, 1fr) minmax(100px, 1fr) minmax(130px, 1.4fr) minmax(130px, 1.4fr);
+	gap: 6px;
+	align-items: start;
+}
+
+.grocyimporter__grid-head .grocyimporter__grid-cell {
+	font-size: 12px;
+	font-weight: 600;
+	color: var(--color-text-maxcontrast);
+	opacity: 0.7;
+	padding: 2px 8px 0;
+}
+
+.grocyimporter__grid-cell {
+	position: relative;
+}
+
+.grocyimporter__grid-input {
+	box-sizing: border-box;
+	width: 100%;
+	padding: 8px 10px;
+	font-size: 14px;
+	line-height: 1.4;
+	color: var(--color-main-text);
+	background: var(--color-main-background);
+	border: 1px solid var(--color-border-dark);
+	border-radius: var(--border-radius-large);
+	outline: none;
+}
+
+.grocyimporter__grid-input:focus {
+	border-color: var(--color-primary);
+	box-shadow: 0 0 0 2px var(--color-primary-light);
+}
+
+/* The cell that owns the open dropdown: a marker that a suggestion is
+   waiting (ENTER or TAB commits the most likely one). */
+.grocyimporter__grid-input--suggesting {
+	background: var(--color-background-hover);
+}
+
+.grocyimporter__typeahead {
+	position: absolute;
+	top: calc(100% + 2px);
+	left: 0;
+	right: 0;
+	z-index: 10;
+	max-height: 260px;
+	overflow-y: auto;
+	background: var(--color-main-background);
+	border: 1px solid var(--color-border-dark);
+	border-radius: var(--border-radius-large);
+	box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+	padding: 2px;
+}
+
+.grocyimporter__typeahead-item {
+	padding: 6px 10px;
+	font-size: 14px;
+	border-radius: var(--border-radius-small);
+	cursor: pointer;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.grocyimporter__typeahead-item--active {
+	background: var(--color-primary-element);
+	color: var(--color-primary-text);
+}

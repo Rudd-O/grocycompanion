@@ -1,0 +1,195 @@
+#!/usr/bin/env bash
+#
+# SPDX-FileCopyrightText: 2026 Grocy Importer contributors
+# SPDX-License-Identifier: AGPL-3.0-or-later
+#
+# Seed a Grocy instance with the reference data the grocyimporter test
+# suites expect (units, locations, products, QU conversions, test API
+# key). Idempotent: safe to run repeatedly; existing objects are
+# detected by name and skipped.
+#
+# How it works:
+#   1. Wait until Grocy answers HTTP on its login page.
+#   2. Run ci/grocy-bootstrap.php INSIDE the grocy container: a fresh
+#      container never reaches grocy's PHP root route (the web root
+#      serves the SPA directly for "/"), so its database stays empty
+#      until the schema migration runs — the bootstrap is that
+#      trigger, and it also installs the fixed test API key when the
+#      api_keys table is empty.
+#   3. Hand the database file back to the app user (the bootstrap runs
+#      as root, the grocy web app runs as the image's app user).
+#   4. Create everything else through the REST API.
+#
+# A fresh grocy ships with the units Piece/Pack, the location Fridge
+# and one admin user — and nothing else. grocy auto-creates the
+# inverse of every QU conversion, so only one direction per pair is
+# seeded.
+#
+# Environment (all optional):
+#   RUNTIME          container runtime: docker or podman (default: whichever
+#                    of the two is on PATH)
+#   GROCY_CONTAINER  grocy container name (default: grocy)
+#   GROCY_HOST       URL the grocy web app answers on (default:
+#                    http://localhost:8090)
+#   GROCY_SEED_KEY   API key to install when none exists (default: the fixed
+#                    value the test suites already use)
+#   GROCY_WAIT_S     seconds to wait for grocy to boot (default: 300)
+
+set -euo pipefail
+
+GROCY_CONTAINER="${GROCY_CONTAINER:-grocy}"
+GROCY_HOST="${GROCY_HOST:-http://localhost:8090}"
+GROCY_SEED_KEY="${GROCY_SEED_KEY:-1c7ff45ddc8c3661735bd201787fa0c09acf043420392801}"
+GROCY_WAIT_S="${GROCY_WAIT_S:-300}"
+
+# --- container runtime -------------------------------------------------------
+RUNTIME="${RUNTIME:-}"
+if [ -z "$RUNTIME" ]; then
+	if command -v podman >/dev/null; then
+		RUNTIME=podman
+	elif command -v docker >/dev/null; then
+		RUNTIME=docker
+	else
+		echo "error: neither podman nor docker found — set RUNTIME" >&2
+		exit 1
+	fi
+fi
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+# REST call with the seeded key; prints the response body.
+rest() {
+	local method="$1" path="$2" body="${3:-}"
+	if [ "$method" = "GET" ]; then
+		curl -fsS "$GROCY_HOST$path" -H "GROCY-API-KEY: $GROCY_SEED_KEY"
+	else
+		curl -fsS -X "$method" "$GROCY_HOST$path" \
+			-H "GROCY-API-KEY: $GROCY_SEED_KEY" \
+			-H 'Content-Type: application/json' \
+			-d "$body"
+	fi
+}
+
+# --- wait for the web app ----------------------------------------------------
+echo "seed-grocy: waiting for $GROCY_HOST …"
+deadline=$(( $(date +%s) + GROCY_WAIT_S ))
+while :; do
+	code="$(curl -s -o /dev/null -w '%{http_code}' "$GROCY_HOST/login" || true)"
+	case "$code" in
+	200 | 302)
+		break
+		;;
+	esac
+	if [ "$(date +%s)" -ge "$deadline" ]; then
+		echo "error: grocy did not come up at $GROCY_HOST within ${GROCY_WAIT_S}s" >&2
+		exit 1
+	fi
+	sleep 2
+done
+
+# --- in-container bootstrap: migration + API key ------------------------------
+"$RUNTIME" cp "$SCRIPT_DIR/grocy-bootstrap.php" "$GROCY_CONTAINER:/tmp/grocy-bootstrap.php"
+"$RUNTIME" exec "$GROCY_CONTAINER" php /tmp/grocy-bootstrap.php
+
+# The bootstrap ran as root; give the database (and any journal/WAL
+# sidecars) back to the app user so the web app can write to it.
+"$RUNTIME" exec "$GROCY_CONTAINER" sh -c '
+	for f in /config/data/grocy.db /config/data/grocy.db-journal /config/data/grocy.db-wal; do
+		if [ -e "$f" ]; then
+			chown --reference=/config/data/config.php "$f"
+		fi
+	done
+'
+
+# --- REST seed (idempotent by name) -------------------------------------------
+echo "seed-grocy: seeding $GROCY_HOST …"
+
+# -- units ---------------------------------------------------------------------
+UNITS_JSON="$(rest GET /api/objects/quantity_units)"
+unit_id() { jq -r --arg n "$1" '.[] | select(.name == $n) | .id' <<<"$UNITS_JSON"; }
+
+declare -A UNIT_ID
+for name in g kg ml l pcs; do
+	id="$(unit_id "$name")"
+	if [ -z "$id" ]; then
+		id="$(rest POST /api/objects/quantity_units "{\"name\":\"$name\"}" | jq -r '.created_object_id')"
+		echo "  created unit $name (id $id)"
+	fi
+	UNIT_ID[$name]="$id"
+done
+
+# -- locations -------------------------------------------------------------------
+LOCATIONS_JSON="$(rest GET /api/objects/locations)"
+loc_id() { jq -r --arg n "$1" '.[] | select(.name == $n) | .id' <<<"$LOCATIONS_JSON"; }
+
+FRIDGE_ID="$(loc_id Fridge)"
+if [ -z "$FRIDGE_ID" ]; then
+	echo "error: built-in location 'Fridge' missing — not a vanilla grocy?" >&2
+	exit 1
+fi
+FREEZER_ID="$(loc_id Freezer)"
+if [ -z "$FREEZER_ID" ]; then
+	FREEZER_ID="$(rest POST /api/objects/locations '{"name":"Freezer","is_freezer":true}' | jq -r '.created_object_id')"
+	echo "  created location Freezer (id $FREEZER_ID)"
+fi
+PANTRY_ID="$(loc_id Pantry)"
+if [ -z "$PANTRY_ID" ]; then
+	PANTRY_ID="$(rest POST /api/objects/locations '{"name":"Pantry"}' | jq -r '.created_object_id')"
+	echo "  created location Pantry (id $PANTRY_ID)"
+fi
+
+# -- products ----------------------------------------------------------------------
+# qu_id_purchase is NOT NULL in the schema, so every product payload carries
+# the full quantity-unit set.
+PRODUCTS_JSON="$(rest GET /api/objects/products)"
+prod_id() { jq -r --arg n "$1" '.[] | select(.name == $n) | .id' <<<"$PRODUCTS_JSON"; }
+
+# Prints the product id to stdout (logging goes to stderr).
+product_id() {
+	local name="$1" unit="$2" location="$3" existing id
+	existing="$(prod_id "$name")"
+	if [ -n "$existing" ]; then
+		echo "$existing"
+		return
+	fi
+	id="$(rest POST /api/objects/products \
+		"{\"name\":\"$name\",\"qu_id_purchase\":${UNIT_ID[$unit]},\"qu_id_stock\":${UNIT_ID[$unit]},\"qu_id_consume\":${UNIT_ID[$unit]},\"qu_id_price\":${UNIT_ID[$unit]},\"location_id\":$location}" \
+		| jq -r '.created_object_id')"
+	echo "  created product $name (id $id)" >&2
+	echo "$id"
+}
+
+APPLE_ID="$(product_id Apple g "$FRIDGE_ID")"
+MILK_ID="$(product_id Milk ml "$FRIDGE_ID")"
+BUTTER_ID="$(product_id Butter g "$PANTRY_ID")"
+EGG_ID="$(product_id Egg pcs "$FRIDGE_ID")"
+
+# -- QU conversions ------------------------------------------------------------------
+CONV_JSON="$(rest GET /api/objects/quantity_unit_conversions)"
+have_conv() {
+	jq -r --argjson p "$1" --argjson f "$2" \
+		' [.[] | select((.product_id | tostring) == ($p | tostring) and (.from_qu_id | tostring) == ($f | tostring))] | length ' \
+		<<<"$CONV_JSON"
+}
+
+add_conv() {
+	local product="$1" from="$2" to="$3" factor="$4" label="$5"
+	# grocy auto-creates the inverse; seeding it would fail.
+	[ "$(have_conv "$product" "$from")" -gt 0 ] && return
+	rest POST /api/objects/quantity_unit_conversions \
+		"{\"product_id\":$product,\"from_qu_id\":$from,\"to_qu_id\":$to,\"factor\":$factor}" >/dev/null
+	echo "  created conversion $label (grocy auto-creates the inverse)"
+}
+
+add_conv "$APPLE_ID" "${UNIT_ID[kg]}" "${UNIT_ID[g]}" 1000 "kg->g (Apple)"
+add_conv "$MILK_ID" "${UNIT_ID[l]}" "${UNIT_ID[ml]}" 1000 "l->ml (Milk)"
+
+# --- verification summary -------------------------------------------------------------
+echo "seed-grocy: seed complete — final state at $GROCY_HOST:"
+jq -r '.[] | "  unit       \(.id)\t\(.name)"' <<<"$(rest GET /api/objects/quantity_units)" | sort
+jq -r '.[] | "  location   \(.id)\t\(.name) (freezer: \(.is_freezer))"' \
+	<<<"$(rest GET /api/objects/locations)" | sort
+jq -r '.[] | "  product    \(.id)\t\(.name) (consume unit \(.qu_id_consume))"' \
+	<<<"$(rest GET /api/objects/products)" | sort
+jq -r '.[] | "  conversion \(.id)\tproduct \(.product_id): \(.from_qu_id) -> \(.to_qu_id) x\(.factor)"' \
+	<<<"$(rest GET /api/objects/quantity_unit_conversions)" | sort
+echo "seed-grocy: done (API key: $GROCY_SEED_KEY)"

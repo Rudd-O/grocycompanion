@@ -1,0 +1,34 @@
+{
+	"name": "grocyimporter",
+	"version": "1.1.3",
+	"description": "Bulk-import a per-user import queue into Grocy as stock entries (Nextcloud app)",
+	"license": "AGPL-3.0-or-later",
+	"private": true,
+	"type": "module",
+	"scripts": {
+		"build": "vite build --mode production && vite build --mode production --config vite.settings.config.js",
+		"dev": "vite build --mode development && vite build --mode development --config vite.settings.config.js",
+		"lint": "eslint src --ext .js,.vue",
+		"test:e2e": "playwright test"
+	},
+	"dependencies": {
+		"@nextcloud/dialogs": "^8.0.0",
+		"@nextcloud/files": "^4.1.1",
+		"@nextcloud/initial-state": "^3.0.0",
+		"@nextcloud/vue": "^9.14.1",
+		"vue": "^3.5.13"
+	},
+	"devDependencies": {
+		"@playwright/test": "^1.65.1",
+		"@vitejs/plugin-vue": "^6.0.0",
+		"vite": "^6.4.6"
+	},
+	"overrides": {
+		"webdav": {
+			"minimatch": "^11.0.1"
+		}
+	},
+	"engines": {
+		"node": ">=22"
+	}
+}

@@ -1,0 +1,66 @@
+# L0 — static checks. Adapted from the nextcloud/server template
+# .github/workflows/lint-php.yml (MIT): PHP syntax lint on a version
+# matrix (the app supports Nextcloud 30 → PHP 8.1 up to 35), plus the
+# front-end build as the JavaScript check (no eslint is configured —
+# a clean Vite build is the JS gate).
+
+name: Lint
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lint-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  php:
+    name: PHP ${{ matrix.php-version }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # App range: PHP >= 8.1 (NC 30) … 8.3 (NC 34/35).
+        php-version: ['8.1', '8.3']
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up PHP ${{ matrix.php-version }}
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        timeout-minutes: 5
+        with:
+          php-version: ${{ matrix.php-version }}
+          coverage: none
+
+      - name: Lint (php -l on every file)
+        run: make lint
+
+  js:
+    name: JS build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Install dependencies and build
+        run: |
+          npm ci
+          npm run build

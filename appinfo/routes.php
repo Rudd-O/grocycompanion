@@ -1,0 +1,23 @@
+<?php
+
+declare(strict_types=1);
+
+/**
+ * SPDX-FileCopyrightText: 2026 Grocy Importer contributors
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+return [
+	'routes' => [
+		['name' => 'page#index', 'url' => '/', 'verb' => 'GET'],
+		['name' => 'settings#getConfig', 'url' => '/config', 'verb' => 'GET'],
+		['name' => 'settings#saveConfig', 'url' => '/config', 'verb' => 'POST'],
+		['name' => 'grocy#preview', 'url' => '/preview', 'verb' => 'GET'],
+		['name' => 'grocy#import', 'url' => '/import', 'verb' => 'POST'],
+		['name' => 'grocy#state', 'url' => '/state', 'verb' => 'GET'],
+		['name' => 'grocy#progress', 'url' => '/progress', 'verb' => 'GET'],
+		['name' => 'grocy#reference', 'url' => '/reference', 'verb' => 'GET'],
+		['name' => 'grocy#rows', 'url' => '/rows', 'verb' => 'GET'],
+		['name' => 'grocy#saveRows', 'url' => '/rows', 'verb' => 'POST'],
+	],
+];

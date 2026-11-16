@@ -1,0 +1,125 @@
+# L1+L2+L3 — PHPUnit across the supported Nextcloud range (30…35,
+# sqlite, matching the app's info.xml). Adapted from the nextcloud/server
+# template .github/workflows/phpunit-sqlite.yml (MIT).
+#
+# Stack per matrix leg (mirrors the local `make nc-up && make grocy-up`):
+#   nextcloud  docker.io/nextcloud:<nc> with the entrypoint's auto-install
+#              env (NEXTCLOUD_ADMIN_USER/PASSWORD + SQLITE_DATABASE — the
+#              SQLITE var is what actually triggers the install)
+#   grocy      lscr.io/linuxserver/grocy, seeded by ci/seed-grocy.sh
+#              (migration + reference data + the fixed test API key)
+# Both services share the Actions network, so the Nextcloud container
+# reaches Grocy by service name — http://grocy — exactly like the local
+# grocy-net stack. The test-suite defaults already match this layout
+# (localhost:8080 / localhost:8090 / admin / grocy-test-2026), so no
+# environment overrides are needed.
+#
+# Layers:
+#   in container:  L1 unit (OCP stubs) + L2 integration (real server)
+#   on the host:   L3 functional (real HTTP, verified on the Grocy side)
+
+name: PHPUnit SQLite
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: phpunit-sqlite-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  phpunit:
+    name: Nextcloud ${{ matrix.nc }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        nc: [30, 31, 32, 33, 34, 35]
+
+    services:
+      nextcloud:
+        image: docker.io/nextcloud:${{ matrix.nc }} # zizmor: ignore[unpinned-images]
+        env:
+          NEXTCLOUD_ADMIN_USER: admin
+          NEXTCLOUD_ADMIN_PASSWORD: grocy-test-2026
+          SQLITE_DATABASE: owncloud.db
+        ports:
+          - 8080:80/tcp
+        options: >-
+          --health-cmd="php /var/www/html/status.php"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+      grocy:
+        image: lscr.io/linuxserver/grocy:latest # zizmor: ignore[unpinned-images]
+        ports:
+          - 8090:80/tcp
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up PHP (host side — functional suite)
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        timeout-minutes: 5
+        with:
+          php-version: '8.3'
+          extensions: bcmath, curl
+          coverage: none
+
+      - name: Install composer dependencies
+        run: composer install --no-interaction
+
+      - name: Seed Grocy (migration + reference data + API key)
+        run: RUNTIME=docker GROCY_CONTAINER=grocy GROCY_HOST=http://localhost:8090 ci/seed-grocy.sh
+
+      - name: Package the app
+        run: make package
+
+      - name: Wait for Nextcloud to finish the auto-install
+        run: |
+          for i in $(seq 1 90); do
+            body=$(curl -sf http://localhost:8080/status.php || true)
+            if [ -n "$body" ] && printf '%s' "$body" | grep -q '"installed":true'; then
+              echo "Nextcloud is installed"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "FAIL: Nextcloud did not finish the auto-install (docker logs nextcloud):" >&2
+          docker logs nextcloud | tail -50
+          exit 1
+
+      - name: Install the app into Nextcloud
+        run: |
+          docker cp build/grocyimporter-*.tar.gz nextcloud:/tmp/grocyimporter.tar.gz
+          docker exec nextcloud sh -c 'rm -rf /var/www/html/apps/grocyimporter && tar -xzf /tmp/grocyimporter.tar.gz -C /var/www/html/apps/ && rm /tmp/grocyimporter.tar.gz'
+          docker exec nextcloud php /var/www/html/occ app:enable grocyimporter
+
+      - name: Copy test tooling into the app
+        # tests/ is excluded from the package (make verify), so the
+        # suites come from the source tree — same as make nc-test-integration.
+        run: |
+          docker cp tests nextcloud:/var/www/html/apps/grocyimporter/tests
+          docker cp vendor nextcloud:/var/www/html/apps/grocyimporter/vendor
+          docker cp phpunit.xml nextcloud:/var/www/html/apps/grocyimporter/phpunit.xml
+          docker cp phpunit-integration.xml nextcloud:/var/www/html/apps/grocyimporter/phpunit-integration.xml
+          docker cp composer.json nextcloud:/var/www/html/apps/grocyimporter/composer.json
+
+      - name: Unit tests (in container, OCP stubs)
+        run: docker exec -w /var/www/html/apps/grocyimporter nextcloud php vendor/bin/phpunit -c phpunit.xml
+
+      - name: Integration tests (in container, real server)
+        run: docker exec -w /var/www/html/apps/grocyimporter nextcloud php vendor/bin/phpunit -c phpunit-integration.xml
+
+      - name: Functional tests (host, real HTTP + real Grocy)
+        run: php vendor/bin/phpunit -c phpunit-functional.xml

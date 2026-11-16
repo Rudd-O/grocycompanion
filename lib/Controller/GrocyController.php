@@ -1,0 +1,438 @@
+<?php
+
+declare(strict_types=1);
+
+/**
+ * SPDX-FileCopyrightText: 2026 Grocy Importer contributors
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+namespace OCA\GrocyImporter\Controller;
+
+use OCA\GrocyImporter\Exception\SetupException;
+use OCA\GrocyImporter\Service\ConfigService;
+use OCA\GrocyImporter\Service\GrocyClient;
+use OCA\GrocyImporter\Service\ImportProgress;
+use OCA\GrocyImporter\Service\ImportState;
+use OCA\GrocyImporter\Service\Importer;
+use OCA\GrocyImporter\Service\QueueService;
+use OCA\GrocyImporter\Service\RowPipeline;
+use OCP\AppFramework\Controller;
+use OCP\AppFramework\Http\DataResponse;
+use OCP\IRequest;
+use OCP\IUserSession;
+
+/**
+ * The user-facing endpoints:
+ *
+ *   GET  /apps/grocyimporter/preview        — on-screen dry run: shows the
+ *        requests that would be sent, without writing anything
+ *   POST /apps/grocyimporter/import         — performs the import into Grocy
+ *        directly from Nextcloud (optionally removing the imported rows
+ *        from the queue); while it runs, it publishes per-row progress for
+ *        the page
+ *   GET  /apps/grocyimporter/state          — cheap flag-only poll: is an
+ *        import in flight? (no queue read, no Grocy call)
+ *   GET  /apps/grocyimporter/progress       — live per-row progress of the
+ *        import in flight (progress bar + check mark per row)
+ *   GET  /apps/grocyimporter/reference      — Grocy reference data for the
+ *        grid's typeahead (product names, unit names, location names)
+ *   GET  /apps/grocyimporter/rows           — the user's stored queue rows
+ *   POST /apps/grocyimporter/rows           — replace the user's stored
+ *        queue with the grid's current rows (the draft autosave)
+ *
+ * The preview and import answers carry the status contract documented in
+ * NCSPEC.md:
+ * ok / validation_failed / setup_error / import_failed / delete_failed.
+ */
+class GrocyController extends Controller {
+    public function __construct(
+        string $appName,
+        private readonly ConfigService $configService,
+        private readonly QueueService $queueService,
+        private readonly ImportState $importState,
+        private readonly IUserSession $userSession,
+        IRequest $request,
+    ) {
+        parent::__construct($appName, $request);
+    }
+
+    /**
+     * @NoAdminRequired
+     * @NoCSRFRequired
+     */
+    public function preview(): DataResponse {
+        $delete = $this->request->getParam('delete_imported', false) === true
+            || $this->request->getParam('delete_imported', '0') === '1';
+        $result = $this->runPipeline(true, $delete);
+
+        // Tell the front end whether a (possibly concurrent) import is in
+        // flight so it can flag the plan as potentially stale and re-check
+        // automatically. A preview taken mid-import would otherwise keep
+        // showing rows that are about to be removed.
+        $userId = $this->userSession->getUser()?->getUID();
+        if ($userId !== null) {
+            $state = $this->importState->snapshot($userId);
+            $result['import_in_progress'] = $state['import_in_progress'];
+            $result['last_import_at'] = $state['last_import_at'];
+        }
+        return new DataResponse($result);
+    }
+
+    /**
+     * @NoAdminRequired
+     */
+    public function import(): DataResponse {
+        $delete = (bool)$this->request->getParam('delete_imported', false);
+        $userId = $this->userSession->getUser()?->getUID();
+        $start = null;
+        if ($userId !== null) {
+            $start = $this->importState->markImportStarted($userId);
+        }
+        $result = null;
+        try {
+            $result = $this->runPipeline(
+                false,
+                $delete,
+                $userId !== null ? $this->progressReporter($userId) : null,
+            );
+            return new DataResponse($result);
+        } finally {
+            // Runs after every Grocy POST *and* every row removal is done —
+            // and only clears the flag this import set (a concurrent import
+            // keeps its own). The progress document is finished with the
+            // run's final status so the page can show the outcome.
+            if ($userId !== null) {
+                if ($result !== null) {
+                    $this->importState->markProgressFinished(
+                        $userId,
+                        (string)($result['status'] ?? 'setup_error'),
+                        (string)($result['message'] ?? ''),
+                    );
+                }
+                $this->importState->markImportFinished($userId, $start);
+            }
+        }
+    }
+
+    /**
+     * @NoAdminRequired
+     * @NoCSRFRequired
+     */
+    public function state(): DataResponse {
+        // Cheap flag-only poll: the front end uses this to *wait* for an
+        // in-flight import without re-reading the queue (which it would
+        // still see mid-import). The queue is re-read once, by a full
+        // preview, after the flag clears.
+        $userId = $this->userSession->getUser()?->getUID();
+        if ($userId === null) {
+            return new DataResponse(['import_in_progress' => false, 'last_import_at' => null]);
+        }
+        return new DataResponse($this->importState->snapshot($userId));
+    }
+
+    /**
+     * @NoAdminRequired
+     * @NoCSRFRequired
+     */
+    public function progress(): DataResponse {
+        // Live per-row progress of the import in flight: the page that
+        // started the import polls this while the import request is still
+        // pending and shows the rows one by one with a check mark as each
+        // succeeds. No queue read, no Grocy call.
+        $userId = $this->userSession->getUser()?->getUID();
+        return new DataResponse([
+            'progress' => $userId !== null
+                ? $this->importState->progressSnapshot($userId)
+                : null,
+        ]);
+    }
+
+    /**
+     * @NoAdminRequired
+     * @NoCSRFRequired
+     */
+    public function reference(): DataResponse {
+        // The reference data the grid's typeahead needs: active product
+        // names (with their default purchase unit and storage area), the
+        // quantity-unit names, and the location names. Read-only — it
+        // fetches from Grocy but writes nothing.
+        $userId = $this->userSession->getUser()?->getUID();
+        if ($userId === null) {
+            return new DataResponse(['status' => 'setup_error', 'message' => 'No user is logged in.']);
+        }
+        try {
+            $config = $this->configService->forUser($userId);
+            if (trim($config['grocy_base_url']) === '' || trim($config['grocy_api_key']) === '') {
+                return new DataResponse([
+                    'status' => 'setup_error',
+                    'message' => 'Configure the Grocy base URL and API key first.',
+                ]);
+            }
+            $grocy = new GrocyClient($config['grocy_base_url'], $config['grocy_api_key']);
+
+            $products = $grocy->get('objects/products', 'Grocy');
+            if (!is_array($products)) {
+                throw new SetupException('Grocy: /objects/products did not return a list');
+            }
+            $locations = $grocy->get('objects/locations', 'Grocy');
+            if (!is_array($locations)) {
+                throw new SetupException('Grocy: /objects/locations did not return a list');
+            }
+            $quantityUnits = $grocy->get('objects/quantity_units', 'Grocy');
+            if (!is_array($quantityUnits)) {
+                throw new SetupException('Grocy: /objects/quantity_units did not return a list');
+            }
+            try {
+                $conversions = $grocy->get('objects/quantity_unit_conversions_resolved', 'Grocy');
+            } catch (SetupException $e) {
+                if (str_contains($e->getMessage(), 'HTTP 404') || str_contains($e->getMessage(), 'HTTP 400')) {
+                    throw new SetupException(
+                        $e->getMessage()
+                        . ' — the entity ' . "'quantity_unit_conversions_resolved'" . ' requires '
+                        . 'Grocy >= 4.0; please update Grocy'
+                    );
+                }
+                throw $e;
+            }
+            if (!is_array($conversions)) {
+                throw new SetupException('Grocy: /objects/quantity_unit_conversions_resolved did not return a list');
+            }
+
+            // unit id -> unit name (singular), for the defaults below
+            $unitNames = [];
+            foreach ($quantityUnits as $qu) {
+                $name = trim((string)($qu['name'] ?? ''));
+                if ($name !== '') {
+                    $unitNames[(string)($qu['id'] ?? '')] = $name;
+                }
+            }
+
+            // typeahead product list: active products with their defaults
+            $productList = [];
+            foreach ($products as $product) {
+                $active = $product['active'] ?? 1;
+                if ($active === 0 || $active === '0' || $active === false) {
+                    continue;
+                }
+                $name = trim((string)($product['name'] ?? ''));
+                if ($name === '') {
+                    continue;
+                }
+                $purchaseQuId = $product['qu_id_purchase'] ?? null;
+                $productList[] = [
+                    // The grid keys its per-product unit pool off this id
+                    // (reference.units_by_product[productId]).
+                    'id' => (string)($product['id'] ?? ''),
+                    'name' => $name,
+                    'default_unit' => $purchaseQuId === null ? '' : ($unitNames[(string)$purchaseQuId] ?? ''),
+                    'default_location' => trim((string)($product['default_location'] ?? '')),
+                ];
+            }
+
+            // typeahead unit list: every unit's name (singular + plural),
+            // de-duplicated case-insensitively
+            $unitList = [];
+            $seenUnits = [];
+            foreach ($quantityUnits as $qu) {
+                foreach (['name', 'name_plural'] as $field) {
+                    $name = trim((string)($qu[$field] ?? ''));
+                    if ($name === '') {
+                        continue;
+                    }
+                    $key = mb_strtolower($name);
+                    if (isset($seenUnits[$key])) {
+                        continue;
+                    }
+                    $seenUnits[$key] = true;
+                    $unitList[] = $name;
+                }
+            }
+
+            // typeahead location list
+            $locationList = [];
+            $seenLocations = [];
+            foreach ($locations as $location) {
+                $name = trim((string)($location['name'] ?? ''));
+                if ($name === '') {
+                    continue;
+                }
+                $key = mb_strtolower($name);
+                if (isset($seenLocations[$key])) {
+                    continue;
+                }
+                $seenLocations[$key] = true;
+                $locationList[] = $name;
+            }
+
+            // per-product convertible unit names (for product-aware unit
+            // typeahead): units that convert into the product's stock unit
+            // (the resolved-conversions view carries no stock-unit column,
+            // so the products' own qu_id_stock is the reference — the same
+            // one the pipeline's unit resolution uses).
+            $stockQuByProduct = [];
+            foreach ($products as $product) {
+                $stockQuId = $product['qu_id_stock'] ?? null;
+                if ($stockQuId !== null) {
+                    $stockQuByProduct[(string)($product['id'] ?? '')] = (string)$stockQuId;
+                }
+            }
+            $unitsByProduct = [];
+            foreach ($conversions as $row) {
+                $productId = (string)($row['product_id'] ?? '');
+                $toQuId = $row['to_qu_id'] ?? null;
+                if ($productId === '' || $toQuId === null || !isset($stockQuByProduct[$productId])) {
+                    continue;
+                }
+                if (!self::sameId($toQuId, $stockQuByProduct[$productId])) {
+                    continue;
+                }
+                foreach (['from_qu_name', 'from_qu_name_plural'] as $field) {
+                    $name = trim((string)($row[$field] ?? ''));
+                    if ($name !== '') {
+                        $unitsByProduct[$productId][] = $name;
+                    }
+                }
+            }
+            foreach ($unitsByProduct as &$names) {
+                $names = array_values(array_unique($names));
+                sort($names);
+            }
+            unset($names);
+
+            return new DataResponse([
+                'status' => 'ok',
+                'products' => $productList,
+                'units' => $unitList,
+                'locations' => $locationList,
+                'units_by_product' => $unitsByProduct,
+            ]);
+        } catch (SetupException $e) {
+            return new DataResponse(['status' => 'setup_error', 'message' => $e->getMessage()]);
+        } catch (\Throwable $e) {
+            return new DataResponse([
+                'status' => 'setup_error',
+                'message' => 'Unexpected error: ' . $e->getMessage(),
+            ]);
+        }
+    }
+
+    /**
+     * @NoAdminRequired
+     * @NoCSRFRequired
+     */
+    public function rows(): DataResponse {
+        // The user's stored queue rows (plain objects, one per grid row) —
+        // used to refresh the grid, e.g. after an import removed rows.
+        $userId = $this->userSession->getUser()?->getUID();
+        if ($userId === null) {
+            return new DataResponse(['rows' => []]);
+        }
+        return new DataResponse(['rows' => $this->queueService->plainRows($userId)]);
+    }
+
+    /**
+     * @NoAdminRequired
+     */
+    public function saveRows(): DataResponse {
+        // The grid's autosave: replace the user's stored queue with the
+        // grid's current rows (a JSON array in the request body).
+        $userId = $this->userSession->getUser()?->getUID();
+        if ($userId === null) {
+            return new DataResponse(['status' => 'error', 'message' => 'No user is logged in.']);
+        }
+        $raw = (string)$this->request->getParam('rows', '');
+        $decoded = json_decode($raw, true);
+        if (!is_array($decoded) || !array_is_list($decoded)) {
+            return new DataResponse([
+                'status' => 'error',
+                'message' => 'The queue payload is not a JSON array of rows.',
+            ]);
+        }
+        try {
+            $this->queueService->save($userId, $decoded);
+        } catch (SetupException $e) {
+            return new DataResponse(['status' => 'error', 'message' => $e->getMessage()]);
+        }
+        return new DataResponse(['status' => 'ok']);
+    }
+
+    /**
+     * Progress reporter for one user: the execution loop calls it on
+     * every per-row state change; it lands in the user's progress
+     * document that GET /progress serves.
+     */
+    private function progressReporter(string $userId): ImportProgress {
+        $state = $this->importState;
+        return new class($userId, $state) implements ImportProgress {
+            public function __construct(
+                private string $userId,
+                private ImportState $state,
+            ) {
+            }
+
+            public function started(array $items): void {
+                $this->state->markProgressStarted($this->userId, $items);
+            }
+
+            public function item(string $rowId, string $state, ?string $message = null): void {
+                $this->state->markProgressItem($this->userId, $rowId, $state, $message);
+            }
+        };
+    }
+
+    /**
+     * Build the pipeline from the logged-in user's configuration and queue
+     * and run it. All failures are mapped into the JSON status contract —
+     * the HTTP status stays 200 so the front end can render the detail.
+     *
+     * @return array<string, mixed>
+     */
+    private function runPipeline(bool $dryRun, bool $deleteImported, ?ImportProgress $progress = null): array {
+        $userId = $this->userSession->getUser()?->getUID();
+        if ($userId === null) {
+            return ['status' => 'setup_error', 'message' => 'No user is logged in.'];
+        }
+        try {
+            $config = $this->configService->forUser($userId);
+            $importer = new Importer($config);
+            $grocy = new GrocyClient($config['grocy_base_url'], $config['grocy_api_key']);
+
+            // The queue is the user's own rows (per-user JSON blob): map
+            // them to the pipeline's shape and apply the fill-down rule
+            // (NCSPEC.md §5) before validation.
+            $rows = RowPipeline::fillDown($this->queueService->rows($userId));
+            if ($dryRun) {
+                return $importer->preview($rows, $grocy, $deleteImported);
+            }
+            $queue = $this->queueService;
+            $delete = static function (string $rowId) use ($queue, $userId): void {
+                $queue->delete($userId, [$rowId]);
+            };
+            return $importer->run($rows, $grocy, $deleteImported, $progress, $delete);
+        } catch (SetupException $e) {
+            return ['status' => 'setup_error', 'message' => $e->getMessage()];
+        } catch (\Throwable $e) {
+            return [
+                'status' => 'setup_error',
+                'message' => 'Unexpected error: ' . $e->getMessage(),
+            ];
+        }
+    }
+
+    /**
+     * Compare two Grocy ids that may arrive as int or numeric string.
+     *
+     * @param mixed $a
+     * @param mixed $b
+     */
+    private static function sameId(mixed $a, mixed $b): bool {
+        if ($a === null && $b === null) {
+            return true;
+        }
+        if ($a === null || $b === null) {
+            return false;
+        }
+        return (string)$a === (string)$b;
+    }
+}
