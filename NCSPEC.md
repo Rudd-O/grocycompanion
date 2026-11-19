@@ -17,8 +17,9 @@ The app has two screens, reached from the app's sidebar:
   user's Grocy — the total number of products, the products that carry
   stock past their best-before date ("expired"), the chores whose next
   due date is today or in the past ("due"), and a product search that
-  lists one product's stock lots (amount + stock unit, purchase date,
-  best-before date) or says the product is not in stock (§4.1);
+  lists one product's stock lots (amount + stock unit, location,
+  purchase date, best-before date) or says the product is not in stock
+  (§4.1);
 - **Bulk import** (route `/bulk-import`): the import surface — the app
   keeps a per-user **import queue**, a grid of rows with five columns
   (`Product`, `Quantity`, `Unit`, `Location`, `Note`), and transfers
@@ -188,9 +189,10 @@ the box immediately:
 - when the box's content equals an existing product name
   (case-insensitive), or the user picks a suggestion (mouse, **ENTER**,
   or **TAB** on the highlighted one), the product's **lots** appear,
-  one row per lot in the Files-app table look (a file-style icon, the
-  amount with its purchase date underneath, the best-before date on
-  the right), soonest to expire first (lots without a
+  one row per lot in the Files-app table look: the amount with the
+  lot's location underneath (gray), then the purchase date and the
+  best-before date, right-aligned under the **Purchased** and
+  **Expires** column headers — soonest to expire first (lots without a
   best-before date last);
 - a product with no lots shows the message "<product> is not in
   stock.";

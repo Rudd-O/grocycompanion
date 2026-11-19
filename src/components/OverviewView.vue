@@ -1,12 +1,7 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue'
-import { NcButton, NcIconSvgWrapper, NcLoadingIcon, NcNoteCard } from '@nextcloud/vue'
+import { NcButton, NcLoadingIcon, NcNoteCard } from '@nextcloud/vue'
 import { api } from '../api.js'
-
-// Material "insert_drive_file" icon path for a lot row (the
-// Files-app table look shows one file-like icon per row;
-// NcIconSvgWrapper renders a 24×24 fill path).
-const LOT_ICON = 'M6 2c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6H6zm7 7V3.5L18.5 9H13z'
 
 const props = defineProps({
 	initialConfig: { type: Object, default: () => ({}) },
@@ -306,25 +301,25 @@ function selectProduct(name) {
 					</p>
 					<div v-else class="grocycompanion__lots">
 						<div class="grocycompanion__lots-header" aria-hidden="true">
-							<span></span>
 							<span>Amount</span>
-							<span>Best before</span>
+							<span class="grocycompanion__lot-date">Purchased</span>
+							<span class="grocycompanion__lot-date">Expires</span>
 						</div>
 						<ul class="grocycompanion__overview-list grocycompanion__overview-list--lots">
 							<li v-for="(lot, i) in productResult.lots" :key="i">
-								<span class="grocycompanion__lot-icon" aria-hidden="true">
-									<NcIconSvgWrapper :path="LOT_ICON" />
-								</span>
 								<span class="grocycompanion__lot-main">
 									<span class="grocycompanion__lot-name">
 										{{ lot.amount }} {{ lot.unit }}
 									</span>
-									<span class="grocycompanion__lot-sub">
-										purchased {{ lot.purchased_date || '—' }}
+									<span v-if="lot.location !== ''" class="grocycompanion__lot-sub">
+										{{ lot.location }}
 									</span>
 								</span>
-								<span class="grocycompanion__lot-bestbefore">
-									best before {{ lot.best_before_date || '—' }}
+								<span class="grocycompanion__lot-date">
+									{{ lot.purchased_date || '—' }}
+								</span>
+								<span class="grocycompanion__lot-date">
+									{{ lot.best_before_date || '—' }}
 								</span>
 							</li>
 						</ul>

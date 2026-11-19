@@ -142,17 +142,27 @@ test.describe('overview screen', () => {
 		await expect(listbox.locator('[role="option"]').first()).toHaveText('Apple')
 
 		// Typing the exact name (or picking the suggestion) lists the
-		// lots — amount + unit, purchase and best-before dates.
+		// lots — the Files-style table: Amount / Purchased / Expires
+		// columns, the lot's location as a gray subline.
 		await input.fill('Apple')
 		const result = page.locator('.grocycompanion__product-result')
 		await expect(result).toBeVisible({ timeout: 20_000 })
 		await expect(result.locator('.grocycompanion__product-name')).toContainText('Apple')
 		await expect(result.locator('.grocycompanion__product-name')).toContainText(`stock unit: ${product.stock_unit}`)
+		const header = result.locator('.grocycompanion__lots-header')
+		await expect(header.locator('span').nth(0)).toHaveText('Amount')
+		await expect(header.locator('span').nth(1)).toHaveText('Purchased')
+		await expect(header.locator('span').nth(2)).toHaveText('Expires')
 		const lots = result.locator('.grocycompanion__overview-list li')
 		await expect(lots).toHaveCount(product.lots.length)
-		await expect(lots.first()).toContainText(`${product.lots[0].amount} ${product.lots[0].unit}`)
-		await expect(lots.first()).toContainText('best before')
-		await expect(lots.first()).toContainText('purchased')
+		const first = lots.first()
+		await expect(first).toContainText(`${product.lots[0].amount} ${product.lots[0].unit}`)
+		// The row carries the lot's dates, and its location (when set).
+		await expect(first).toContainText(product.lots[0].purchased_date)
+		await expect(first).toContainText(product.lots[0].best_before_date)
+		if (product.lots[0].location !== '') {
+			await expect(first).toContainText(product.lots[0].location)
+		}
 	})
 
 	test('the search shows "not in stock" for a product without lots', async ({ page }) => {

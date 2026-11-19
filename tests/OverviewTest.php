@@ -34,6 +34,11 @@ $GLOBALS['__ov_units'] = [
     ['id' => 8, 'name' => 'pcs', 'name_plural' => 'pcs'],
 ];
 
+$GLOBALS['__ov_locations'] = [
+    ['id' => 1, 'name' => 'Fridge'],
+    ['id' => 2, 'name' => 'Freezer'],
+];
+
 // /api/stock rows: one per stocked product, with its earliest
 // best-before date (Grocy 4.7 shape).
 $GLOBALS['__ov_stock'] = [
@@ -60,6 +65,7 @@ function test_overview(): void {
     $stock = $GLOBALS['__ov_stock'];
     $chores = $GLOBALS['__ov_chores'];
     $units = $GLOBALS['__ov_units'];
+    $locations = $GLOBALS['__ov_locations'];
 
     // --- summarize() ---
     $summary = GrocyOverview::summarize($products, $stock, $chores, $units, $today);
@@ -221,11 +227,11 @@ function test_overview(): void {
 
     // --- productLots() ---
     $appleEntries = [
-        ['id' => 12, 'amount' => 2000, 'purchased_date' => '2026-11-16', 'best_before_date' => '2027-02-16'],
-        ['id' => 11, 'amount' => 1000, 'purchased_date' => '2026-10-30', 'best_before_date' => '2026-11-04'],
+        ['id' => 12, 'amount' => 2000, 'location_id' => 1, 'purchased_date' => '2026-11-16', 'best_before_date' => '2027-02-16'],
+        ['id' => 11, 'amount' => 1000, 'location_id' => 2, 'purchased_date' => '2026-10-30', 'best_before_date' => '2026-11-04'],
     ];
 
-    $apple = GrocyOverview::productLots($products, $appleEntries, $units, 'Apple');
+    $apple = GrocyOverview::productLots($products, $appleEntries, $units, $locations, 'Apple');
     t_assert($apple !== null, 'Apple found (exact name)');
     t_eq('Apple', $apple['name'], 'product name');
     t_eq('g', $apple['stock_unit'], 'stock unit name');
@@ -236,17 +242,31 @@ function test_overview(): void {
     t_eq('1000', $apple['lots'][0]['amount'], 'lot 1: exact amount');
     t_eq('g', $apple['lots'][0]['unit'], 'lot 1: unit name');
     t_eq('2026-10-30', $apple['lots'][0]['purchased_date'], 'lot 1: purchase date');
+    t_eq('Freezer', $apple['lots'][0]['location'], 'lot 1: location name');
     t_eq('2027-02-16', $apple['lots'][1]['best_before_date'], 'lot 2: the fresh lot second');
     t_eq('2000', $apple['lots'][1]['amount'], 'lot 2: exact amount');
+    t_eq('Fridge', $apple['lots'][1]['location'], 'lot 2: location name');
+    // an unknown location id yields an empty location (no row breakage)
+    t_eq(
+        '',
+        GrocyOverview::productLots(
+            $products,
+            [['id' => 1, 'amount' => 5, 'location_id' => 99, 'purchased_date' => '2026-10-01', 'best_before_date' => '']],
+            $units,
+            $locations,
+            'Apple',
+        )['lots'][0]['location'],
+        'unknown location id: empty location',
+    );
 
-    t_eq($apple, GrocyOverview::productLots($products, $appleEntries, $units, 'apple'), 'case-insensitive match');
-    t_eq($apple, GrocyOverview::productLots($products, $appleEntries, $units, '  Apple  '), 'surrounding whitespace trimmed');
-    t_assert(GrocyOverview::productLots($products, $appleEntries, $units, 'Apples') === null, 'not a full name: null');
-    t_assert(GrocyOverview::productLots($products, $appleEntries, $units, 'Nonexistent') === null, 'unknown product: null');
-    t_assert(GrocyOverview::productLots($products, $appleEntries, $units, 'Old thing') === null, 'inactive product: null');
+    t_eq($apple, GrocyOverview::productLots($products, $appleEntries, $units, $locations, 'apple'), 'case-insensitive match');
+    t_eq($apple, GrocyOverview::productLots($products, $appleEntries, $units, $locations, '  Apple  '), 'surrounding whitespace trimmed');
+    t_assert(GrocyOverview::productLots($products, $appleEntries, $units, $locations, 'Apples') === null, 'not a full name: null');
+    t_assert(GrocyOverview::productLots($products, $appleEntries, $units, $locations, 'Nonexistent') === null, 'unknown product: null');
+    t_assert(GrocyOverview::productLots($products, $appleEntries, $units, $locations, 'Old thing') === null, 'inactive product: null');
 
     // Egg: exists, has no lots -> the "not in stock" state
-    $egg = GrocyOverview::productLots($products, [], $units, 'Egg');
+    $egg = GrocyOverview::productLots($products, [], $units, $locations, 'Egg');
     t_assert($egg !== null, 'Egg found');
     t_assert($egg['in_stock'] === false, 'Egg not in stock');
     t_eq([], $egg['lots'], 'Egg: no lots');
@@ -258,6 +278,7 @@ function test_overview(): void {
         $products,
         [['id' => 1, 'amount' => 0, 'purchased_date' => '2026-10-01', 'best_before_date' => '2026-11-04']],
         $units,
+        $locations,
         'Apple',
     );
     t_assert($consumed['in_stock'] === false, 'fully consumed: not in stock');
@@ -271,6 +292,7 @@ function test_overview(): void {
             ['id' => 2, 'amount' => 5, 'purchased_date' => '2026-10-02', 'best_before_date' => ''],
         ],
         $units,
+        $locations,
         'Apple',
     );
     t_eq('2026-11-04', $undated['lots'][0]['best_before_date'], 'dated lot first');
@@ -285,6 +307,7 @@ function test_overview(): void {
             ['id' => 1, 'amount' => 5, 'purchased_date' => '2026-10-01', 'best_before_date' => '2026-11-04'],
         ],
         $units,
+        $locations,
         'Apple',
     );
     t_eq('2026-10-01', $tie['lots'][0]['purchased_date'], 'earlier purchase date first on a tie');

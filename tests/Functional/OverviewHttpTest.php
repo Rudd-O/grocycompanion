@@ -134,13 +134,21 @@ final class OverviewHttpTest extends FunctionalTestCase {
         $this->assertTrue($json['product']['in_stock']);
         $this->assertNotEmpty($json['product']['lots']);
 
-        // Every lot carries the exact amount, the unit name, and the two
-        // dates.
+        // Every lot carries the exact amount, the unit name, the
+        // location, and the two dates.
         [$status, $entries] = $this->grocy('GET', 'stock/products/1/entries');
         $this->assertSame(200, $status);
+        [$status, $locations] = $this->grocy('GET', 'objects/locations');
+        $this->assertSame(200, $status);
+        $locationNames = [''];
+        foreach ($locations as $location) {
+            $locationNames[] = (string)($location['name'] ?? '');
+        }
         foreach ($json['product']['lots'] as $lot) {
             $this->assertIsString($lot['amount']);
             $this->assertSame('g', $lot['unit']);
+            $this->assertIsString($lot['location']);
+            $this->assertContains($lot['location'], $locationNames, 'location is a known location name (or empty)');
             $this->assertMatchesRegularExpression('/^\d+(\.\d+)?$/', $lot['amount'], 'amount is an exact decimal string');
             foreach (['purchased_date', 'best_before_date'] as $field) {
                 $this->assertMatchesRegularExpression('/^(\d{4}-\d{2}-\d{2})?$/', $lot[$field]);

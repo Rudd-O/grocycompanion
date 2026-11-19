@@ -3,6 +3,20 @@
 Concise change log. Newest first; a few literal lines per entry.
 Updated on every release (see `AGENTS.md` → Releasing).
 
+## 1.2.6 (app) — 2026-11-19
+
+Lot table: the Purchased and Expires columns are now fixed-width, so
+the header labels align with the date values in every row (the
+columns were auto-sized per row, which offset the headers).
+
+## 1.2.5 (app) — 2026-11-19
+
+Product search lot table: one column each for **Purchased** and
+**Expires** (best-before); the lot's **location** is a gray subline
+under the amount; the icon column is removed. Each lot now carries
+its location in the `GET /product` payload (resolved from
+`/api/objects/locations`).
+
 ## 1.2.4 (app) — 2026-11-19
 
 Refined the Overview screen's display (no logic change):

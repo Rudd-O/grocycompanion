@@ -477,15 +477,19 @@
 }
 
 /* Product search result: the lot list in the Nextcloud Files table
-   look — a header row, then one row per lot (file-like icon, the
-   amount with a gray detail subline, the best-before date on the
-   right; hairline row separators and a hover highlight). */
+   look — a header row (Amount / Purchased / Expires), then one row
+   per lot: the amount with the location as a gray subline, the
+   purchase and best-before dates on the right; hairline row
+   separators and a hover highlight. */
 
+/* The date columns are fixed-width (not auto) so the header labels
+   align with the dates: every row and the header are separate grid
+   containers, and auto columns would size per container. */
 .grocycompanion__lots-header,
 .grocycompanion__overview-list--lots li {
 	display: grid;
-	grid-template-columns: 32px minmax(0, 1fr) auto;
-	gap: 12px;
+	grid-template-columns: minmax(0, 1fr) 96px 96px;
+	gap: 16px;
 	align-items: center;
 	padding: 6px 12px;
 }
@@ -516,13 +520,6 @@
 	background: var(--color-background-hover);
 }
 
-.grocycompanion__lot-icon {
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	color: var(--color-text-maxcontrast);
-}
-
 .grocycompanion__lot-main {
 	display: flex;
 	flex-direction: column;
@@ -530,11 +527,16 @@
 	min-width: 0;
 }
 
-.grocycompanion__lot-sub,
-.grocycompanion__lot-bestbefore {
+.grocycompanion__lot-sub {
+	font-size: 13px;
+	color: var(--color-text-maxcontrast);
+}
+
+.grocycompanion__lot-date {
 	font-size: 13px;
 	color: var(--color-text-maxcontrast);
 	white-space: nowrap;
+	text-align: right;
 }
 
 /* --- Import queue grid ---------------------------------------------------- */

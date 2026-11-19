@@ -101,7 +101,7 @@ final class GrocyOverview {
      * @param array<int, array<string, mixed>> $quantityUnits
      */
     public static function expiredProducts(array $stock, array $quantityUnits, string $today): array {
-        $unitNames = self::unitNames($quantityUnits);
+        $unitNames = self::idToName($quantityUnits);
 
         $items = [];
         foreach ($stock as $row) {
@@ -169,21 +169,25 @@ final class GrocyOverview {
     /**
      * The product search of the overview screen: the lots of one
      * product — amount (exact decimal) in the product's stock unit,
-     * purchase date, best-before date (empty when unset) — or null when
-     * no product carries that name (case-insensitive).
+     * the lot's location, purchase date, best-before date (empty when
+     * unset) — or null when no product carries that name
+     * (case-insensitive).
      *
      * @param array<int, array<string, mixed>> $products      /api/objects/products
      * @param array<int, array<string, mixed>> $entries       /api/stock/products/{id}/entries
      * @param array<int, array<string, mixed>> $quantityUnits /api/objects/quantity_units
-     * @return null|array{name: string, stock_unit: string, in_stock: bool, lots: list<array{amount: string, unit: string, purchased_date: string, best_before_date: string}>}
+     * @param array<int, array<string, mixed>> $locations     /api/objects/locations
+     * @return null|array{name: string, stock_unit: string, in_stock: bool, lots: list<array{amount: string, unit: string, location: string, purchased_date: string, best_before_date: string}>}
      */
     public static function productLots(
         array $products,
         array $entries,
         array $quantityUnits,
+        array $locations,
         string $name,
     ): ?array {
-        $unitNames = self::unitNames($quantityUnits);
+        $unitNames = self::idToName($quantityUnits);
+        $locationNames = self::idToName($locations);
 
         $product = null;
         foreach ($products as $candidate) {
@@ -209,6 +213,7 @@ final class GrocyOverview {
                 'id' => (string)($entry['id'] ?? ''),
                 'amount' => Decimal::normalize($amount),
                 'unit' => $unitName,
+                'location' => $locationNames[(string)($entry['location_id'] ?? '')] ?? '',
                 'purchased_date' => substr(trim((string)($entry['purchased_date'] ?? '')), 0, 10),
                 'best_before_date' => substr(trim((string)($entry['best_before_date'] ?? '')), 0, 10),
             ];
@@ -260,15 +265,18 @@ final class GrocyOverview {
     }
 
     /**
-     * @param array<int, array<string, mixed>> $quantityUnits
-     * @return array<string, string> unit id -> unit name (singular)
+     * The id -> name map of one Grocy object list (quantity units,
+     * locations, …).
+     *
+     * @param array<int, array<string, mixed>> $rows
+     * @return array<string, string>
      */
-    private static function unitNames(array $quantityUnits): array {
+    private static function idToName(array $rows): array {
         $names = [];
-        foreach ($quantityUnits as $qu) {
-            $name = trim((string)($qu['name'] ?? ''));
+        foreach ($rows as $row) {
+            $name = trim((string)($row['name'] ?? ''));
             if ($name !== '') {
-                $names[(string)($qu['id'] ?? '')] = $name;
+                $names[(string)($row['id'] ?? '')] = $name;
             }
         }
         return $names;

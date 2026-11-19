@@ -397,9 +397,10 @@ class GrocyController extends Controller {
      */
     public function product(): DataResponse {
         // The overview screen's product search: the lots of one product
-        // (amount + stock unit, purchase date, best-before date), or the
-        // "not in stock" state, or product null when no such product
-        // exists. Read-only — the lot rules live in GrocyOverview.
+        // (amount + stock unit, location, purchase date, best-before
+        // date), or the "not in stock" state, or product null when no
+        // such product exists. Read-only — the lot rules live in
+        // GrocyOverview.
         $name = trim((string)$this->request->getParam('name', ''));
         if ($name === '') {
             return new DataResponse(['status' => 'setup_error', 'message' => 'Product name is required.']);
@@ -447,10 +448,14 @@ class GrocyController extends Controller {
             if (!is_array($quantityUnits)) {
                 throw new SetupException('Grocy: /objects/quantity_units did not return a list');
             }
+            $locations = $grocy->get('objects/locations', 'Grocy');
+            if (!is_array($locations)) {
+                throw new SetupException('Grocy: /objects/locations did not return a list');
+            }
 
             return new DataResponse([
                 'status' => 'ok',
-                'product' => GrocyOverview::productLots($products, $entries, $quantityUnits, $name),
+                'product' => GrocyOverview::productLots($products, $entries, $quantityUnits, $locations, $name),
             ]);
         } catch (SetupException $e) {
             return new DataResponse(['status' => 'setup_error', 'message' => $e->getMessage()]);

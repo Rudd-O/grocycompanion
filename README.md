@@ -68,8 +68,9 @@ server, autosaved as you type.
   dates and how many days past they are).
 - **Product search.** A search box that autocompletes from your
   Grocy's product names. Pick a suggestion (or type a full name) and
-  the product's lots appear immediately: amount in the stock unit,
-  purchase date, best-before date — soonest to expire first. A product
+  the product's lots appear immediately in a table — amount in the
+  stock unit (with the location underneath), purchase date,
+  best-before date — soonest to expire first. A product
   with no stock says so. Every change to the box updates the listing
   below it instantly.
 - **Read-only.** The Overview fetches from Grocy but writes nothing.
