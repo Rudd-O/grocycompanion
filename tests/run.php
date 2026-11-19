@@ -20,6 +20,7 @@ require_once __DIR__ . '/ExactJsonTest.php';
 require_once __DIR__ . '/PipelineTest.php';
 require_once __DIR__ . '/ConfigTest.php';
 require_once __DIR__ . '/QueueTest.php';
+require_once __DIR__ . '/OverviewTest.php';
 
 test_decimal();
 test_exact_json();
@@ -27,6 +28,7 @@ test_pipeline();
 test_config();
 test_import_state();
 test_queue();
+test_overview();
 
 echo "\n";
 if ($GLOBALS['__t_fail'] === 0) {

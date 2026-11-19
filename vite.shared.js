@@ -20,7 +20,7 @@ import vue from '@vitejs/plugin-vue'
 // rewrites the CSS into css/ under the stable entry names after every
 // build. Both entries import the same stylesheet, so the shared copy
 // is byte-identical regardless of which build wrote it last.
-const ENTRY_CSS = ['grocyimporter-main.css', 'grocyimporter-settings.css']
+const ENTRY_CSS = ['grocycompanion-main.css', 'grocycompanion-settings.css']
 
 // Kept in sync with appinfo/info.xml (the Makefile reads it there too).
 const APP_VERSION = (readFileSync(resolve(__dirname, 'appinfo/info.xml'), 'utf8')
@@ -30,7 +30,7 @@ function placeCssAtStableNames() {
 	const outDir = resolve(__dirname, 'js')
 	const cssDir = resolve(__dirname, 'css')
 	return {
-		name: 'grocyimporter-css-names',
+		name: 'grocycompanion-css-names',
 		apply: 'build',
 		buildStart() {
 			// stale css from a previous build must not survive
@@ -59,7 +59,7 @@ export function entryConfig(name, entryFile, { emptyOutDir }) {
 		// @nextcloud/vite-config does. The version is read from info.xml
 		// so it cannot drift from the app's version.
 		define: {
-			appName: JSON.stringify('grocyimporter'),
+			appName: JSON.stringify('grocycompanion'),
 			appVersion: JSON.stringify(APP_VERSION),
 		},
 		build: {

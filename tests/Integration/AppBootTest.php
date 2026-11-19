@@ -9,16 +9,16 @@ declare(strict_types=1);
  * are registered.
  */
 
-namespace OCA\GrocyImporter\Tests\Integration;
+namespace OCA\GrocyCompanion\Tests\Integration;
 
-use OCA\GrocyImporter\AppInfo\Application;
-use OCA\GrocyImporter\Controller\GrocyController;
-use OCA\GrocyImporter\Controller\PageController;
-use OCA\GrocyImporter\Controller\SettingsController;
-use OCA\GrocyImporter\Service\ConfigService;
-use OCA\GrocyImporter\Service\GrocyClient;
-use OCA\GrocyImporter\Service\Importer;
-use OCA\GrocyImporter\Service\QueueService;
+use OCA\GrocyCompanion\AppInfo\Application;
+use OCA\GrocyCompanion\Controller\GrocyController;
+use OCA\GrocyCompanion\Controller\PageController;
+use OCA\GrocyCompanion\Controller\SettingsController;
+use OCA\GrocyCompanion\Service\ConfigService;
+use OCA\GrocyCompanion\Service\GrocyClient;
+use OCA\GrocyCompanion\Service\Importer;
+use OCA\GrocyCompanion\Service\QueueService;
 use OCP\App\IAppManager;
 
 final class AppBootTest extends IntegrationTestCase {
@@ -59,16 +59,19 @@ final class AppBootTest extends IntegrationTestCase {
         }
         sort($found);
         $expected = [
-            ['GET', '/apps/grocyimporter/'],
-            ['GET', '/apps/grocyimporter/config'],
-            ['POST', '/apps/grocyimporter/config'],
-            ['GET', '/apps/grocyimporter/preview'],
-            ['POST', '/apps/grocyimporter/import'],
-            ['GET', '/apps/grocyimporter/state'],
-            ['GET', '/apps/grocyimporter/progress'],
-            ['GET', '/apps/grocyimporter/reference'],
-            ['GET', '/apps/grocyimporter/rows'],
-            ['POST', '/apps/grocyimporter/rows'],
+            ['GET', '/apps/grocycompanion/'],
+            ['GET', '/apps/grocycompanion/bulk-import'],
+            ['GET', '/apps/grocycompanion/config'],
+            ['POST', '/apps/grocycompanion/config'],
+            ['GET', '/apps/grocycompanion/overview'],
+            ['GET', '/apps/grocycompanion/product'],
+            ['GET', '/apps/grocycompanion/preview'],
+            ['POST', '/apps/grocycompanion/import'],
+            ['GET', '/apps/grocycompanion/state'],
+            ['GET', '/apps/grocycompanion/progress'],
+            ['GET', '/apps/grocycompanion/reference'],
+            ['GET', '/apps/grocycompanion/rows'],
+            ['POST', '/apps/grocycompanion/rows'],
         ];
         sort($expected);
         $this->assertSame($expected, $found, 'route table must match appinfo/routes.php');

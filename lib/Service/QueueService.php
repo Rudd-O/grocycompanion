@@ -7,9 +7,9 @@ declare(strict_types=1);
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-namespace OCA\GrocyImporter\Service;
+namespace OCA\GrocyCompanion\Service;
 
-use OCA\GrocyImporter\Exception\SetupException;
+use OCA\GrocyCompanion\Exception\SetupException;
 use OCP\IConfig;
 
 /**
@@ -33,7 +33,7 @@ use OCP\IConfig;
  * the place to keep typing); the pipeline skips them, as before.
  */
 final class QueueService {
-    private const APP = 'grocyimporter';
+    private const APP = 'grocycompanion';
     private const KEY = 'queue';
 
     /** The queue is a modest, human-typed list — reject anything larger. */

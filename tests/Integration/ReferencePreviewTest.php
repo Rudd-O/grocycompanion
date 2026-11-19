@@ -8,9 +8,9 @@ declare(strict_types=1);
  * the stack is absent or unseeded, so the suite stays green elsewhere.
  */
 
-namespace OCA\GrocyImporter\Tests\Integration;
+namespace OCA\GrocyCompanion\Tests\Integration;
 
-use OCA\GrocyImporter\Service\GrocyClient;
+use OCA\GrocyCompanion\Service\GrocyClient;
 
 final class ReferencePreviewTest extends IntegrationTestCase {
     /** @var array<string, mixed>[] real Grocy products (seeded stack) */

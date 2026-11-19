@@ -52,7 +52,7 @@ try {
 }
 define('GI_FUNCTIONAL_AVAILABLE', $giUp);
 
-// Composer autoload so OCA\GrocyImporter\Tests\Functional\* resolves (the
+// Composer autoload so OCA\GrocyCompanion\Tests\Functional\* resolves (the
 // same mapping the unit suite uses). The app classes themselves are not
 // needed here — this suite only talks to the running server over HTTP.
 $giAutoload = __DIR__ . '/../../vendor/autoload.php';

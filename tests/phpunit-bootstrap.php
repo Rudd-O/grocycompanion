@@ -12,7 +12,7 @@ declare(strict_types=1);
  * minimal stub cover the same ground.
  */
 
-define('GROCYIMPORTER_PHPUNIT', true);
+define('GROCYCOMPANION_PHPUNIT', true);
 
 require_once __DIR__ . '/bootstrap.php';
 require_once __DIR__ . '/fixtures.php';
@@ -21,3 +21,4 @@ require_once __DIR__ . '/ExactJsonTest.php';
 require_once __DIR__ . '/PipelineTest.php';
 require_once __DIR__ . '/ConfigTest.php';
 require_once __DIR__ . '/QueueTest.php';
+require_once __DIR__ . '/OverviewTest.php';

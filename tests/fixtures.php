@@ -165,39 +165,39 @@ function pipeline_fixture(): array {
     $rows = [
         // row 10: complete
         ['id' => '10', 'cells' => [
-            \OCA\GrocyImporter\Service\RowPipeline::COL_PRODUCT => 'Mantequilla',
-            \OCA\GrocyImporter\Service\RowPipeline::COL_QUANTITY => '460',
-            \OCA\GrocyImporter\Service\RowPipeline::COL_UNIT => 'gramos',
-            \OCA\GrocyImporter\Service\RowPipeline::COL_LOCATION => 'frigo principal',
-            \OCA\GrocyImporter\Service\RowPipeline::COL_NOTE => 'compra 1',
+            \OCA\GrocyCompanion\Service\RowPipeline::COL_PRODUCT => 'Mantequilla',
+            \OCA\GrocyCompanion\Service\RowPipeline::COL_QUANTITY => '460',
+            \OCA\GrocyCompanion\Service\RowPipeline::COL_UNIT => 'gramos',
+            \OCA\GrocyCompanion\Service\RowPipeline::COL_LOCATION => 'frigo principal',
+            \OCA\GrocyCompanion\Service\RowPipeline::COL_NOTE => 'compra 1',
         ]],
         // row 11: only the quantity — product/unit/location filled down
         ['id' => '11', 'cells' => [
-            \OCA\GrocyImporter\Service\RowPipeline::COL_QUANTITY => '2',
+            \OCA\GrocyCompanion\Service\RowPipeline::COL_QUANTITY => '2',
         ]],
         // row 12: completely empty — must be skipped
         ['id' => '12', 'cells' => []],
         // row 13: Harina, 2.94 bolsas (2.94 x 350 g = 1029 g = 1.029 kg)
         ['id' => '13', 'cells' => [
-            \OCA\GrocyImporter\Service\RowPipeline::COL_PRODUCT => 'Harina',
-            \OCA\GrocyImporter\Service\RowPipeline::COL_QUANTITY => '2.94',
-            \OCA\GrocyImporter\Service\RowPipeline::COL_UNIT => 'bolsa',
-            \OCA\GrocyImporter\Service\RowPipeline::COL_LOCATION => 'bodega',
+            \OCA\GrocyCompanion\Service\RowPipeline::COL_PRODUCT => 'Harina',
+            \OCA\GrocyCompanion\Service\RowPipeline::COL_QUANTITY => '2.94',
+            \OCA\GrocyCompanion\Service\RowPipeline::COL_UNIT => 'bolsa',
+            \OCA\GrocyCompanion\Service\RowPipeline::COL_LOCATION => 'bodega',
         ]],
         // row 14: decimal comma quantity
         ['id' => '14', 'cells' => [
-            \OCA\GrocyImporter\Service\RowPipeline::COL_PRODUCT => 'Mantequilla',
-            \OCA\GrocyImporter\Service\RowPipeline::COL_QUANTITY => '460,00',
-            \OCA\GrocyImporter\Service\RowPipeline::COL_UNIT => 'gramos',
-            \OCA\GrocyImporter\Service\RowPipeline::COL_LOCATION => 'frigo principal',
+            \OCA\GrocyCompanion\Service\RowPipeline::COL_PRODUCT => 'Mantequilla',
+            \OCA\GrocyCompanion\Service\RowPipeline::COL_QUANTITY => '460,00',
+            \OCA\GrocyCompanion\Service\RowPipeline::COL_UNIT => 'gramos',
+            \OCA\GrocyCompanion\Service\RowPipeline::COL_LOCATION => 'frigo principal',
         ]],
         // row 15: exact duplicate of row 10 (same note) to exercise note dedup
         ['id' => '15', 'cells' => [
-            \OCA\GrocyImporter\Service\RowPipeline::COL_PRODUCT => 'Mantequilla',
-            \OCA\GrocyImporter\Service\RowPipeline::COL_QUANTITY => '460',
-            \OCA\GrocyImporter\Service\RowPipeline::COL_UNIT => 'gramos',
-            \OCA\GrocyImporter\Service\RowPipeline::COL_LOCATION => 'frigo principal',
-            \OCA\GrocyImporter\Service\RowPipeline::COL_NOTE => 'compra 1',
+            \OCA\GrocyCompanion\Service\RowPipeline::COL_PRODUCT => 'Mantequilla',
+            \OCA\GrocyCompanion\Service\RowPipeline::COL_QUANTITY => '460',
+            \OCA\GrocyCompanion\Service\RowPipeline::COL_UNIT => 'gramos',
+            \OCA\GrocyCompanion\Service\RowPipeline::COL_LOCATION => 'frigo principal',
+            \OCA\GrocyCompanion\Service\RowPipeline::COL_NOTE => 'compra 1',
         ]],
     ];
 

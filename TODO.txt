@@ -1,0 +1,32 @@
+Re-scoping of / renaming the app
+================================
+
+* App name changes from Grocy Importer to Grocy companion (`grocycompanion`)
+* The typical sidebar column that appears on Nextcloud apps normally will be necessary.
+* The main screen of the app will now be an elegant, general overview of Grocy data:
+  * Total number of products.
+  * Number of products overdue / expired.
+  * Number of chores whose due date is current/past.
+* The sidebar gains two links:
+  1. Overview (the view above)
+  2. Bulk import (the current functionality of the main screen)
+* The current main screen functionality (titled Grocy Importer) moves to a Bulk import screen (accessible via sidebar, as already spoken).
+
+Testing requirements
+====================
+
+Ensure the Development documentation lists all the software required in the developer's host to run all tests,
+and (if it is the case) also lists all the software that the testing suites will install / use during testing.
+
+Overview screen search
+======================
+
+The overview screen should have a search box (that autocompletes) and when a product in the autocomplete box is
+selected or the user types a product that exists, a listing below should insta-appear with each lot of the product,
+the amount (and stock unit) of the lot, its acquisition date and its expiration date.  If the product is not in stock,
+a message stating so should appear.  Changes to the search box should update the view below it immediately.
+
+NCSPEC.md
+=========
+
+Ensure it is up to date with the new app's features.

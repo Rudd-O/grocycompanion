@@ -1,10 +1,10 @@
-# NCTESTS — test suite for the `grocyimporter` Nextcloud app
+# NCTESTS — test suite for the `grocycompanion` Nextcloud app
 
 What the app's automated tests look like today: the layered plan from the
 original (Tables-era) report, **implemented in full** for the queue-based
 architecture. Every layer below exists, runs, and is wired into CI.
 
-Date: 2026-11-18 · App version: 1.1.3 · Target servers: NC 30–35 ·
+Date: 2026-11-19 · App version: 1.2.0 · Target servers: NC 30–35 ·
 Grocy: `lscr.io/linuxserver/grocy`
 
 ---
@@ -26,7 +26,7 @@ testing?**
 
 **Architectural difference from the original plan:** the app no longer
 uses Nextcloud Tables. The per-user import queue is a JSON blob stored in
-`IConfig` (user value `queue`, app id `grocyimporter`) via
+`IConfig` (user value `queue`, app id `grocycompanion`) via
 `lib/Service/QueueService.php`. There is no auto-import — the user
 previews and explicitly imports. The "seed a Tables table" step from the
 old plan is replaced by the app's own queue endpoint, and Grocy reference
@@ -56,7 +56,7 @@ UI displays the first 8 characters (`RowPipeline::shortRowId()`).
 Dual-runner design: the scenario code lives in standalone
 `tests/*Test.php` files as plain `test_*()` functions with tiny `t_*`
 assertion helpers in `tests/bootstrap.php`. When
-`GROCYIMPORTER_PHPUNIT` is defined (by `tests/phpunit-bootstrap.php`),
+`GROCYCOMPANION_PHPUNIT` is defined (by `tests/phpunit-bootstrap.php`),
 those helpers delegate to `\PHPUnit\Framework\Assert::*`, and thin
 PHPUnit classes in `tests/Unit/` run the same scenario files:
 
@@ -72,17 +72,21 @@ tests/
   QueueTest.php      # QueueService: JSON blob contract, 500-row / 500-char
                      # / 64-char limits, per-user isolation
   ConfigTest.php     # ConfigService against the IConfig v30–v35 contract
+  OverviewTest.php   # GrocyOverview: product count, expired products,
+                     # chores due (Grocy's own next-due times, the manual
+                     # sentinel), product lots (sort, "not in stock",
+                     # name matching)
   IConfigStub.php    # no-composer fallback IConfig
   Unit/              # thin PHPUnit wrappers (Decimal/ExactJson/Pipeline/
-                     # Queue/Config)
+                     # Queue/Config/Overview)
 ```
 
 OCP types resolve through the `nextcloud/ocp` static-analysis package
 (`^34.0`, `composer.json` `autoload-dev` maps `OCP\` to it); PHPUnit is
 pinned to a PHP 8.1 platform (NC 30 compatibility).
 
-**Run:** `make test` (242 assertions) · `composer run test:unit`
-(PHUnit: 6 tests, 266 assertions). Both run the identical code.
+**Run:** `make test` (294 assertions) · `composer run test:unit`
+(PHUnit: 7 tests, 318 assertions). Both run the identical code.
 
 ### L2 — Integration tests (in-process, real Nextcloud server)
 
@@ -95,7 +99,7 @@ handled by the bootstrap and `IntegrationTestCase`:
 - the NC global exception handler swallows uncaught exceptions, so
   controller calls are wrapped in try/catch and rethrown;
 - the app must be `loadApp()`-ed before `Router->loadRoutes()`
-  (10 routes, all asserted in `AppBootTest`);
+  (13 routes, all asserted in `AppBootTest`);
 - the real `OC\AppFramework\Http\Request` is injected by swapping the
   private `Controller::$request` via reflection;
 - scratch users are created with `IUserManager::createUser()` and
@@ -108,9 +112,11 @@ handled by the bootstrap and `IntegrationTestCase`:
 tests/Integration/
   bootstrap.php            # server-root discovery + lib/base.php load
   IntegrationTestCase.php  # request injection, scratch users, skip guard
-  AppBootTest.php          # boot + all 10 routes registered
-  PageInitialStateTest.php # initial state: config (masked key), queue,
-                           # import state
+  AppBootTest.php          # boot + all 13 routes registered
+  PageInitialStateTest.php # initial state per screen: view
+                           # (overview/import), config (masked key),
+                           # navUrls, settingsUrl; queue only on the
+                           # Bulk import screen
   SettingsControllerTest.php  # getConfig / saveConfig round-trip,
                            # per-user isolation, key masking
   QueueControllerTest.php  # rows GET/POST contract, limits, bad payloads
@@ -120,7 +126,7 @@ tests/Integration/
 
 **Run:** `make nc-test-integration` (copies `tests/` + `vendor/` +
 configs into the running `grocy-nc` container and runs
-`phpunit -c phpunit-integration.xml` inside it) → **25 tests, 124
+`phpunit -c phpunit-integration.xml` inside it) → **27 tests, 139
 assertions**.
 
 ### L3 — Functional tests (host-side, real HTTP, real Grocy)
@@ -162,13 +168,18 @@ tests/Functional/
                          # import (Grocy-side stock verified via its own
                          # REST API), failure path (no write, precise
                          # per-row reasons), progress document lifecycle
+  OverviewHttpTest.php   # GET /overview + GET /product against the
+                         # seeded stack, cross-checked against Grocy's
+                         # own REST API (products / stock / chores /
+                         # entries); "not in stock", unknown name,
+                         # missing name, missing configuration
 ```
 
-**Run:** `make nc-test-functional` → **20 tests, 401 assertions**.
+**Run:** `make nc-test-functional` → **26 tests, 536 assertions**.
 
 ### L4 — Playwright E2E (real browser)
 
-`playwright.config.ts` + `tests/playwright/e2e/` — 15 tests, driven
+`playwright.config.ts` + `tests/playwright/e2e/` — 22 tests, driven
 against the live stack:
 
 ```
@@ -178,6 +189,13 @@ tests/playwright/e2e/
                  # verification
   settings.spec.ts  # (2) stored URL shown, key masked; save shows
                  #   "Saved.", key still masked after reload
+  overview.spec.ts  # (7) metric cards match the /overview API; the
+                 #   seeded counts (4 products, 1 expired, 2 chores
+                 #   due); sidebar switching between the two screens;
+                 #   needs-config state; search autocomplete + the lot
+                 #   listing (amount + stock unit, purchase and
+                 #   best-before dates); "not in stock"; the result
+                 #   updates immediately as the query changes
   app-page.spec.ts  # (9) grid renders; needs-config block + "Open
                  #   settings" link; typeahead from 3 chars + ENTER
                  #   commit; exact product auto-fills unit + appends a
@@ -214,7 +232,7 @@ local headless Chromium — see §5.
 `npx playwright test` (with `GI_E2E_CHROMIUM=/usr/bin/chromium-browser`
 on hosts where Playwright's own browser download is unreachable; on CI
 the stock `npx playwright install --with-deps chromium` works) →
-**15 passed**.
+**22 passed**.
 
 ### L5 — CI (GitHub Actions, NC 30–35 matrix)
 
@@ -266,12 +284,23 @@ A fresh Grocy container must be seeded before any suite can run:
    (is_freezer) + `Pantry` (Fridge ships built-in); products
    Apple/Milk/Butter/Egg — note `qu_id_purchase` is NOT NULL, so the
    full unit set is required; QU conversions kg→g (Apple) and l→ml
-   (Milk) — grocy **auto-creates the inverse**, seeding it would fail.
+   (Milk) — grocy **auto-creates the inverse**, seeding it would fail;
+   stock lots via `/api/stock/products/{id}/add` (Apple: one lot 14
+   days past its best-before date + one fresh lot 90 days ahead; Milk:
+   one fresh lot 30 days ahead; Egg deliberately gets **no** stock —
+   the Overview search's "not in stock" state); chores via
+   `/api/objects/chores` (Grocy 4.7 schema: `period_type` /
+   `period_days` / `period_interval` / `start_date`,
+   `track_date_only: 1`) — "Water the plants" due today, "Change bed
+   linen" overdue, "Clean the oven" not due yet, "Service the car"
+   manually tracked (never due).
 
    Fresh state after seeding (identical to the local stack, verified
    on a throwaway container): units Piece(2)/Pack(3)/g(4)/kg(5)/ml(6)/
    l(7)/pcs(8); locations Fridge(2)/Freezer(3)/Pantry(4); products
-   Apple(1)/Milk(2)/Butter(3)/Egg(4); conversions 1–4; API key
+   Apple(1)/Milk(2)/Butter(3)/Egg(4); conversions 1–4; stock: Apple
+   3000 g (earliest best-before 14 days ago), Milk 750 ml (30 days
+   ahead); 4 active chores; API key
    `1c7ff45ddc8c3661735bd201787fa0c09acf043420392801`.
 
 **5.4 `playwright.yml`** — L4, same service stack on the NC 30–35
@@ -280,16 +309,16 @@ matrix, Node 22: `make package` (npm ci + build), seed Grocy,
 `npx playwright test`; on failure the `test-results/` directory
 (traces, screenshots, error context) is uploaded as an artifact.
 
-**Result (2026-11-18, local stack NC 34.0.6 + Grocy 4.7.1, app 1.1.3):**
+**Result (2026-11-19, local stack NC 34.0.6 + Grocy 4.7.1, app 1.2.0):**
 
 | Layer | Suite | Result |
 |---|---|---|
 | L0 | `make lint` | all files clean |
-| L1 | `make test` | 242/242 assertions |
-| L1 | PHPUnit Unit (`phpunit.xml`) | 6 tests, 266 assertions |
-| L2 | Integration, in-container (`phpunit-integration.xml`) | 25 tests, 124 assertions |
-| L3 | Functional, host (`phpunit-functional.xml`) | 20 tests, 401 assertions |
-| L4 | Playwright E2E | 15 passed (2.1 min) |
+| L1 | `make test` | 294/294 assertions |
+| L1 | PHPUnit Unit (`phpunit.xml`) | 7 tests, 318 assertions |
+| L2 | Integration, in-container (`phpunit-integration.xml`) | 27 tests, 139 assertions |
+| L3 | Functional, host (`phpunit-functional.xml`) | 26 tests, 536 assertions |
+| L4 | Playwright E2E | 22 passed (7.4 min) |
 | L5 | Workflows | YAML-valid; seeding + NC auto-install verified on fresh containers |
 
 ---
@@ -307,7 +336,7 @@ both work.
 **Messages** — setup error: reference path → `Configure the Grocy base
 URL and API key first.`; preview/import → `Incomplete configuration:
 Grocy base URL. Please configure the app first (app page or Personal
-settings → Grocy Importer).` Preview ok →
+settings → Grocy companion).` Preview ok →
 `Ready: N row(s) would be imported into Grocy%s. No changes were made.`
 with `%s = " and the rows would be removed from the queue"` when
 "delete imported rows" is on. Import ok → `Done: imported N row(s) into
@@ -327,7 +356,7 @@ items: [{row_id, product_id, product_name, plan_line, body_json, state,
 message}]}`; a validation-failed run does **not** reset a finished
 progress document.
 
-**Front end** — grid `.grocyimporter__grid[role=grid]`; typeahead opens
+**Front end** — grid `.grocycompanion__grid[role=grid]`; typeahead opens
 from 3 characters (exact/prefix/substring scoring, max 8 options),
 ENTER commits the highlighted match, Tab commits the top match and
 moves focus, Esc/blur dismisses; an exact product name on the last
@@ -350,7 +379,7 @@ make lint                     # php -l over the app
 make verify                   # package layout
 
 # L1 — always
-make test                     # standalone runner → 242 assertions
+make test                     # standalone runner → 294 assertions
 composer run test:unit        # PHPUnit, no server
 
 # L2/L3/L4 — need the local stack

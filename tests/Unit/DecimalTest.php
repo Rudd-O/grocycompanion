@@ -8,7 +8,7 @@ declare(strict_types=1);
  * assertions when run under PHPUnit, so this runs the identical code).
  */
 
-namespace OCA\GrocyImporter\Tests\Unit;
+namespace OCA\GrocyCompanion\Tests\Unit;
 
 use PHPUnit\Framework\TestCase;
 

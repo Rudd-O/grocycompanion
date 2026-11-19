@@ -10,7 +10,7 @@ declare(strict_types=1);
  * nothing. Skips itself when the Grocy stack is absent.
  */
 
-namespace OCA\GrocyImporter\Tests\Functional;
+namespace OCA\GrocyCompanion\Tests\Functional;
 
 final class ImportHttpTest extends FunctionalTestCase {
     protected function setUp(): void {
@@ -169,7 +169,7 @@ final class ImportHttpTest extends FunctionalTestCase {
         // The preview/import path surfaces the Importer's SetupException
         // (reference() has its own wording).
         $this->assertSame(
-            'Incomplete configuration: Grocy base URL. Please configure the app first (app page or Personal settings → Grocy Importer).',
+            'Incomplete configuration: Grocy base URL. Please configure the app first (app page or Personal settings → Grocy companion).',
             $resp['json']['message'],
         );
 

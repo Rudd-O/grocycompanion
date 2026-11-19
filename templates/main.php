@@ -7,8 +7,8 @@ declare(strict_types=1);
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-\OCP\Util::addScript('grocyimporter', 'grocyimporter-main');
-\OCP\Util::addStyle('grocyimporter', 'grocyimporter-main');
+\OCP\Util::addScript('grocycompanion', 'grocycompanion-main');
+\OCP\Util::addStyle('grocycompanion', 'grocycompanion-main');
 ?>
 <!-- Same page pattern as other modern apps: the Vue app mounts onto the
      core-provided #content element (main.js → app.mount('#content')) and

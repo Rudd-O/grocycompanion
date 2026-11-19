@@ -507,11 +507,11 @@ defineExpose({ load })
 </script>
 
 <template>
-	<div ref="gridEl" class="grocyimporter__grid" role="grid" aria-label="Import queue">
-		<div class="grocyimporter__grid-row grocyimporter__grid-head" role="row">
+	<div ref="gridEl" class="grocycompanion__grid" role="grid" aria-label="Import queue">
+		<div class="grocycompanion__grid-row grocycompanion__grid-head" role="row">
 			<span v-for="col in COLS"
 				:key="col"
-				class="grocyimporter__grid-cell"
+				class="grocycompanion__grid-cell"
 				role="columnheader">
 				{{ COL_LABELS[col] }}
 			</span>
@@ -519,30 +519,30 @@ defineExpose({ load })
 		<div v-for="(row, r) in rows"
 			:key="row.id"
 			:data-row-id="row.id"
-			class="grocyimporter__grid-row"
+			class="grocycompanion__grid-row"
 			role="row">
 			<div v-for="(col, c) in COLS"
 				:key="col"
-				class="grocyimporter__grid-cell"
+				class="grocycompanion__grid-cell"
 				role="gridcell">
 				<input type="text"
 					:inputmode="col === 'quantity' ? 'decimal' : 'text'"
 					:value="row[col]"
 					:placeholder="col === 'product' ? 'Product name' : col === 'quantity' ? 'e.g. 460' : col === 'unit' ? 'e.g. gramos' : col === 'location' ? 'e.g. frigo' : ''"
 					:aria-autocomplete="col === 'note' ? 'none' : 'list'"
-					class="grocyimporter__grid-input"
-					:class="{ 'grocyimporter__grid-input--suggesting': typeahead && typeahead.row === r && typeahead.col === col }"
+					class="grocycompanion__grid-input"
+					:class="{ 'grocycompanion__grid-input--suggesting': typeahead && typeahead.row === r && typeahead.col === col }"
 					@input="(e) => onCellInput(e, col)"
 					@focus="(e) => onCellFocus(e, col)"
 					@blur="(e) => onCellBlur(e, col)"
 					@keydown="(e) => onCellKeydown(e, col)">
 				<div v-if="typeahead && typeahead.row === r && typeahead.col === col"
-					class="grocyimporter__typeahead"
+					class="grocycompanion__typeahead"
 					role="listbox">
 					<div v-for="(match, i) in typeahead.matches"
 						:key="i"
-						class="grocyimporter__typeahead-item"
-						:class="{ 'grocyimporter__typeahead-item--active': i === typeahead.highlighted }"
+						class="grocycompanion__typeahead-item"
+						:class="{ 'grocycompanion__typeahead-item--active': i === typeahead.highlighted }"
 						role="option"
 						:aria-selected="i === typeahead.highlighted"
 						@mousedown="onSuggestionClick($event, col, match)">

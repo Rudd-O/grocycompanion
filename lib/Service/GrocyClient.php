@@ -7,12 +7,12 @@ declare(strict_types=1);
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-namespace OCA\GrocyImporter\Service;
+namespace OCA\GrocyCompanion\Service;
 
 use GuzzleHttp\Client;
 use GuzzleHttp\Exception\ConnectException;
 use GuzzleHttp\Exception\RequestException;
-use OCA\GrocyImporter\Exception\SetupException;
+use OCA\GrocyCompanion\Exception\SetupException;
 
 /**
  * HTTP client for the Grocy REST API (v1).

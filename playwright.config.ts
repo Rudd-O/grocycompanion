@@ -1,5 +1,5 @@
 /**
- * L4 Playwright E2E configuration for the grocyimporter app
+ * L4 Playwright E2E configuration for the grocycompanion app
  * (the browser layer of the NCTESTS.md plan).
  *
  * The suite drives a real browser against a live Nextcloud stack

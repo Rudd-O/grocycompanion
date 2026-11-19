@@ -1,8 +1,8 @@
 /**
- * The preview/import flow on the app page: the preview builds the plan
- * (masked requests, nothing written), the import writes into the real
- * Grocy (verified on the Grocy side) and removes the rows, and a
- * validation failure shows the problems and writes nothing.
+ * The preview/import flow on the Bulk import screen: the preview builds
+ * the plan (masked requests, nothing written), the import writes into
+ * the real Grocy (verified on the Grocy side) and removes the rows, and
+ * a validation failure shows the problems and writes nothing.
  */
 import { test, expect, type Page } from '@playwright/test'
 import {
@@ -20,7 +20,7 @@ type Row = Record<string, string>
 
 /** The live reference payload through the app's own API. */
 async function reference(page: Page): Promise<any> {
-	const res = await page.request.get(`${BASE_URL}/apps/grocyimporter/reference`)
+	const res = await page.request.get(`${BASE_URL}/apps/grocycompanion/reference`)
 	expect(res.status(), 'the reference endpoint must answer').toBe(200)
 	const body = await res.json()
 	expect(body.status, 'the reference must be ok with the seeded stack').toBe('ok')
@@ -52,10 +52,10 @@ async function validRow(page: Page): Promise<{ row: Row; note: string }> {
 
 /** Wait for the auto preview (run on mount) to settle into a result. */
 async function previewSettled(page: Page): Promise<void> {
-	await page.locator('.grocyimporter__banner').waitFor({ timeout: 20_000 })
+	await page.locator('.grocycompanion__banner').waitFor({ timeout: 20_000 })
 }
 
-test.describe('app page — preview and import', () => {
+test.describe('bulk import — preview and import', () => {
 	test.beforeEach(async ({ page }) => {
 		await requireStack()
 		await login(page)
@@ -65,7 +65,7 @@ test.describe('app page — preview and import', () => {
 	test('preview builds the plan with masked requests and writes nothing', async ({ page }) => {
 		const { row } = await validRow(page)
 		await setQueue(page, [row])
-		await page.goto('/apps/grocyimporter/', { waitUntil: 'load' })
+		await page.goto('/apps/grocycompanion/bulk-import', { waitUntil: 'load' })
 		await previewSettled(page)
 
 		// The plan for the single row.
@@ -74,12 +74,12 @@ test.describe('app page — preview and import', () => {
 		).toBeVisible({ timeout: 20_000 })
 		// "Delete imported rows…" is checked by default, so the message
 		// carries the removal clause.
-		await expect(page.locator('.grocyimporter__banner')).toContainText(
+		await expect(page.locator('.grocycompanion__banner')).toContainText(
 			'Ready: 1 row(s) would be imported into Grocy and the rows would be removed from the queue. No changes were made.',
 		)
 
 		// The plan row: short id, product, amount in the stock unit.
-		const planRow = page.locator('.grocyimporter__plan-table tbody tr')
+		const planRow = page.locator('.grocycompanion__plan-table tbody tr')
 		await expect(planRow).toHaveCount(1)
 		await expect(planRow.locator('td').nth(0)).toContainText(`#${row.id.slice(0, 8)}`)
 		await expect(planRow.locator('td').nth(1)).toContainText(row.product)
@@ -87,24 +87,24 @@ test.describe('app page — preview and import', () => {
 		// One row renders two request documents: the POST that creates
 		// the stock entry in Grocy and the DELETE that removes the row
 		// from the queue ("Delete imported rows…" is checked by default).
-		const requests = page.locator('.grocyimporter__request')
+		const requests = page.locator('.grocycompanion__request')
 		await expect(requests).toHaveCount(2)
 
 		// The Grocy request: method + URL, and the API key is masked,
 		// never raw.
-		await expect(requests.first().locator('.grocyimporter__request-method')).toHaveText('POST')
-		await expect(requests.first().locator('.grocyimporter__request-url')).toContainText(
+		await expect(requests.first().locator('.grocycompanion__request-method')).toHaveText('POST')
+		await expect(requests.first().locator('.grocycompanion__request-url')).toContainText(
 			'/api/stock/products/',
 		)
 		await expect(
-			requests.first().locator('.grocyimporter__request-header').filter({ hasText: 'GROCY-API-KEY' }),
+			requests.first().locator('.grocycompanion__request-header').filter({ hasText: 'GROCY-API-KEY' }),
 		).toContainText('1c7f…(masked)')
 		expect(await page.content()).not.toContain(GROCY_API_KEY)
 
 		// The queue-removal request targets the local queue and carries
 		// no Grocy key at all.
-		await expect(requests.last().locator('.grocyimporter__request-method')).toHaveText('DELETE')
-		await expect(requests.last().locator('.grocyimporter__request-note')).toContainText(
+		await expect(requests.last().locator('.grocycompanion__request-method')).toHaveText('DELETE')
+		await expect(requests.last().locator('.grocycompanion__request-note')).toContainText(
 			'removed from the import queue',
 		)
 
@@ -121,7 +121,7 @@ test.describe('app page — preview and import', () => {
 		const before = await grocyStockLog()
 		expect(before, 'Grocy must be reachable for this assertion').not.toBeNull()
 
-		await page.goto('/apps/grocyimporter/', { waitUntil: 'load' })
+		await page.goto('/apps/grocycompanion/bulk-import', { waitUntil: 'load' })
 		await expect(
 			page.getByRole('heading', { name: /Plan — 1 row/ }),
 		).toBeVisible({ timeout: 20_000 })
@@ -129,13 +129,13 @@ test.describe('app page — preview and import', () => {
 		// "Delete imported rows…" is checked by default.
 		await page.getByRole('button', { name: /Import into Grocy/ }).click()
 
-		await expect(page.locator('.grocyimporter__banner')).toContainText(
+		await expect(page.locator('.grocycompanion__banner')).toContainText(
 			'Done: imported 1 row(s) into Grocy and removed them from the queue.',
 		)
 
 		// The grid was refreshed from the (now empty) queue.
 		await expect(
-			page.locator(`${'.grocyimporter__grid'} > [role="row"]:not(.grocyimporter__grid-head)`),
+			page.locator(`${'.grocycompanion__grid'} > [role="row"]:not(.grocycompanion__grid-head)`),
 		).toHaveCount(1)
 		expect(await getQueue(page), 'imported rows are removed from the queue').toEqual([])
 
@@ -162,14 +162,14 @@ test.describe('app page — preview and import', () => {
 			note: '',
 		}
 		await setQueue(page, [badRow])
-		await page.goto('/apps/grocyimporter/', { waitUntil: 'load' })
+		await page.goto('/apps/grocycompanion/bulk-import', { waitUntil: 'load' })
 		await previewSettled(page)
 
-		await expect(page.locator('.grocyimporter__banner')).toContainText(
+		await expect(page.locator('.grocycompanion__banner')).toContainText(
 			'VALIDATION FAILED — nothing was imported (1 row(s) with problems):',
 		)
 		await expect(page.getByRole('heading', { name: 'Rows with problems' })).toBeVisible()
-		await expect(page.locator('.grocyimporter__errors li')).toContainText(
+		await expect(page.locator('.grocycompanion__errors li')).toContainText(
 			// short id = first 8 chars of the row id 'e2e-bad-1'
 			"Row #e2e-bad-: product 'No Such Product XYZ-42' not found in Grocy",
 		)

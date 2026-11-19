@@ -7,7 +7,7 @@ declare(strict_types=1);
  *
  *  - the standalone runner (tests/run.php, no server, no composer):
  *    assertions print "ok / FAIL" lines and are counted;
- *  - PHPUnit (tests/phpunit-bootstrap.php, defines GROCYIMPORTER_PHPUNIT):
+ *  - PHPUnit (tests/phpunit-bootstrap.php, defines GROCYCOMPANION_PHPUNIT):
  *    the same t_* helpers delegate to PHPUnit's assertions, so a failure
  *    fails the enclosing test method with the same name/detail.
  *
@@ -19,6 +19,7 @@ require_once __DIR__ . '/../lib/Exception/SetupException.php';
 require_once __DIR__ . '/../lib/Exception/RowException.php';
 require_once __DIR__ . '/../lib/Service/Decimal.php';
 require_once __DIR__ . '/../lib/Service/ExactJson.php';
+require_once __DIR__ . '/../lib/Service/GrocyOverview.php';
 require_once __DIR__ . '/../lib/Service/RowPipeline.php';
 require_once __DIR__ . '/../lib/Service/ImportProgress.php';
 require_once __DIR__ . '/../lib/Service/Importer.php';
@@ -28,7 +29,7 @@ $GLOBALS['__t_pass'] = 0;
 $GLOBALS['__t_fail'] = 0;
 
 function t_under_phpunit(): bool {
-    return defined('GROCYIMPORTER_PHPUNIT');
+    return defined('GROCYCOMPANION_PHPUNIT');
 }
 
 function t_pass(string $name): void {

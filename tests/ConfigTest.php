@@ -15,13 +15,13 @@ declare(strict_types=1);
  * suites.
  */
 
-namespace OCA\GrocyImporter\Service {
+namespace OCA\GrocyCompanion\Service {
     require_once __DIR__ . '/../lib/Service/ConfigService.php';
     require_once __DIR__ . '/../lib/Service/ImportState.php';
 }
 
 namespace {
-    use OCA\GrocyImporter\Service\ConfigService;
+    use OCA\GrocyCompanion\Service\ConfigService;
 
     function test_config(): void {
         echo "ConfigService\n";
@@ -40,8 +40,8 @@ namespace {
         t_assert(array_keys($saved) === ['grocy_base_url', 'grocy_api_key'],
             'save: the config has exactly the two Grocy keys');
 
-        // every user-value call must target user "alice" / app "grocyimporter"
-        $bad = array_filter($fake->calls, fn($c) => $c[1] !== 'alice' || $c[2] !== 'grocyimporter');
+        // every user-value call must target user "alice" / app "grocycompanion"
+        $bad = array_filter($fake->calls, fn($c) => $c[1] !== 'alice' || $c[2] !== 'grocycompanion');
         t_eq(0, count($bad), 'argument order: userId/appId land in the right slots');
 
         // forUser() reads back what save() wrote
@@ -73,15 +73,15 @@ namespace {
         t_eq('key-2', $cfg['grocy_api_key'], 'api key replaced');
 
         // legacy keys from the Tables-based version are cleaned up on save
-        $fake->store['alice']['grocyimporter']['table_id'] = '7';
-        $fake->store['alice']['grocyimporter']['auto_import'] = '1';
+        $fake->store['alice']['grocycompanion']['table_id'] = '7';
+        $fake->store['alice']['grocycompanion']['auto_import'] = '1';
         $svc->save('alice', [
             'grocy_base_url' => 'https://grocy.example.org/',
             'grocy_api_key' => 'key-2',
         ]);
-        t_assert(!isset($fake->store['alice']['grocyimporter']['table_id']),
+        t_assert(!isset($fake->store['alice']['grocycompanion']['table_id']),
             'legacy table_id removed on save');
-        t_assert(!isset($fake->store['alice']['grocyimporter']['auto_import']),
+        t_assert(!isset($fake->store['alice']['grocycompanion']['auto_import']),
             'legacy auto_import removed on save');
     }
 
@@ -90,7 +90,7 @@ namespace {
 
         // A subclass with a controllable clock so the stale-marker window
         // can be exercised without sleeping.
-        $state = new class(new FakeIConfig()) extends \OCA\GrocyImporter\Service\ImportState {
+        $state = new class(new FakeIConfig()) extends \OCA\GrocyCompanion\Service\ImportState {
             public int $nowMs = 1_000_000;
             protected function now(): int {
                 return $this->nowMs;

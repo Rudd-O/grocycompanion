@@ -101,7 +101,7 @@ export async function saveConfig(
 ): Promise<{ grocy_base_url: string; has_api_key: boolean }> {
 	const token = await requestToken(page)
 	const res = await page.request.post(
-		`${BASE_URL}/apps/grocyimporter/config?requesttoken=${encodeURIComponent(token)}`,
+		`${BASE_URL}/apps/grocycompanion/config?requesttoken=${encodeURIComponent(token)}`,
 		{ form: { grocy_base_url: grocyBaseUrl, grocy_api_key: grocyApiKey } },
 	)
 	expect(res.status(), 'saving the config must succeed').toBe(200)
@@ -112,7 +112,7 @@ export async function saveConfig(
 export async function setQueue(page: Page, rows: Array<Record<string, string>>): Promise<void> {
 	const token = await requestToken(page)
 	const res = await page.request.post(
-		`${BASE_URL}/apps/grocyimporter/rows?requesttoken=${encodeURIComponent(token)}`,
+		`${BASE_URL}/apps/grocycompanion/rows?requesttoken=${encodeURIComponent(token)}`,
 		{ form: { rows: JSON.stringify(rows) } },
 	)
 	expect(res.status(), 'saving the queue must succeed').toBe(200)
@@ -121,7 +121,7 @@ export async function setQueue(page: Page, rows: Array<Record<string, string>>):
 
 /** Read the logged-in user's import queue. */
 export async function getQueue(page: Page): Promise<Array<Record<string, string>>> {
-	const res = await page.request.get(`${BASE_URL}/apps/grocyimporter/rows`)
+	const res = await page.request.get(`${BASE_URL}/apps/grocycompanion/rows`)
 	expect(res.status()).toBe(200)
 	const body = (await res.json()) as { rows?: Array<Record<string, string>> }
 	return body.rows ?? []

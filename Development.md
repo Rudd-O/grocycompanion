@@ -1,11 +1,37 @@
 # Development
 
 How to build, package, test, and run this project. The app lives at
-the root of this repository (app id `grocyimporter`); the `Makefile`
+the root of this repository (app id `grocycompanion`); the `Makefile`
 drives everything.
 
 Related docs: `NCSPEC.md` (the app's full specification), `NCTESTS.md`
 (the test suite and CI), `AGENTS.md` (project lore and procedures).
+
+## Host software required
+
+All of it is needed to run the full test suite; the per-suite column says
+who uses it.
+
+| Software | Version | Used by |
+|---|---|---|
+| Node.js | ≥ 22 (npm ships with it) | the front-end build (`npm ci && npm run build`), the L4 Playwright runner |
+| PHP | ≥ 8.1, with `ext-bcmath` and `ext-curl` | the L1 standalone runner, the L2/L3/L4-host PHPUnit suites (bcmath: exact amounts; curl: the L3 functional suite and the stack scripts) |
+| Composer | any recent | **required for development**: it installs `vendor/` — PHPUnit and the `nextcloud/ocp` dev dependency that the L2 unit/PHPUnit suites load (`composer install`) |
+| podman | recent | the local end-to-end stack (L2 in-process tests run inside the NC container; L3/L4 talk to it) |
+| curl | recent | `Makefile` stack health checks, the Grocy seed script |
+| jq | recent | the Grocy seed script (`ci/seed-grocy.sh`) |
+| Chromium | system binary or Playwright's download | the L4 browser suite (this host: the system Chromium, see §Tests) |
+
+What the suites install/use during testing:
+
+- `npm ci` → `node_modules/` (Vite, `@nextcloud/vue`, `@playwright/test`);
+- `composer install` → `vendor/` (PHPUnit, `nextcloud/ocp`);
+- podman pulls two images for the stack: `docker.io/nextcloud:34` and
+  `lscr.io/linuxserver/grocy:latest` (Grocy publishes no official Docker
+  Hub image);
+- Playwright either downloads its own browser (`npx playwright
+  install`) or launches a system Chromium via
+  `GI_E2E_CHROMIUM=/path/to/chromium`.
 
 ## Building the front end
 
@@ -18,9 +44,9 @@ fresh checkout, build it before installing the app as a folder:
 npm ci && npm run build
 ```
 
-The templates load the bundles via `Util::addScript('grocyimporter',
-'grocyimporter-main')` and `Util::addStyle('grocyimporter',
-'grocyimporter-main')` — the server appends `js/` / `css/` and the file
+The templates load the bundles via `Util::addScript('grocycompanion',
+'grocycompanion-main')` and `Util::addStyle('grocycompanion',
+'grocycompanion-main')` — the server appends `js/` / `css/` and the file
 extension itself (verified against the nextcloud/server v30.0.17 →
 v35.0.3 `CSSResourceLocator`/`JSResourceLocator` sources).
 
@@ -31,7 +57,7 @@ tarball with runtime files only — no `node_modules/`, `vendor/`,
 `src/`, `tests/`, or other dev tooling:
 
 ```sh
-make package   # → build/grocyimporter-<version>.tar.gz (version read from appinfo/info.xml)
+make package   # → build/grocycompanion-<version>.tar.gz (version read from appinfo/info.xml)
 make verify    # checks the package layout the app store expects
 make check     # tests + lint + package layout
 make install NC_APPS_DIR=/path/to/nextcloud/apps   # unpack into an instance
@@ -40,13 +66,17 @@ make install NC_APPS_DIR=/path/to/nextcloud/apps   # unpack into an instance
 ## Tests
 
 ```sh
-make test                      # standalone pipeline/queue/config runner (no server, no composer)
-composer run test:unit         # PHPUnit unit suite (OCP stubs)
-make nc-test-integration       # in-process integration, in the running Nextcloud container
-make nc-test-functional        # host-side functional tests (real HTTP + real Grocy)
-npx playwright test            # E2E, browser (add GI_E2E_CHROMIUM=/path/to/chromium
-                               # where Playwright's browser download is unreachable)
+composer install            # vendor/ (PHPUnit + nextcloud/ocp) — required for the suites below
+make test                   # L1 standalone pipeline/queue/config/overview runner (no server, no composer)
+composer run test:unit      # L2 PHPUnit unit suite (OCP stubs)
+make nc-test-integration    # L2 in-process integration, in the running Nextcloud container
+make nc-test-functional     # L3 host-side functional tests (real HTTP + real Grocy)
+GI_E2E_CHROMIUM=/usr/bin/chromium-browser npx playwright test   # L4 E2E, browser
 ```
+
+On this host the Playwright CDN browser download is unreachable — always
+use the system Chromium (`GI_E2E_CHROMIUM=/usr/bin/chromium-browser`);
+anywhere else, `npx playwright install` first.
 
 CI runs all of this (lint, PHPUnit across the NC 30–35 matrix,
 Playwright) — see `NCTESTS.md` §5 and `.github/workflows/`.
@@ -56,14 +86,16 @@ Playwright) — see `NCTESTS.md` §5 and `.github/workflows/`.
 ```sh
 make nc-up        # Nextcloud 34 (sqlite) on grocy-net, http://localhost:8080 — admin / grocy-test-2026
 make grocy-up     # Grocy on grocy-net, http://localhost:8090 (fresh DB: first login admin / admin)
-make nc-deploy    # ship build/grocyimporter-<version>.tar.gz in and re-enable
+ci/seed-grocy.sh  # seed Grocy deterministically (units, locations, products,
+                  # conversions, stock lots, chores; the suites' expected data)
+make nc-deploy    # ship build/grocycompanion-<version>.tar.gz in and re-enable
 ```
 
 Both containers share `grocy-net`, so the NC container reaches Grocy by
-container name: `http://grocy`. Create an API key in Grocy, add some
-products/locations, then set base URL `http://grocy` and the key under
-**Settings → Personal settings → Grocy Importer** and type rows into the
-queue grid on the app page.
+container name: `http://grocy`. Create an API key in Grocy (or let the
+seed script use its default), then set base URL `http://grocy` and the
+key under **Settings → Personal settings → Grocy companion** and type
+rows into the queue grid on the Bulk import screen.
 
 Pitfalls found the hard way (documented so they are not rediscovered):
 
@@ -85,6 +117,9 @@ Pitfalls found the hard way (documented so they are not rediscovered):
   created with `--network grocy-net`; a container started without it has
   to be recreated — its data volume (`grocy-nc-data`, `grocy-data`)
   keeps all state, so a recreate is cheap.
+- **GNU date in the seed script**: `date -d "-14"` fails; the script's
+  `date_offset` helper uses `date -d "N days ago"` /
+  `date -d "today + N days"` (BSD `date` has none of these forms).
 
 `make nc-down` stops both containers (data kept in the volumes);
 `make nc-down-hard` removes the containers, both volumes and the
@@ -100,13 +135,15 @@ Pitfalls found the hard way (documented so they are not rediscovered):
   `ServerContainer::getAppContainer`) and the app never appears.
 - Navigation is declared in `appinfo/info.xml`
   (`<navigations>`); only the personal settings section is registered
-  from PHP via `OCP\Settings\IManager`.
+  from PHP via `OCP\Settings\IManager`. The app's own sidebar is the
+  internal `NcAppNavigation` (Overview / Bulk import), not a
+  navigation entry.
 - Initial state is provided with
   `OCP\AppFramework\Services\IInitialState` (present since NC 20 and
   still current); the long-removed `OCP\Util::initialState()` is not
   used. The DI container binds the service to the app id
-  `grocyimporter`, so both front ends read
-  `loadState('grocyimporter', …)`.
+  `grocycompanion`, so both screens read
+  `loadState('grocycompanion', …)`.
 - The personal settings section and form implement
   `OCP\Settings\IIconSection` / `OCP\Settings\ISettings` — the abstract
   `OCP\Settings\Section` / `Settings` base classes were removed from

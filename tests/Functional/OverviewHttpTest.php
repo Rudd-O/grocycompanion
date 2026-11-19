@@ -1,0 +1,188 @@
+<?php
+
+declare(strict_types=1);
+
+/**
+ * The Overview screen's endpoints over HTTP, against the seeded stack:
+ * GET /overview (product count, expired products, chores due) and
+ * GET /product (the product search: lots or "not in stock").
+ *
+ * The expected numbers are not hard-coded: each test re-reads the same
+ * data through Grocy's own REST API (host side) and checks the app's
+ * summary against it — so the suite stays green whatever lots earlier
+ * import tests added.
+ */
+
+namespace OCA\GrocyCompanion\Tests\Functional;
+
+final class OverviewHttpTest extends FunctionalTestCase {
+    public function test_overview_requires_configuration(): void {
+        // Point the user's Grocy at an unreachable URL: the endpoint must
+        // report setup_error without touching Grocy.
+        $this->saveConfig('http://unreachable.invalid', 'whatever');
+
+        $resp = $this->http('GET', $this->appPath('/overview'));
+        $this->assertSame(200, $resp['status']);
+        $this->assertSame('setup_error', $resp['json']['status']);
+        $this->assertIsString($resp['json']['message']);
+    }
+
+    public function test_overview_matches_grocy(): void {
+        $this->requireGrocy();
+        $this->saveConfig();
+
+        $resp = $this->http('GET', $this->appPath('/overview'));
+        $this->assertSame(200, $resp['status']);
+        $json = $resp['json'];
+        $this->assertSame('ok', $json['status'], 'overview() must succeed: ' . ($json['message'] ?? ''));
+        $this->assertMatchesRegularExpression('/^\d{4}-\d{2}-\d{2}$/', $json['today']);
+        $today = $json['today'];
+
+        // --- products ---
+        [$status, $products] = $this->grocy('GET', 'objects/products');
+        $this->assertSame(200, $status);
+        // The app counts every product (active or not) in the total.
+        $this->assertSame(count($products), $json['overview']['products']['total'], 'products total');
+
+        // --- expired products ---
+        [$status, $stock] = $this->grocy('GET', 'stock');
+        $this->assertSame(200, $status);
+        $expiredNames = [];
+        foreach ($stock as $row) {
+            $date = (string)($row['best_before_date'] ?? '');
+            if ($date !== '' && strcmp($date, $today) <= 0) {
+                $expiredNames[] = $row['product']['name'];
+            }
+        }
+        $appExpiredNames = array_map(
+            static fn (array $item) => $item['name'],
+            $json['overview']['expired_products']['items'],
+        );
+        sort($expiredNames);
+        sort($appExpiredNames);
+        $this->assertSame($expiredNames, $appExpiredNames, 'expired products list');
+        $this->assertSame(count($expiredNames), $json['overview']['expired_products']['total'], 'expired total');
+
+        // The expired lot's unit name is the product's stock unit name.
+        [$status, $units] = $this->grocy('GET', 'objects/quantity_units');
+        $this->assertSame(200, $status);
+        $unitNames = [];
+        foreach ($units as $qu) {
+            $unitNames[(string)$qu['id']] = $qu['name'];
+        }
+        foreach ($json['overview']['expired_products']['items'] as $item) {
+            $product = null;
+            foreach ($products as $p) {
+                if (($p['name'] ?? '') === $item['name']) {
+                    $product = $p;
+                    break;
+                }
+            }
+            $this->assertNotNull($product, "expired item references a real product: {$item['name']}");
+            $this->assertSame($unitNames[(string)($product['qu_id_stock'] ?? '')] ?? '', $item['unit']);
+        }
+
+        // --- chores due ---
+        [$status, $chores] = $this->grocy('GET', 'chores');
+        $this->assertSame(200, $status);
+        $dueChores = [];
+        foreach ($chores as $chore) {
+            $next = (string)($chore['next_estimated_execution_time'] ?? '');
+            if ($next === '') {
+                continue;
+            }
+            $due = substr($next, 0, 10);
+            if ($due === '2999-12-31' || strcmp($due, $today) > 0) {
+                continue;
+            }
+            $dueChores[] = $chore['chore_name'];
+        }
+        $appDueChores = array_map(
+            static fn (array $item) => $item['name'],
+            $json['overview']['due_chores']['items'],
+        );
+        sort($dueChores);
+        sort($appDueChores);
+        $this->assertSame($dueChores, $appDueChores, 'chores due list');
+        $this->assertSame(count($dueChores), $json['overview']['due_chores']['total'], 'chores due total');
+
+        // The seeded stack carries at least one of each state (the seed
+        // script creates them): the overview is not vacuously empty.
+        $this->assertGreaterThan(0, count($products), 'seeded products present');
+    }
+
+    public function test_product_returns_the_lots(): void {
+        $this->requireGrocy();
+        $this->saveConfig();
+
+        // Apple: the seeded product with stock (two lots).
+        $resp = $this->http('GET', $this->appPath('/product?name=Apple'));
+        $this->assertSame(200, $resp['status']);
+        $json = $resp['json'];
+        $this->assertSame('ok', $json['status']);
+        $this->assertNotNull($json['product'], 'Apple must be found');
+        $this->assertSame('Apple', $json['product']['name']);
+        $this->assertSame('g', $json['product']['stock_unit']);
+        $this->assertTrue($json['product']['in_stock']);
+        $this->assertNotEmpty($json['product']['lots']);
+
+        // Every lot carries the exact amount, the unit name, and the two
+        // dates.
+        [$status, $entries] = $this->grocy('GET', 'stock/products/1/entries');
+        $this->assertSame(200, $status);
+        foreach ($json['product']['lots'] as $lot) {
+            $this->assertIsString($lot['amount']);
+            $this->assertSame('g', $lot['unit']);
+            $this->assertMatchesRegularExpression('/^\d+(\.\d+)?$/', $lot['amount'], 'amount is an exact decimal string');
+            foreach (['purchased_date', 'best_before_date'] as $field) {
+                $this->assertMatchesRegularExpression('/^(\d{4}-\d{2}-\d{2})?$/', $lot[$field]);
+            }
+        }
+        // The listing sums to the stock the Grocy side shows.
+        $sum = '0';
+        foreach ($json['product']['lots'] as $lot) {
+            $sum = bcadd($sum, $lot['amount'], 10);
+        }
+        $expected = '0';
+        foreach ($entries as $entry) {
+            if ((float)$entry['amount'] > 0) {
+                $expected = bcadd($expected, (string)$entry['amount'], 10);
+            }
+        }
+        $this->assertSame(0, bccomp($expected, $sum, 10), 'lot amounts sum to Grocy stock');
+    }
+
+    public function test_product_not_in_stock(): void {
+        $this->requireGrocy();
+        $this->saveConfig();
+
+        // Egg: seeded product with no stock — the "not in stock" state.
+        $resp = $this->http('GET', $this->appPath('/product?name=Egg'));
+        $this->assertSame(200, $resp['status']);
+        $json = $resp['json'];
+        $this->assertSame('ok', $json['status']);
+        $this->assertNotNull($json['product'], 'Egg must be found');
+        $this->assertSame('Egg', $json['product']['name']);
+        $this->assertFalse($json['product']['in_stock']);
+        $this->assertSame([], $json['product']['lots']);
+    }
+
+    public function test_product_unknown_name_returns_null(): void {
+        $this->requireGrocy();
+        $this->saveConfig();
+
+        $resp = $this->http('GET', $this->appPath('/product?name=No-such-product-' . bin2hex(random_bytes(4))));
+        $this->assertSame(200, $resp['status']);
+        $this->assertSame('ok', $resp['json']['status']);
+        $this->assertNull($resp['json']['product']);
+    }
+
+    public function test_product_requires_a_name(): void {
+        $this->saveConfig();
+
+        $resp = $this->http('GET', $this->appPath('/product'));
+        $this->assertSame(200, $resp['status']);
+        $this->assertSame('setup_error', $resp['json']['status']);
+        $this->assertStringContainsString('name', $resp['json']['message']);
+    }
+}

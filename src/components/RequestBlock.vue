@@ -5,16 +5,16 @@ defineProps({
 </script>
 
 <template>
-	<div class="grocyimporter__request">
-		<div class="grocyimporter__request-line">
-			<span class="grocyimporter__request-method">{{ request.method }}</span>
-			<span v-if="request.url" class="grocyimporter__request-url">{{ request.url }}</span>
-			<span v-else class="grocyimporter__request-url">{{ request.target }}</span>
+	<div class="grocycompanion__request">
+		<div class="grocycompanion__request-line">
+			<span class="grocycompanion__request-method">{{ request.method }}</span>
+			<span v-if="request.url" class="grocycompanion__request-url">{{ request.url }}</span>
+			<span v-else class="grocycompanion__request-url">{{ request.target }}</span>
 		</div>
 		<pre v-for="(value, key) in (request.headers || {})"
 			:key="key"
-			class="grocyimporter__request-header">{{ key }}: {{ value }}</pre>
-		<pre v-if="request.body" class="grocyimporter__request-body">{{ request.body }}</pre>
-		<p v-if="request.note" class="grocyimporter__request-note">{{ request.note }}</p>
+			class="grocycompanion__request-header">{{ key }}: {{ value }}</pre>
+		<pre v-if="request.body" class="grocycompanion__request-body">{{ request.body }}</pre>
+		<p v-if="request.note" class="grocycompanion__request-note">{{ request.note }}</p>
 	</div>
 </template>

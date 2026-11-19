@@ -1,5 +1,5 @@
 {
-	"name": "nextcloud/grocyimporter",
+	"name": "nextcloud/grocycompanion",
 	"description": "Bulk-import a per-user import queue into Grocy as stock entries (Nextcloud app)",
 	"type": "project",
 	"license": "AGPL-3.0-or-later",
@@ -24,7 +24,7 @@
 	},
 	"autoload-dev": {
 		"psr-4": {
-			"OCA\\GrocyImporter\\Tests\\": "tests/",
+			"OCA\\GrocyCompanion\\Tests\\": "tests/",
 			"OCP\\": "vendor/nextcloud/ocp/OCP/"
 		}
 	}

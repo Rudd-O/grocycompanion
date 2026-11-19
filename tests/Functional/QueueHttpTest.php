@@ -8,7 +8,7 @@ declare(strict_types=1);
  * error messages — the contract the grid's autosave depends on.
  */
 
-namespace OCA\GrocyImporter\Tests\Functional;
+namespace OCA\GrocyCompanion\Tests\Functional;
 
 final class QueueHttpTest extends FunctionalTestCase {
     public function test_rows_empty_by_default(): void {

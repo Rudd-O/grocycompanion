@@ -3,7 +3,7 @@
 # SPDX-FileCopyrightText: 2026 Grocy Importer contributors
 # SPDX-License-Identifier: AGPL-3.0-or-later
 #
-# Seed a Grocy instance with the reference data the grocyimporter test
+# Seed a Grocy instance with the reference data the grocycompanion test
 # suites expect (units, locations, products, QU conversions, test API
 # key). Idempotent: safe to run repeatedly; existing objects are
 # detected by name and skipped.
@@ -183,6 +183,72 @@ add_conv() {
 add_conv "$APPLE_ID" "${UNIT_ID[kg]}" "${UNIT_ID[g]}" 1000 "kg->g (Apple)"
 add_conv "$MILK_ID" "${UNIT_ID[l]}" "${UNIT_ID[ml]}" 1000 "l->ml (Milk)"
 
+# -- stock (overview screen: expired vs fresh lots) ----------------------------------
+# Grocy 4.7 stock: the stock table holds the remaining lots (amount,
+# purchased_date, best_before_date); lots are added through
+# /api/stock/products/{id}/add — the same endpoint the app's import uses.
+# Dates are relative to the seed day; the suites assert the stable parts
+# (counts, names, units), not the dates themselves. Egg deliberately gets
+# NO stock: the "not in stock" state of the overview search.
+#
+# A signed day offset (e.g. -14, +90, 0) as a Y-m-d date.
+date_offset() {
+	if [ "${1#-}" != "$1" ]; then
+		date -d "${1#-} days ago" +%Y-%m-%d
+	else
+		date -d "today + $1 days" +%Y-%m-%d
+	fi
+}
+
+add_stock() {
+	local product="$1" location="$2" quantity="$3" best_before_offset="$4"
+	# idempotent: one lot per (product, best-before date) pair
+	local best_before
+	if [ "$best_before_offset" = "none" ]; then
+		best_before=""
+	else
+		best_before="$(date_offset "$best_before_offset")"
+	fi
+	local existing
+	existing="$(rest GET "/api/stock/products/$product/entries" | jq -r --arg b "$best_before" \
+		'[.[] | select(((.best_before_date // "") == $b) and ((.amount // 0) | tonumber) > 0)] | length')"
+	[ "$existing" -gt 0 ] && return
+	local body="{\"amount\":$quantity,\"location_id\":$location,\"transaction_type\":\"purchase\""
+	[ -n "$best_before" ] && body="$body,\"best_before_date\":\"$best_before\""
+	body="$body}"
+	rest POST "/api/stock/products/$product/add" "$body" >/dev/null
+	echo "  created stock lot product $product: $quantity, best before ${best_before:-<none>}"
+}
+
+add_stock "$APPLE_ID" "$FRIDGE_ID" "1000" -14   # expired lot (best before 14 days ago)
+add_stock "$APPLE_ID" "$FRIDGE_ID" "2000" +90   # fresh lot (best before 90 days ahead)
+add_stock "$MILK_ID"  "$FRIDGE_ID" "750"  +30   # fresh lot (best before 30 days ahead)
+
+# -- chores (overview screen: due now vs due later) -------------------------------------
+# Grocy 4.7 chores: the next due time is computed by Grocy itself (the
+# chores_current view: start_date anchor, last tracked time + period,
+# reschedules). track_date_only chores are due through 23:59:59 of their
+# date, which keeps the app's date-level "due today or past" comparison
+# clean.
+add_chore() {
+	local name="$1" period_type="$2" interval="$3" start_offset="$4"
+	local existing
+	existing="$(rest GET /api/objects/chores | jq -r --arg n "$name" \
+		'[.[] | select(.name == $n)] | length')"
+	[ "$existing" -gt 0 ] && return
+	local start
+	start="$(date_offset "$start_offset")"
+	rest POST /api/objects/chores \
+		"{\"name\":\"$name\",\"period_type\":\"$period_type\",\"period_days\":1,\"period_interval\":$interval,\"start_date\":\"$start 00:00:00\",\"track_date_only\":1,\"active\":1}" \
+		>/dev/null
+	echo "  created chore $name ($period_type, start $start)"
+}
+
+add_chore "Water the plants" "daily"    1  0     # due today
+add_chore "Change bed linen" "daily"   30 -5     # 5 days overdue
+add_chore "Clean the oven"   "daily"   90 +30    # not due yet
+add_chore "Service the car"  "manually" 1 -30    # manually tracked: never due
+
 # --- verification summary -------------------------------------------------------------
 echo "seed-grocy: seed complete — final state at $GROCY_HOST:"
 jq -r '.[] | "  unit       \(.id)\t\(.name)"' <<<"$(rest GET /api/objects/quantity_units)" | sort
@@ -192,4 +258,8 @@ jq -r '.[] | "  product    \(.id)\t\(.name) (consume unit \(.qu_id_consume))"' \
 	<<<"$(rest GET /api/objects/products)" | sort
 jq -r '.[] | "  conversion \(.id)\tproduct \(.product_id): \(.from_qu_id) -> \(.to_qu_id) x\(.factor)"' \
 	<<<"$(rest GET /api/objects/quantity_unit_conversions)" | sort
+jq -r '.[] | "  stock      product \(.product_id)\t\(.amount)\tbest before \(.best_before_date // "<none>")"' \
+	<<<"$(rest GET /api/stock)" | sort
+jq -r '.[] | "  chore      \(.chore_name)\tnext due \(.next_estimated_execution_time // "<manual>")"' \
+	<<<"$(rest GET /api/chores)" | sort
 echo "seed-grocy: done (API key: $GROCY_SEED_KEY)"

@@ -7,7 +7,7 @@ declare(strict_types=1);
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-namespace OCA\GrocyImporter\Service;
+namespace OCA\GrocyCompanion\Service;
 
 use OCP\IConfig;
 
@@ -18,12 +18,12 @@ use OCP\IConfig;
  * The Nextcloud credentials are no longer needed — the rows live in the
  * app's own per-user queue (QueueService), not in a Nextcloud Tables table.
  *
- * Keys (per user, app id "grocyimporter"):
+ * Keys (per user, app id "grocycompanion"):
  *   grocy_base_url  — e.g. https://grocy.example.org/
  *   grocy_api_key   — Grocy API key
  */
 final class ConfigService {
-    private const APP = 'grocyimporter';
+    private const APP = 'grocycompanion';
 
     /** Legacy keys from the Tables-based version, cleaned up on save. */
     private const LEGACY_KEYS = ['table_id', 'auto_import'];

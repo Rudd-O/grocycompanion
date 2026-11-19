@@ -1,13 +1,23 @@
-# Grocy Importer (Nextcloud app)
+# Grocy companion (Nextcloud app)
 
-Bulk-import your shopping lists and deliveries into
-[Grocy](https://grocy.info) as stock entries — directly from Nextcloud,
+Your [Grocy](https://grocy.info) at a glance, plus bulk import of your
+shopping lists and deliveries as stock entries — directly from Nextcloud,
 with an on-screen preview of every request before anything is written.
 
-Grocy Importer keeps a per-user **import queue** — a grid of text boxes you
-type your rows into — and transfers them to a Grocy instance as stock
-entries (product lots, `transaction_type: purchase`). The whole cycle
-happens inside Nextcloud:
+Grocy companion has two screens, reached from the app's sidebar:
+
+**Overview** — the main screen. How many products you have, which of
+them carry stock past their best-before date, which chores are due today
+or in the past, and a product search: type (or pick) a product name and
+its stock lots appear immediately — each lot's amount in the stock unit,
+purchase date and best-before date — or the message that the product is
+not in stock.
+
+**Bulk import** — the import surface. It keeps a per-user **import
+queue** — a grid of text boxes you type your rows into — and transfers
+them to a Grocy instance as stock entries (product lots,
+`transaction_type: purchase`). The whole cycle happens inside
+Nextcloud:
 
 1. **Type** the rows (product, quantity, unit, location, note) into the
    queue grid, with typeahead that knows your Grocy's products, units and
@@ -47,6 +57,23 @@ server, autosaved as you type.
   is sent only to the Grocy base URL you configured.
 
 ## Features
+
+**Overview screen**
+
+- **Your Grocy at a glance.** Three metric cards — total products,
+  expired products (stock past its best-before date), chores due today
+  or in the past — each with its detail list below (the expired
+  products' names, dates and remaining amounts; the chores' names, due
+  dates and how many days past they are).
+- **Product search.** A search box that autocompletes from your
+  Grocy's product names. Pick a suggestion (or type a full name) and
+  the product's lots appear immediately: amount in the stock unit,
+  purchase date, best-before date — soonest to expire first. A product
+  with no stock says so. Every change to the box updates the listing
+  below it instantly.
+- **Read-only.** The Overview fetches from Grocy but writes nothing.
+
+**Bulk import screen**
 
 - **A queue grid you build up over time.** One row at first; typing into
   the last row appends a fresh one below, and a row that becomes entirely
@@ -105,18 +132,18 @@ server, autosaved as you type.
 ## Installation
 
 The app ships as a standard Nextcloud app package (a `.tar.gz` with a
-single top-level `grocyimporter/` directory — the official app-store
+single top-level `grocycompanion/` directory — the official app-store
 format).
 
 **From a tarball:** extract it into your Nextcloud `apps/` (or
-`apps-extra/`) directory, then enable **Grocy Importer** on the admin
+`apps-extra/`) directory, then enable **Grocy companion** on the admin
 screen (or ask your administrator to).
 
 **From this repository** (the `Makefile` builds the front end and produces
 the package):
 
 ```sh
-make package                                  # → build/grocyimporter-<version>.tar.gz
+make package                                  # → build/grocycompanion-<version>.tar.gz
 make install NC_APPS_DIR=/path/to/nextcloud/apps   # build + unpack into an instance
 ```
 
@@ -126,15 +153,15 @@ make install NC_APPS_DIR=/path/to/nextcloud/apps   # build + unpack into an inst
 npm ci            # reproducible install from package-lock.json
 npm run build     # produces js/ + css/ (the front end is generated, not committed)
 # then copy the runtime folders (appinfo/ img/ js/ css/ lib/ templates/)
-# into apps/grocyimporter/ (or apps-extra/grocyimporter/) and enable it
+# into apps/grocycompanion/ (or apps-extra/grocycompanion/) and enable it
 ```
 
-After enabling, **Grocy Importer** appears in the Nextcloud navigation.
+After enabling, **Grocy companion** appears in the Nextcloud navigation.
 
 ## Configuration
 
 Configuration is Nextcloud-native and **per user** — set it once per person,
-in **Settings → Personal settings → Grocy Importer** (no config file, no
+in **Settings → Personal settings → Grocy companion** (no config file, no
 admin-level settings):
 
 1. **Create an API key in Grocy.** Grocy settings → *Manage API keys* →
@@ -147,17 +174,25 @@ admin-level settings):
 
 The settings page carries short hints for each value and a
 getting-started block explaining where each one comes from. Until both
-values are set, the app page shows exactly which one(s) are still missing
-and an **Open settings** link — the queue grid is fully usable in the
-meantime (the typeahead waits for Grocy's reference data).
+values are set, each screen shows exactly which one(s) are still missing
+and an **Open settings** link — on the Bulk import screen the queue grid
+is fully usable in the meantime (the typeahead waits for Grocy's
+reference data); the Overview shows its configuration-needed state
+instead of data.
 
 ## Using the app
 
-1. Open **Grocy Importer** from the navigation.
+The app opens on the **Overview** screen; **Bulk import** is the second
+sidebar link.
+
+1. Open **Grocy companion** from the navigation.
 2. If prompted, open the settings page and fill in the two values.
-3. Type your rows into the import queue. Start typing a product, unit or
-   location and pick a suggestion from the dropdown (ENTER, or just keep
-   tabbing). Rows appear and disappear as you type; everything autosaves.
+3. On the Overview, try the product search: it lists any product's
+   lots, or says the product is not in stock.
+4. On **Bulk import**, type your rows into the import queue. Start
+   typing a product, unit or location and pick a suggestion from the
+   dropdown (ENTER, or just keep tabbing). Rows appear and disappear as
+   you type; everything autosaves.
 4. Press **Preview requests** (it also runs automatically on page load):
    review the plan and the requests that would be sent. If any row has a
    problem, a "Rows with problems" list shows every issue — fix the rows

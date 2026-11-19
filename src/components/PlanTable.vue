@@ -5,8 +5,8 @@ defineProps({
 </script>
 
 <template>
-	<div class="grocyimporter__plan-table-wrapper">
-		<table class="grocyimporter__plan-table">
+	<div class="grocycompanion__plan-table-wrapper">
+		<table class="grocycompanion__plan-table">
 			<thead>
 				<tr>
 					<th>Row</th>
@@ -26,9 +26,9 @@ defineProps({
 					<td>{{ item.quantity }}</td>
 					<td>{{ item.unit }}</td>
 					<td>{{ item.stock_unit }}</td>
-					<td class="grocyimporter__amount">{{ item.amount }}</td>
+					<td class="grocycompanion__amount">{{ item.amount }}</td>
 					<td>{{ item.location_name }} ({{ item.location_id }})</td>
-					<td class="grocyimporter__note">{{ item.note }}</td>
+					<td class="grocycompanion__note">{{ item.note }}</td>
 				</tr>
 			</tbody>
 		</table>

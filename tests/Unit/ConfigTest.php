@@ -8,7 +8,7 @@ declare(strict_types=1);
  * in-flight marker + per-row progress document).
  */
 
-namespace OCA\GrocyImporter\Tests\Unit;
+namespace OCA\GrocyCompanion\Tests\Unit;
 
 use PHPUnit\Framework\TestCase;
 

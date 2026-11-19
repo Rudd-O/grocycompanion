@@ -7,10 +7,10 @@ declare(strict_types=1);
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-namespace OCA\GrocyImporter\Service;
+namespace OCA\GrocyCompanion\Service;
 
-use OCA\GrocyImporter\Exception\RowException;
-use OCA\GrocyImporter\Exception\SetupException;
+use OCA\GrocyCompanion\Exception\RowException;
+use OCA\GrocyCompanion\Exception\SetupException;
 
 /**
  * The pure import pipeline, ported 1:1 from import-grocy.py:

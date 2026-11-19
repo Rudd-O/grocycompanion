@@ -8,7 +8,7 @@ declare(strict_types=1);
  * request plan, the Importer's plan/execute/progress behaviour).
  */
 
-namespace OCA\GrocyImporter\Tests\Unit;
+namespace OCA\GrocyCompanion\Tests\Unit;
 
 use PHPUnit\Framework\TestCase;
 

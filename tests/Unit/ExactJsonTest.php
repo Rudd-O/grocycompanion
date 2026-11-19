@@ -6,7 +6,7 @@ declare(strict_types=1);
  * PHPUnit port of the standalone ExactJsonTest (same scenario function).
  */
 
-namespace OCA\GrocyImporter\Tests\Unit;
+namespace OCA\GrocyCompanion\Tests\Unit;
 
 use PHPUnit\Framework\TestCase;
 

@@ -7,14 +7,14 @@ declare(strict_types=1);
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-namespace OCA\GrocyImporter\Settings;
+namespace OCA\GrocyCompanion\Settings;
 
 use OCP\IL10N;
 use OCP\IURLGenerator;
 use OCP\Settings\IIconSection;
 
 /**
- * The "Grocy Importer" section in Personal settings.
+ * The "Grocy companion" section in Personal settings.
  *
  * Implements IIconSection (the abstract OCP\Settings\Section base class
  * was removed from the server) so this works on Nextcloud 30-35.
@@ -27,11 +27,11 @@ class UserSection implements IIconSection {
     }
 
     public function getID(): string {
-        return 'grocyimporter';
+        return 'grocycompanion';
     }
 
     public function getName(): string {
-        return $this->l10n->t('Grocy Importer');
+        return $this->l10n->t('Grocy companion');
     }
 
     public function getPriority(): int {
@@ -39,6 +39,6 @@ class UserSection implements IIconSection {
     }
 
     public function getIcon(): string {
-        return $this->urlGenerator->imagePath('grocyimporter', 'app.svg');
+        return $this->urlGenerator->imagePath('grocycompanion', 'app.svg');
     }
 }

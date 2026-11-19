@@ -1,35 +1,46 @@
-# Grocy Importer (Nextcloud app) — Specification
+# Grocy companion (Nextcloud app) — Specification
 
 Status: implemented (this document describes the behaviour and the
 technical decisions of the shipped app).
 
 The app lives at the root of this repository (app id
-`grocyimporter`). The app was ported from a command-line tool that is
+`grocycompanion`). The app was ported from a command-line tool that is
 now **sunset** (no longer maintained); the app is the maintained
 implementation, and the pipeline behaviour is stated in this document.
 The few remaining CLI references are historical context.
 
 ## 1. Purpose
 
-The app keeps a per-user **import queue** — a grid of rows with five
-columns (`Product`, `Quantity`, `Unit`, `Location`, `Note`) — and
-transfers those rows into a **Grocy** instance as stock entries
-(product lots): a one-way, batch, human-supervised import performed
-*inside* Nextcloud:
+The app has two screens, reached from the app's sidebar:
 
-- **(a) on-screen data entry:** the app page shows the queue as a grid of
-  text boxes — the user types rows directly, with typeahead for product
-  names, units and locations (§4.1);
-- **(b) on-screen preview:** before anything is written, the page shows
-  every request that would be sent (method, URL, headers with secrets
-  masked, JSON body), derived from the queue's current contents;
-- **(c) direct import:** a button performs the requests to Grocy directly
-  from Nextcloud, with the same stop-at-first-failure semantics.
+- **Overview** (the main screen, route `/`): a read-only summary of the
+  user's Grocy — the total number of products, the products that carry
+  stock past their best-before date ("expired"), the chores whose next
+  due date is today or in the past ("due"), and a product search that
+  lists one product's stock lots (amount + stock unit, purchase date,
+  best-before date) or says the product is not in stock (§4.1);
+- **Bulk import** (route `/bulk-import`): the import surface — the app
+  keeps a per-user **import queue**, a grid of rows with five columns
+  (`Product`, `Quantity`, `Unit`, `Location`, `Note`), and transfers
+  those rows into a **Grocy** instance as stock entries (product lots):
+  a one-way, batch, human-supervised import performed *inside*
+  Nextcloud:
+  - **(a) on-screen data entry:** the Bulk import screen shows the queue
+    as a grid of text boxes — the user types rows directly, with
+    typeahead for product names, units and locations (§4.2);
+  - **(b) on-screen preview:** before anything is written, the page
+    shows every request that would be sent (method, URL, headers with
+    secrets masked, JSON body), derived from the queue's current
+    contents;
+  - **(c) direct import:** a button performs the requests to Grocy
+    directly from Nextcloud, with the same stop-at-first-failure
+    semantics.
 
 The queue is the user's own: it is stored per user on the server
 (`QueueService`, a JSON blob in an `IConfig` user value), autosaved as it
-is edited, restored on every page load, and — when the user opts in —
-trimmed by the import itself. No other Nextcloud app is involved.
+is edited, restored on every Bulk import page load, and — when the user
+opts in — trimmed by the import itself. No other Nextcloud app is
+involved.
 
 Core properties:
 
@@ -47,7 +58,7 @@ Core properties:
 
 | System | Role | Access |
 |---|---|---|
-| Nextcloud 30–35 | Host + storage of the queue and the per-user configuration | per-user `OCP\IConfig` values (app id `grocyimporter`) |
+| Nextcloud 30–35 | Host + storage of the queue and the per-user configuration | per-user `OCP\IConfig` values (app id `grocycompanion`) |
 | Grocy (REST API) | Target for stock entries | API key sent in the `GROCY-API-KEY` header |
 
 The CLI needed Nextcloud base URL + app password because it ran outside
@@ -61,7 +72,7 @@ run aborts with an actionable message.
 ## 3. Configuration
 
 Nextcloud-native, **per user**, stored as user values of the app
-(app id `grocyimporter`, via `OCP\IConfig`). There is no config file and
+(app id `grocycompanion`, via `OCP\IConfig`). There is no config file and
 no admin-level configuration.
 
 | Key | Meaning |
@@ -71,7 +82,7 @@ no admin-level configuration.
 
 (Storing the queue does not use a configuration key in the settings
 sense: it is the app's own per-user data, the `queue` value, managed by
-`QueueService` and the grid, §4.1.)
+`QueueService` and the grid, §4.2.)
 
 Rules:
 
@@ -87,7 +98,7 @@ Rules:
   Tables-based version (`table_id`, `auto_import`) so an upgrade does not
   leave dead values behind.
 
-Settings are edited in **Settings → Personal settings → Grocy Importer**
+Settings are edited in **Settings → Personal settings → Grocy companion**
 (a personal settings section registered via `OCP\Settings\IManager` in
 `lib/AppInfo/Application.php`. The navigation entry is declared in
 `info.xml` — `<navigations>` — the way current apps do it; the server
@@ -98,12 +109,14 @@ server, and the interface form is what NC 30–35 render. Initial state is
 provided via `OCP\AppFramework\Services\IInitialState` (the removed
 `OCP\Util::initialState()` is not used).
 
-The app page deliberately has **no configuration form**: it is the
-queue/preview/import surface (§4). When a value is missing, the page shows
-a short message naming exactly which value(s) are missing and links to
-the settings page — the form is never rendered on the app page, but the
-queue grid stays fully usable (typeahead is disabled until the Grocy
-reference data can be fetched).
+Neither screen has a **configuration form**: the Bulk import screen is
+the queue/preview/import surface (§4.2) and the Overview screen is
+read-only (§4.1). When a value is missing, each screen shows a short
+message naming exactly which value(s) are missing and linking to the
+settings page — the form is never rendered in the app, but the Bulk
+import grid stays fully usable (typeahead is disabled until the Grocy
+reference data can be fetched, and the Overview shows the
+configuration-needed state instead of data).
 
 **Settings page layout** — the section renders in the standard personal
 settings structure: `NcSettingsSection` (name + description, the
@@ -115,20 +128,86 @@ collapsed `<details>` block so the page stays compact.
 
 ## 4. User interface
 
-The app page (Vue 3, `@nextcloud/vue`) is the **queue/preview/import
-surface** — it has no configuration form (§3).
+The app (Vue 3, `@nextcloud/vue`) has two screens — **Overview** (the
+default main screen) and **Bulk import** (the queue/preview/import
+surface) — selected by the app's sidebar; neither has a configuration
+form (§3).
 
 **Page layout** — the Vue app mounts onto the core-provided `#content`
 element (`app.mount('#content')` in `src/main.js`; the app template
 outputs no static markup) and its root component is
-`<NcContent app-name="grocyimporter">` wrapping `<NcAppContent>` — the
-structure current Nextcloud apps use. `NcContent` renders the standard
-`#content-vue` white, rounded panel; `NcAppContent` renders the scrollable
-`main#app-content-vue` content area. No `NcAppNavigation` (sidebar) is
-used. The panel/scroll styles ship inside the app's own CSS (bundled from
-`@nextcloud/vue`), so the look is identical on any supported server.
+`<NcContent app-name="grocycompanion">` wrapping `<NcAppNavigation>`
+(the standard sidebar, with the two screen links) and `<NcAppContent>`
+(the active screen) — the structure current Nextcloud apps use.
+`NcContent` renders the standard `#content-vue` white, rounded panel;
+`NcAppNavigation` renders the sidebar column; `NcAppContent` renders
+the scrollable `main#app-content-vue` content area. Both routes render
+the same `main` template and the same bundle; the server's initial
+state says which screen the route is (`view`: `overview` or `import`)
+and carries the two sidebar link URLs (`navUrls`). The panel/scroll
+styles ship inside the app's own CSS (bundled from `@nextcloud/vue`),
+so the look is identical on any supported server.
 
-### 4.1 The queue grid
+### 4.1 The Overview screen
+
+A read-only summary of the user's Grocy, fetched from the app's own
+`GET /overview` endpoint (NoCSRF — it fetches from Grocy but writes
+nothing), in the shape:
+
+```json
+{"status": "ok", "today": "YYYY-MM-DD",
+ "overview": {"products": {"total": 4},
+              "expired_products": {"total": 1, "items": […]},
+              "due_chores": {"total": 2, "items": […]}}}
+```
+
+The screen renders:
+
+- **Metric cards** — the total number of products, the number of
+  expired products, the number of chores due today or in the past (a
+  card turns red when its number is non-zero);
+- **Expired products** — one line per product whose stock carries a
+  best-before date that is today or in the past: name, the date, and
+  the remaining amount in the product's stock unit;
+- **Chores due** — one line per chore whose next due time (the value
+  Grocy itself computes — schedule, last tracked time and reschedules,
+  served by Grocy's `/api/chores`) is today or in the past: name, the
+  due date, and "due today" or the days past it. Manually tracked
+  chores (Grocy's `2999-12-31` sentinel) are never due.
+
+The counting and date rules are pure PHP (`lib/Service/GrocyOverview.php`)
+and are covered by the L1 scenario suite.
+
+**Product search** — a search box under the metrics, autocompleting
+against the product names of the user's Grocy (the same reference
+payload the import grid uses). Every keystroke updates the view below
+the box immediately:
+
+- when the box's content equals an existing product name
+  (case-insensitive), or the user picks a suggestion (mouse, **ENTER**,
+  or **TAB** on the highlighted one), the product's **lots** appear:
+  each lot's amount in the stock unit, its purchase date and its
+  best-before date, soonest to expire first (lots without a
+  best-before date last);
+- a product with no lots shows the message "<product> is not in
+  stock.";
+- anything that is not a full product name hides the result; a product
+  name not in Grocy returns no result (the endpoint's `product` is
+  `null`).
+
+The listing comes from `GET /product?name=…` (NoCSRF, read-only), which
+resolves the name against *active* products and reads that product's
+lots from Grocy's `/api/stock/products/{id}/entries`. Results are cached
+per product in the page, so re-typing a name shows its listing
+instantly.
+
+**Configuration needed** — while a Grocy value (base URL / API key) is
+missing, the screen shows which value(s) are still missing and links to
+the settings page ("Open settings", same-tab navigation). A **Refresh**
+button re-fetches the summary; the header carries the fetch time and
+the server's reference date.
+
+### 4.2 The queue grid
 
 The rows live in the app's own grid of text boxes (`RowGrid.vue`) with the
 same five columns — `Product`, `Quantity`, `Unit`, `Location`, `Note` —
@@ -181,19 +260,23 @@ Limits: 500 rows, 500 characters per cell, 64 characters per row id
 corrupt stored blob degrades to an empty queue instead of breaking the
 page.
 
-Endpoints (all under `/apps/grocyimporter/`):
+Endpoints (all under `/apps/grocycompanion/`):
 
 | Route | Method | Purpose |
 |---|---|---|
+| `/` | GET | the Overview screen (template `main`, initial state `view: overview`) |
+| `/bulk-import` | GET | the Bulk import screen (same template; initial state `view: import` + the stored queue) |
+| `/overview` | GET | the Overview screen's Grocy summary (§4.1; NoCSRF — read-only) |
+| `/product` | GET | the Overview screen's product search: one product's lots, or "not in stock", or `product: null` (§4.1; NoCSRF — read-only) |
 | `/reference` | GET | Grocy reference data for the typeahead: active products (id, name, default purchase unit, default storage area — the id keys the per-product unit pool), quantity-unit names, location names, and the per-product convertible unit names keyed by product id (NoCSRF — read-only) |
 | `/rows` | GET | the user's stored queue rows (NoCSRF) |
 | `/rows` | POST | replace the stored queue with the grid's rows (CSRF) |
 | `/preview` | GET | on-screen dry run (§6.5) |
 | `/import` | POST | live import (§6.5–6.6) |
-| `/state` | GET | cheap flag-only poll: is an import in flight? (§4.2) |
-| `/progress` | GET | live per-row progress of the import in flight (§4.2) |
+| `/state` | GET | cheap flag-only poll: is an import in flight? (§4.3) |
+| `/progress` | GET | live per-row progress of the import in flight (§4.3) |
 
-### 4.2 Preview, import and self-healing
+### 4.3 Preview, import and self-healing
 
 - **Auto-preview** — as soon as the page loads with a complete
   configuration, it runs the full pipeline (queue read, real Grocy
@@ -223,20 +306,20 @@ Endpoints (all under `/apps/grocyimporter/`):
     re-checks the flag, so a freshly started import resumes the wait) and
     re-reads the queue so removed rows leave the grid.
   - When an import finishes, it announces `import-finished` on a
-    `BroadcastChannel('grocyimporter-imports')`; every other open
+    `BroadcastChannel('grocycompanion-imports')`; every other open
     tab/window re-previews and re-reads the queue immediately.
   - On a back/forward-cache restore (`pageshow` with `persisted`) and
     when the tab returns to the foreground (`visibilitychange`), the page
     re-previews quietly.
-- **Configuration-needed message** — shown while a Grocy value (base URL /
-  API key) is missing: it names exactly which value(s) are still missing
-  and points to the settings page.
+- **Configuration-needed message** — shown on the Bulk import screen
+  while a Grocy value (base URL / API key) is missing: it names exactly
+  which value(s) are still missing and points to the settings page.
 - **"Open settings"** — a plain link (same-tab navigation, rendered by
   `NcButton` with an `href` — no `window.open`) to
-  **Settings → Personal settings → Grocy Importer**; the preview action
+  **Settings → Personal settings → Grocy companion**; the preview action
   is hidden while a value is missing. There is no form on this page.
 - **Getting-started steps** (what each value is and where to find it)
-  live on the settings page, not on the app page.
+  live on the settings page, not on the app's screens.
 - **Plan table** — one row per row to import: product, quantity, unit
   as entered, the product's stock unit (the unit the amount is
   expressed in), exact amount, location, note. Row ids are client-
@@ -391,7 +474,7 @@ when any import failed.
 
 ## 7. On-screen reporting (replaces stdout/stderr)
 
-Everything the CLI narrates is rendered on the app page:
+Everything the CLI narrates is rendered on the Bulk import screen:
 
 - **Status banner** — one line: what happened (ready / done / validation
   failed / setup error / import failed / delete failed), coloured by
@@ -513,7 +596,7 @@ pinned by the tests):
 **App-specific decisions:**
 
 1. **The queue is a per-user JSON blob in an `IConfig` user value**
-    (`grocyimporter/queue`) instead of a Nextcloud Tables table: no
+    (`grocycompanion/queue`) instead of a Nextcloud Tables table: no
     second app to install, no table to create and configure, no in-
     process foreign service calls, and the rows are the app's own data —
     autosaved by the grid, restored on load, and trimmed by the import.
@@ -657,7 +740,14 @@ documented in [`Development.md`](Development.md)):
   admin user/password vars alone are not enough);
 - a real Grocy container (`lscr.io/linuxserver/grocy:latest` — Grocy
   publishes no official Docker Hub image), fresh DB, first login
-  `admin` / `admin`, API key created under Settings → "Manage API keys".
+  `admin` / `admin`, API key created under Settings → "Manage API
+  keys";
+- `ci/seed-grocy.sh` — a deterministic seed (units, locations,
+  products, conversions, stock lots, chores) that the suites assert
+  against: 4 products (Apple / Milk / Butter / Egg), Apple with one
+  expired lot and one fresh lot, Milk with one fresh lot, Egg
+  deliberately without stock, and 4 chores (one due today, one
+  overdue, one not due yet, one manually tracked).
 
 Both containers run on the shared `grocy-net` podman network, so the NC
 container reaches Grocy by container name (`http://grocy`); the app's
@@ -665,9 +755,11 @@ per-user config uses that URL plus the API key. (Podman's default pasta
 networking cannot be attached to a network later, which is why the
 `Makefile` creates the containers with `--network grocy-net`.)
 
-The full app behaviour (queue editing + typeahead, autosave, preview,
-import, partial failure, delete-imported) is exercised against this
-stack in a browser: exact POST bodies, stop-at-first-failure with the
-precise rejection message, queue-row removal after a successful import.
-The Grocy side is verified via its REST API
-(`GET /api/objects/stock_log` / `/api/objects/stock`).
+The full app behaviour (the Overview screen — metrics, product search
+with lot listing and "not in stock" — and the Bulk import screen:
+queue editing + typeahead, autosave, preview, import, partial failure,
+delete-imported) is exercised against this stack in a browser: exact
+POST bodies, stop-at-first-failure with the precise rejection message,
+queue-row removal after a successful import. The Grocy side is verified
+via its REST API (`GET /api/objects/stock_log` / `/api/stock` /
+`/api/chores`).

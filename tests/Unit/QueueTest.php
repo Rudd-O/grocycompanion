@@ -8,7 +8,7 @@ declare(strict_types=1);
  * stable id, corrupt-blob tolerance, payload limits).
  */
 
-namespace OCA\GrocyImporter\Tests\Unit;
+namespace OCA\GrocyCompanion\Tests\Unit;
 
 use PHPUnit\Framework\TestCase;
 

@@ -7,7 +7,7 @@ declare(strict_types=1);
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-namespace OCA\GrocyImporter\Service;
+namespace OCA\GrocyCompanion\Service;
 
 /**
  * JSON decoding that keeps every number in its exact decimal form.

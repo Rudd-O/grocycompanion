@@ -1,12 +1,12 @@
 /**
- * The Personal settings page (Personal settings → Grocy Importer):
+ * The Personal settings page (Personal settings → Grocy companion):
  * the form shows the stored values, masks the stored API key, and a
  * save round-trips through the real form.
  */
 import { test, expect } from '@playwright/test'
 import { login, requireStack, resetUserState, GROCY_APP_URL, GROCY_API_KEY } from './helpers'
 
-test.describe('Personal settings → Grocy Importer', () => {
+test.describe('Personal settings → Grocy companion', () => {
 	test.beforeEach(async ({ page }) => {
 		await requireStack()
 		await login(page)
@@ -14,13 +14,13 @@ test.describe('Personal settings → Grocy Importer', () => {
 
 	test('shows the stored base URL and masks the stored API key', async ({ page }) => {
 		await resetUserState(page)
-		await page.goto('/index.php/settings/user/grocyimporter', { waitUntil: 'load' })
+		await page.goto('/index.php/settings/user/grocycompanion', { waitUntil: 'load' })
 		await page.getByRole('button', { name: 'Save settings' }).waitFor()
 
 		// Scope to the app's settings root: the page also carries a hidden
 		// page-level heading with the same text.
 		await expect(
-			page.locator('#grocyimporter-settings-root').getByRole('heading', { name: 'Grocy Importer' }),
+			page.locator('#grocycompanion-settings-root').getByRole('heading', { name: 'Grocy companion' }),
 		).toBeVisible()
 		await expect(page.getByLabel('Grocy base URL')).toHaveValue(GROCY_APP_URL)
 
@@ -39,11 +39,11 @@ test.describe('Personal settings → Grocy Importer', () => {
 		page,
 	}) => {
 		await resetUserState(page)
-		await page.goto('/index.php/settings/user/grocyimporter', { waitUntil: 'load' })
+		await page.goto('/index.php/settings/user/grocycompanion', { waitUntil: 'load' })
 		await page.getByLabel('Grocy API key').fill(GROCY_API_KEY)
 		await page.getByRole('button', { name: 'Save settings' }).click()
 
-		await expect(page.locator('.grocyimporter__config-ok')).toHaveText('Saved.')
+		await expect(page.locator('.grocycompanion__config-ok')).toHaveText('Saved.')
 
 		await page.reload({ waitUntil: 'load' })
 		await page.getByLabel('Grocy API key').waitFor()

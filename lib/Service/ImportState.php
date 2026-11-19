@@ -7,7 +7,7 @@ declare(strict_types=1);
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-namespace OCA\GrocyImporter\Service;
+namespace OCA\GrocyCompanion\Service;
 
 use OCP\IConfig;
 
@@ -25,7 +25,7 @@ use OCP\IConfig;
  * the flag to clear (which only happens after the POSTs *and* the deletes
  * are all done) and then re-reads the table.
  *
- * Per-user keys (app id "grocyimporter"):
+ * Per-user keys (app id "grocycompanion"):
  *   import_in_progress — millisecond timestamp of the newest start,
  *                        removed when that import finishes ("")
  *   last_import_at     — millisecond timestamp of the last finished import
@@ -41,7 +41,7 @@ use OCP\IConfig;
  * "running" after the same window is an orphan the same way.
  */
 class ImportState {
-    private const APP = 'grocyimporter';
+    private const APP = 'grocycompanion';
     private const IN_PROGRESS_KEY = 'import_in_progress';
     private const LAST_AT_KEY = 'last_import_at';
     private const PROGRESS_KEY = 'import_progress';

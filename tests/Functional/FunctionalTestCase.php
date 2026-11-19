@@ -13,7 +13,7 @@ declare(strict_types=1);
  * when it is absent.
  */
 
-namespace OCA\GrocyImporter\Tests\Functional;
+namespace OCA\GrocyCompanion\Tests\Functional;
 
 use PHPUnit\Framework\TestCase;
 
@@ -71,7 +71,7 @@ abstract class FunctionalTestCase extends TestCase {
      * The app's URL prefix (pretty routing; verified on the live stack).
      */
     protected function appPath(string $path): string {
-        return '/apps/grocyimporter' . $path;
+        return '/apps/grocycompanion' . $path;
     }
 
     /**
@@ -183,7 +183,7 @@ abstract class FunctionalTestCase extends TestCase {
     protected function saveConfig(?string $baseUrl = null, ?string $apiKey = null): array {
         $resp = $this->http('POST', $this->appPath('/config'), [
             'grocy_base_url' => $baseUrl ?? GI_FUNCTIONAL_GROCY_APP_URL,
-            'grocy_api_key' => (string)$apiKey,
+            'grocy_api_key' => $apiKey ?? GI_FUNCTIONAL_GROCY_KEY,
         ]);
         $this->assertSame(200, $resp['status']);
         return $resp['json'];

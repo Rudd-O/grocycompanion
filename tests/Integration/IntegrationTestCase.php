@@ -7,11 +7,11 @@ declare(strict_types=1);
  * (in-process) and manages throwaway users.
  */
 
-namespace OCA\GrocyImporter\Tests\Integration;
+namespace OCA\GrocyCompanion\Tests\Integration;
 
-use OCA\GrocyImporter\Controller\GrocyController;
-use OCA\GrocyImporter\Controller\PageController;
-use OCA\GrocyImporter\Controller\SettingsController;
+use OCA\GrocyCompanion\Controller\GrocyController;
+use OCA\GrocyCompanion\Controller\PageController;
+use OCA\GrocyCompanion\Controller\SettingsController;
 use OCP\IUser;
 use OCP\IUserSession;
 use PHPUnit\Framework\TestCase;

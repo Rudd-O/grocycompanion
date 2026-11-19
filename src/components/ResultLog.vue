@@ -5,8 +5,8 @@ defineProps({
 </script>
 
 <template>
-	<div v-if="result?.log?.length" class="grocyimporter__section">
+	<div v-if="result?.log?.length" class="grocycompanion__section">
 		<h3>Result log</h3>
-		<pre class="grocyimporter__log">{{ result.log.join('\n') }}</pre>
+		<pre class="grocycompanion__log">{{ result.log.join('\n') }}</pre>
 	</div>
 </template>

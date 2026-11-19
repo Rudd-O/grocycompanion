@@ -101,25 +101,25 @@ jobs:
 
       - name: Install the app into Nextcloud
         run: |
-          docker cp build/grocyimporter-*.tar.gz nextcloud:/tmp/grocyimporter.tar.gz
-          docker exec nextcloud sh -c 'rm -rf /var/www/html/apps/grocyimporter && tar -xzf /tmp/grocyimporter.tar.gz -C /var/www/html/apps/ && rm /tmp/grocyimporter.tar.gz'
-          docker exec nextcloud php /var/www/html/occ app:enable grocyimporter
+          docker cp build/grocycompanion-*.tar.gz nextcloud:/tmp/grocycompanion.tar.gz
+          docker exec nextcloud sh -c 'rm -rf /var/www/html/apps/grocycompanion && tar -xzf /tmp/grocycompanion.tar.gz -C /var/www/html/apps/ && rm /tmp/grocycompanion.tar.gz'
+          docker exec nextcloud php /var/www/html/occ app:enable grocycompanion
 
       - name: Copy test tooling into the app
         # tests/ is excluded from the package (make verify), so the
         # suites come from the source tree — same as make nc-test-integration.
         run: |
-          docker cp tests nextcloud:/var/www/html/apps/grocyimporter/tests
-          docker cp vendor nextcloud:/var/www/html/apps/grocyimporter/vendor
-          docker cp phpunit.xml nextcloud:/var/www/html/apps/grocyimporter/phpunit.xml
-          docker cp phpunit-integration.xml nextcloud:/var/www/html/apps/grocyimporter/phpunit-integration.xml
-          docker cp composer.json nextcloud:/var/www/html/apps/grocyimporter/composer.json
+          docker cp tests nextcloud:/var/www/html/apps/grocycompanion/tests
+          docker cp vendor nextcloud:/var/www/html/apps/grocycompanion/vendor
+          docker cp phpunit.xml nextcloud:/var/www/html/apps/grocycompanion/phpunit.xml
+          docker cp phpunit-integration.xml nextcloud:/var/www/html/apps/grocycompanion/phpunit-integration.xml
+          docker cp composer.json nextcloud:/var/www/html/apps/grocycompanion/composer.json
 
       - name: Unit tests (in container, OCP stubs)
-        run: docker exec -w /var/www/html/apps/grocyimporter nextcloud php vendor/bin/phpunit -c phpunit.xml
+        run: docker exec -w /var/www/html/apps/grocycompanion nextcloud php vendor/bin/phpunit -c phpunit.xml
 
       - name: Integration tests (in container, real server)
-        run: docker exec -w /var/www/html/apps/grocyimporter nextcloud php vendor/bin/phpunit -c phpunit-integration.xml
+        run: docker exec -w /var/www/html/apps/grocycompanion nextcloud php vendor/bin/phpunit -c phpunit-integration.xml
 
       - name: Functional tests (host, real HTTP + real Grocy)
         run: php vendor/bin/phpunit -c phpunit-functional.xml

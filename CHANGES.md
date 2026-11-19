@@ -3,6 +3,40 @@
 Concise change log. Newest first; a few literal lines per entry.
 Updated on every release (see `AGENTS.md` → Releasing).
 
+## 1.2.0 (app) — 2026-11-19
+
+Re-scoped from "Grocy Importer" to a Grocy companion with two screens:
+
+- **Rename** — app id `grocyimporter` → `grocycompanion`, namespace
+  `OCA\GrocyCompanion`, all routes, bundles, IConfig app name and
+  prefixes. Values stored by the old app (queue, settings) sit under
+  `grocyimporter` and are not carried over.
+- **Standard sidebar** — `NcAppNavigation` with the two screen links;
+  the app now opens on the Overview screen.
+- **Overview screen (new main screen, `/`)** — read-only summary from
+  the user's Grocy: total products, expired products (stock past its
+  best-before date), chores due (today or in the past, against the
+  next-due times Grocy itself computes — manually tracked chores never
+  due), each with a detail list. Read-only endpoints `GET /overview`
+  and `GET /product`.
+- **Product search** — autocompleting box; a typed or selected product
+  instantly lists its lots (amount + stock unit, purchase date,
+  best-before date, soonest to expire first) or says it is not in
+  stock; every change to the box updates the listing immediately
+  (per-name cache, in-flight requests superseded).
+- **Bulk import screen** — the previous main screen (queue grid,
+  preview, import) moved to `/bulk-import`.
+- **Grocy 4.7 alignment** — the overview logic follows the live API
+  (`/api/stock`, `/api/chores`, `/api/stock/products/{id}/entries`).
+- **Seed script** — the Grocy seed now also creates the overview
+  state: an expired Apple lot plus a fresh one, a fresh Milk lot, Egg
+  deliberately without stock, and 4 chores (due today, overdue, not
+  due, manually tracked).
+- **Tests** — new L1 `OverviewTest` (scenario + unit), L2 per-screen
+  initial state (13 routes), L3 `OverviewHttpTest` (cross-checked
+  against Grocy's own API), L4 `overview.spec.ts` (7 browser tests).
+  Suite totals: L1 294 assertions / 7 tests · L2 27 · L3 26 · L4 22.
+
 ## 1.1.3 (app) — 2026-11-18
 
 Fixed two queue-grid (RowGrid) defects:

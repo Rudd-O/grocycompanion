@@ -7,9 +7,9 @@ declare(strict_types=1);
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-namespace OCA\GrocyImporter\Settings;
+namespace OCA\GrocyCompanion\Settings;
 
-use OCA\GrocyImporter\Service\ConfigService;
+use OCA\GrocyCompanion\Service\ConfigService;
 use OCP\AppFramework\Http\TemplateResponse;
 use OCP\AppFramework\Services\IInitialState;
 use OCP\IL10N;
@@ -17,7 +17,7 @@ use OCP\IUserSession;
 use OCP\Settings\ISettings;
 
 /**
- * The settings form inside the "Grocy Importer" personal settings section:
+ * The settings form inside the "Grocy companion" personal settings section:
  * the same two values as the app page (Grocy base URL, API key).
  *
  * Like the app page, the raw API key is never sent back to the client —
@@ -41,11 +41,11 @@ class UserSettings implements ISettings {
             'grocy_base_url' => $config['grocy_base_url'],
             'has_api_key' => $config['grocy_api_key'] !== '',
         ]);
-        return new TemplateResponse('grocyimporter', 'settings');
+        return new TemplateResponse('grocycompanion', 'settings');
     }
 
     public function getSection(): string {
-        return 'grocyimporter';
+        return 'grocycompanion';
     }
 
     public function getPriority(): int {
@@ -53,6 +53,6 @@ class UserSettings implements ISettings {
     }
 
     public function getName(): string {
-        return $this->l10n->t('Grocy Importer');
+        return $this->l10n->t('Grocy companion');
     }
 }

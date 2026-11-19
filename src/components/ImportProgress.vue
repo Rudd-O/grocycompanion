@@ -60,44 +60,44 @@ function requestUrl(item) {
 </script>
 
 <template>
-	<div class="grocyimporter__section grocyimporter__progress" role="status" aria-live="polite">
+	<div class="grocycompanion__section grocycompanion__progress" role="status" aria-live="polite">
 		<h3>
 			Importing row by row — {{ settledCount }} of {{ progress.total }} done
 		</h3>
-		<div class="grocyimporter__progress-bar"
-			:class="{ 'grocyimporter__progress-bar--failed': hasFailure }">
-			<div class="grocyimporter__progress-bar-fill"
+		<div class="grocycompanion__progress-bar"
+			:class="{ 'grocycompanion__progress-bar--failed': hasFailure }">
+			<div class="grocycompanion__progress-bar-fill"
 				:style="{ width: percent + '%' }"></div>
 		</div>
-		<ul class="grocyimporter__progress-rows">
+		<ul class="grocycompanion__progress-rows">
 			<li v-for="item in progress.items"
 				:key="item.row_id"
-				:class="['grocyimporter__progress-row', 'grocyimporter__progress-row--' + item.state]">
-				<span class="grocyimporter__progress-state" aria-hidden="true">
+				:class="['grocycompanion__progress-row', 'grocycompanion__progress-row--' + item.state]">
+				<span class="grocycompanion__progress-state" aria-hidden="true">
 					<NcLoadingIcon v-if="isActive(item.state)" :size="18" />
 					<span v-else-if="isDone(item.state)">✓</span>
 					<span v-else-if="isFailed(item.state)">✗</span>
 					<span v-else>·</span>
 				</span>
-				<span class="grocyimporter__progress-line">{{ item.plan_line }}</span>
-				<span class="grocyimporter__progress-status">{{ stateLabel(item.state) }}</span>
-				<span v-if="item.message" class="grocyimporter__progress-error">
+				<span class="grocycompanion__progress-line">{{ item.plan_line }}</span>
+				<span class="grocycompanion__progress-status">{{ stateLabel(item.state) }}</span>
+				<span v-if="item.message" class="grocycompanion__progress-error">
 					{{ item.message }}
 				</span>
 			</li>
 		</ul>
-		<details class="grocyimporter__progress-requests">
+		<details class="grocycompanion__progress-requests">
 			<summary>Requests, one by one ({{ progress.items.length }})</summary>
 			<div v-for="item in progress.items"
 				:key="'req-' + item.row_id"
-				class="grocyimporter__request">
-				<div class="grocyimporter__request-line">
-					<span class="grocyimporter__request-method">POST</span>
-					<span class="grocyimporter__request-url">
+				class="grocycompanion__request">
+				<div class="grocycompanion__request-line">
+					<span class="grocycompanion__request-method">POST</span>
+					<span class="grocycompanion__request-url">
 						{{ requestUrl(item) || '…/api/stock/products/<id>/add' }}
 					</span>
 				</div>
-				<div class="grocyimporter__request-body">{{ item.body_json }}</div>
+				<div class="grocycompanion__request-body">{{ item.body_json }}</div>
 			</div>
 		</details>
 	</div>

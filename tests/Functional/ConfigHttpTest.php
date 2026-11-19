@@ -8,7 +8,7 @@ declare(strict_types=1);
  * with an empty key keeps the stored one.
  */
 
-namespace OCA\GrocyImporter\Tests\Functional;
+namespace OCA\GrocyCompanion\Tests\Functional;
 
 final class ConfigHttpTest extends FunctionalTestCase {
     public function test_get_config_returns_only_the_masked_shape(): void {

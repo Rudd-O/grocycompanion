@@ -9,7 +9,7 @@ declare(strict_types=1);
  *   1. the NC_SERVER_ROOT environment variable (absolute path);
  *   2. walking up from getcwd() looking for lib/base.php +
  *      3rdparty/autoload.php — inside the test stack container the cwd
- *      is /var/www/html/apps/grocyimporter, so this finds /var/www/html.
+ *      is /var/www/html/apps/grocycompanion, so this finds /var/www/html.
  *
  * When no server root is found, GI_SERVER_AVAILABLE stays false and the
  * integration tests skip themselves, so the same files also run on a
@@ -20,7 +20,7 @@ declare(strict_types=1);
  * prior output as a corrupt config file.
  */
 
-define('GI_APP_ID', 'grocyimporter');
+define('GI_APP_ID', 'grocycompanion');
 
 function gi_find_server_root(): ?string {
     $env = getenv('NC_SERVER_ROOT');
@@ -141,8 +141,8 @@ function gi_delete_user(\OCP\IUser $user): void {
  * The app's ConfigService (fresh instance over the real IConfig, so it
  * sees the same store the controllers use).
  */
-function gi_config_service(): \OCA\GrocyImporter\Service\ConfigService {
-    return new \OCA\GrocyImporter\Service\ConfigService(gi_server()->get(\OCP\IConfig::class));
+function gi_config_service(): \OCA\GrocyCompanion\Service\ConfigService {
+    return new \OCA\GrocyCompanion\Service\ConfigService(gi_server()->get(\OCP\IConfig::class));
 }
 
 /**

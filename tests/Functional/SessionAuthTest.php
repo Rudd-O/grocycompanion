@@ -8,7 +8,7 @@ declare(strict_types=1);
  * without one) — the CSRF contract the front end relies on.
  */
 
-namespace OCA\GrocyImporter\Tests\Functional;
+namespace OCA\GrocyCompanion\Tests\Functional;
 
 final class SessionAuthTest extends FunctionalTestCase {
     public function test_unauthenticated_request_is_rejected_with_401_json(): void {

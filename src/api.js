@@ -53,7 +53,7 @@ async function request(url, options = {}) {
 	return data
 }
 
-const configUrl = '/apps/grocyimporter/config'
+const configUrl = '/apps/grocycompanion/config'
 
 export const api = {
 	getConfig: () => request(configUrl),
@@ -62,34 +62,42 @@ export const api = {
 		body: formBody(values),
 	}),
 	preview: (deleteImported) => request(
-		`/apps/grocyimporter/preview?delete_imported=${deleteImported ? 1 : 0}`,
+		`/apps/grocycompanion/preview?delete_imported=${deleteImported ? 1 : 0}`,
 	),
 	// Flag-only poll: reports whether an import is in flight without
 	// touching the queue or Grocy — used to wait for an import to finish.
-	state: () => request('/apps/grocyimporter/state'),
+	state: () => request('/apps/grocycompanion/state'),
 	// Live per-row progress of the import in flight (poll while the import
 	// request is pending): progress bar + check mark per row.
-	progress: () => request('/apps/grocyimporter/progress'),
-	importRows: (deleteImported) => request('/apps/grocyimporter/import', {
+	progress: () => request('/apps/grocycompanion/progress'),
+	importRows: (deleteImported) => request('/apps/grocycompanion/import', {
 		method: 'POST',
 		body: formBody({ delete_imported: deleteImported ? 1 : 0 }),
 	}),
 	// Grocy reference data for the grid's typeahead (product names with
 	// their defaults, unit names, location names, per-product units).
-	reference: () => request('/apps/grocyimporter/reference'),
+	reference: () => request('/apps/grocycompanion/reference'),
+	// The overview screen's Grocy summary (product count, expired
+	// products, chores due today or past). Read-only.
+	overview: () => request('/apps/grocycompanion/overview'),
+	// The product search of the overview screen: the lots of one product
+	// (amount + stock unit, purchase date, best-before date) or the
+	// "not in stock" state. Read-only.
+	product: (name) => request(
+		`/apps/grocycompanion/product?name=${encodeURIComponent(name)}`),
 	// The user's stored queue rows (to refresh the grid, e.g. after an
 	// import removed rows).
-	rows: () => request('/apps/grocyimporter/rows'),
+	rows: () => request('/apps/grocycompanion/rows'),
 	// Replace the user's stored queue with the grid's current rows
 	// (the draft autosave). `rows` is a JSON array of row objects.
-	saveRows: (rows) => request('/apps/grocyimporter/rows', {
+	saveRows: (rows) => request('/apps/grocycompanion/rows', {
 		method: 'POST',
 		body: formBody({ rows: JSON.stringify(rows) }),
 	}),
 	// Same as saveRows(), but with keepalive so the request still goes out
 	// when the page is being unloaded (the beforeunload flush of the
 	// autosave). The answer cannot be awaited there — fire and forget.
-	saveRowsNow: (rows) => request('/apps/grocyimporter/rows', {
+	saveRowsNow: (rows) => request('/apps/grocycompanion/rows', {
 		method: 'POST',
 		keepalive: true,
 		body: formBody({ rows: JSON.stringify(rows) }),

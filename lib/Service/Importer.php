@@ -7,10 +7,10 @@ declare(strict_types=1);
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-namespace OCA\GrocyImporter\Service;
+namespace OCA\GrocyCompanion\Service;
 
-use OCA\GrocyImporter\Exception\RowException;
-use OCA\GrocyImporter\Exception\SetupException;
+use OCA\GrocyCompanion\Exception\RowException;
+use OCA\GrocyCompanion\Exception\SetupException;
 
 /**
  * Orchestrates the full import run, ported 1:1 from main() in
@@ -55,7 +55,7 @@ class Importer {
         if ($missing !== []) {
             throw new SetupException(
                 'Incomplete configuration: ' . implode(', ', $missing)
-                . '. Please configure the app first (app page or Personal settings → Grocy Importer).'
+                . '. Please configure the app first (app page or Personal settings → Grocy companion).'
             );
         }
         $this->config = [

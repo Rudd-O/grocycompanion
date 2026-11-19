@@ -7,7 +7,7 @@ declare(strict_types=1);
  * equivalent of the CLI's json.loads(parse_float=Decimal)).
  */
 
-use OCA\GrocyImporter\Service\ExactJson;
+use OCA\GrocyCompanion\Service\ExactJson;
 
 function test_exact_json(): void {
     echo "ExactJson\n";

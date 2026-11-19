@@ -37,10 +37,10 @@ async function save() {
 
 <template>
 	<NcSettingsSection
-		name="Grocy Importer"
+		name="Grocy companion"
 		description="Bulk-import the rows in your import queue into Grocy as stock entries. Settings are stored per user and apply only to you.">
 
-		<div class="grocyimporter__settings-form">
+		<div class="grocycompanion__settings-form">
 			<NcTextField v-model="form.grocy_base_url"
 				type="url"
 				label="Grocy base URL"
@@ -53,19 +53,19 @@ async function save() {
 				:placeholder="hasApiKey ? 'Set — leave empty to keep the current key' : '…'"
 				helper-text="Create a key in Grocy under Settings → Manage API keys with Grocy REST API access. It is stored on the server only and never shown to you again."
 				:disabled="saving" />
-			<div class="grocyimporter__settings-actions">
+			<div class="grocycompanion__settings-actions">
 				<NcButton type="primary" :disabled="saving" @click="save">
-					<NcLoadingIcon v-if="saving" :size="20" class="grocyimporter__spinner" />
+					<NcLoadingIcon v-if="saving" :size="20" class="grocycompanion__spinner" />
 					{{ saving ? 'Saving…' : 'Save settings' }}
 				</NcButton>
-				<span v-if="feedback === 'ok'" class="grocyimporter__config-ok">Saved.</span>
-				<span v-else-if="feedback" class="grocyimporter__config-error">{{ feedback }}</span>
+				<span v-if="feedback === 'ok'" class="grocycompanion__config-ok">Saved.</span>
+				<span v-else-if="feedback" class="grocycompanion__config-error">{{ feedback }}</span>
 			</div>
 		</div>
 
-		<details class="grocyimporter__settings-help">
+		<details class="grocycompanion__settings-help">
 			<summary>First time? Where to find each value</summary>
-			<ol class="grocyimporter__onboarding-steps">
+			<ol class="grocycompanion__onboarding-steps">
 				<li>
 					<strong>Grocy base URL</strong> — the address of your Grocy
 					instance, e.g. <code>https://grocy.example.org</code> (the URL
@@ -79,7 +79,7 @@ async function save() {
 					again.
 				</li>
 			</ol>
-			<p class="grocyimporter__settings-help-note">
+			<p class="grocycompanion__settings-help-note">
 				After saving, the app page shows your import queue (the rows are
 				yours to type, with suggestions for products, units and
 				locations) and previews every request that would be sent before

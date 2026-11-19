@@ -77,7 +77,7 @@ if ($keyCount === 0) {
     }
     $statement = $pdo->prepare(
         'INSERT INTO api_keys (api_key, user_id, expires, row_created_timestamp, key_type, description)
-         VALUES (?, 1, "2999-12-31 23:59:59", datetime("now"), "default", "grocyimporter test key")'
+         VALUES (?, 1, "2999-12-31 23:59:59", datetime("now"), "default", "grocycompanion test key")'
     );
     $statement->execute([$key]);
     echo "grocy-bootstrap: test API key installed\n";

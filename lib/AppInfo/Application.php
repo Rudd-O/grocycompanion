@@ -7,10 +7,10 @@ declare(strict_types=1);
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-namespace OCA\GrocyImporter\AppInfo;
+namespace OCA\GrocyCompanion\AppInfo;
 
-use OCA\GrocyImporter\Settings\UserSection;
-use OCA\GrocyImporter\Settings\UserSettings;
+use OCA\GrocyCompanion\Settings\UserSection;
+use OCA\GrocyCompanion\Settings\UserSettings;
 use OCP\AppFramework\App;
 use OCP\AppFramework\Bootstrap\IBootContext;
 use OCP\AppFramework\Bootstrap\IBootstrap;
@@ -33,7 +33,7 @@ use OCP\Settings\IManager;
  * rendered by the bundled settings app on 30-35).
  */
 class Application extends App implements IBootstrap {
-    public const ID = 'grocyimporter';
+    public const ID = 'grocycompanion';
 
     public function __construct() {
         parent::__construct(self::ID);

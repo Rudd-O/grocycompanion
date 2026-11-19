@@ -1,7 +1,7 @@
 /**
- * The app page: the import queue grid (columns, typeahead, product
- * auto-fill, autosave, row maintenance) and the "configuration needed"
- * state.
+ * The Bulk import screen: the import queue grid (columns, typeahead,
+ * product auto-fill, autosave, row maintenance) and the "configuration
+ * needed" state.
  */
 import { test, expect, type Page } from '@playwright/test'
 import {
@@ -15,11 +15,11 @@ import {
 	GROCY_API_KEY,
 } from './helpers'
 
-const GRID = '.grocyimporter__grid'
+const GRID = '.grocycompanion__grid'
 
 /** The data rows (the first [role=row] is the column-header row). */
 const dataRows = (page: Page) =>
-	page.locator(`${GRID} > [role="row"]:not(.grocyimporter__grid-head)`)
+	page.locator(`${GRID} > [role="row"]:not(.grocycompanion__grid-head)`)
 
 /** The five cell inputs of one data row, in column order. */
 function rowInputs(page: Page, rowIndex: number) {
@@ -35,12 +35,12 @@ function rowInputs(page: Page, rowIndex: number) {
 
 /** Wait for the Grocy reference data to arrive (typeahead needs it). */
 async function referenceLoaded(page: Page): Promise<void> {
-	await expect(page.locator('.grocyimporter__reference-loading')).toHaveCount(0, {
+	await expect(page.locator('.grocycompanion__reference-loading')).toHaveCount(0, {
 		timeout: 20_000,
 	})
 }
 
-test.describe('app page — import queue grid', () => {
+test.describe('bulk import — import queue grid', () => {
 	test.beforeEach(async ({ page }) => {
 		await requireStack()
 		await login(page)
@@ -48,11 +48,11 @@ test.describe('app page — import queue grid', () => {
 
 	test('renders the grid with the column headers and one empty row', async ({ page }) => {
 		await resetUserState(page)
-		await page.goto('/apps/grocyimporter/', { waitUntil: 'load' })
-		await expect(page.locator('.grocyimporter__title h2')).toHaveText('Grocy Importer')
+		await page.goto('/apps/grocycompanion/bulk-import', { waitUntil: 'load' })
+		await expect(page.locator('.grocycompanion__title h2')).toHaveText('Bulk import')
 		await expect(page.getByRole('grid', { name: 'Import queue' })).toBeVisible()
 
-		const heads = page.locator('.grocyimporter__grid-head [role="columnheader"]')
+		const heads = page.locator('.grocycompanion__grid-head [role="columnheader"]')
 		await expect(heads).toHaveCount(5)
 		expect(await heads.allTextContents()).toEqual([
 			'Product',
@@ -73,18 +73,18 @@ test.describe('app page — import queue grid', () => {
 	}) => {
 		// Blank the base URL (an empty re-save keeps the stored key).
 		await saveConfig(page, '')
-		await page.goto('/apps/grocyimporter/', { waitUntil: 'load' })
+		await page.goto('/apps/grocycompanion/bulk-import', { waitUntil: 'load' })
 
-		await expect(page.locator('.grocyimporter__needs-config')).toBeVisible()
+		await expect(page.locator('.grocycompanion__needs-config')).toBeVisible()
 		await expect(page.getByRole('heading', { name: 'Configuration needed' })).toBeVisible()
-		await expect(page.locator('.grocyimporter__needs-config-missing li')).toHaveText([
+		await expect(page.locator('.grocycompanion__needs-config-missing li')).toHaveText([
 			'Grocy base URL',
 		])
 		// No preview action without a complete configuration.
 		await expect(page.getByRole('button', { name: 'Preview requests' })).toHaveCount(0)
 
 		await page.getByRole('link', { name: 'Open settings' }).click()
-		await page.waitForURL(/settings\/user\/grocyimporter/)
+		await page.waitForURL(/settings\/user\/grocycompanion/)
 		await expect(page.getByRole('button', { name: 'Save settings' })).toBeVisible()
 
 		// Leave the stack configured for the other specs.
@@ -95,17 +95,17 @@ test.describe('app page — import queue grid', () => {
 		page,
 	}) => {
 		await resetUserState(page)
-		await page.goto('/apps/grocyimporter/', { waitUntil: 'load' })
+		await page.goto('/apps/grocycompanion/bulk-import', { waitUntil: 'load' })
 		await referenceLoaded(page)
 
 		const { product } = rowInputs(page, 0)
 		await product.fill('App')
 
-		const listbox = page.locator('.grocyimporter__typeahead[role="listbox"]')
+		const listbox = page.locator('.grocycompanion__typeahead[role="listbox"]')
 		await expect(listbox).toBeVisible()
 		const top = listbox.locator('[role="option"]').first()
 		await expect(top).toHaveText('Apple')
-		await expect(top).toHaveClass(/grocyimporter__typeahead-item--active/)
+		await expect(top).toHaveClass(/grocycompanion__typeahead-item--active/)
 
 		await product.press('Enter')
 		await expect(product).toHaveValue('Apple')
@@ -116,7 +116,7 @@ test.describe('app page — import queue grid', () => {
 		page,
 	}) => {
 		await resetUserState(page)
-		await page.goto('/apps/grocyimporter/', { waitUntil: 'load' })
+		await page.goto('/apps/grocycompanion/bulk-import', { waitUntil: 'load' })
 		await referenceLoaded(page)
 
 		const row = rowInputs(page, 0)
@@ -133,7 +133,7 @@ test.describe('app page — import queue grid', () => {
 
 	test('autosaves the queue and restores it on reload', async ({ page }) => {
 		await resetUserState(page)
-		await page.goto('/apps/grocyimporter/', { waitUntil: 'load' })
+		await page.goto('/apps/grocycompanion/bulk-import', { waitUntil: 'load' })
 		await referenceLoaded(page)
 
 		const row = rowInputs(page, 0)
@@ -144,10 +144,10 @@ test.describe('app page — import queue grid', () => {
 		await row.note.fill('e2e autosave note')
 
 		// The draft autosave is debounced (600 ms) — wait for "Saved".
-		await expect(page.locator('.grocyimporter__save-state')).toHaveText('Saved')
+		await expect(page.locator('.grocycompanion__save-state')).toHaveText('Saved')
 
 		await page.reload({ waitUntil: 'load' })
-		await page.locator('.grocyimporter').waitFor()
+		await page.locator('.grocycompanion').waitFor()
 		const restored = rowInputs(page, 0)
 		await expect(restored.product).toHaveValue('Butter')
 		await expect(restored.quantity).toHaveValue('250')
@@ -167,7 +167,7 @@ test.describe('app page — import queue grid', () => {
 		page,
 	}) => {
 		await resetUserState(page)
-		await page.goto('/apps/grocyimporter/', { waitUntil: 'load' })
+		await page.goto('/apps/grocycompanion/bulk-import', { waitUntil: 'load' })
 
 		// One empty row. Typing its first character appends a fresh row
 		// below, so the row being edited is no longer the last.
@@ -202,7 +202,7 @@ test.describe('app page — import queue grid', () => {
 		page,
 	}) => {
 		await resetUserState(page)
-		await page.goto('/apps/grocyimporter/', { waitUntil: 'load' })
+		await page.goto('/apps/grocycompanion/bulk-import', { waitUntil: 'load' })
 
 		const { location } = rowInputs(page, 0)
 		await location.click()
@@ -225,8 +225,8 @@ test.describe('app page — import queue grid', () => {
 		await setQueue(page, [
 			{ id: 'e2e-row-a', product: 'Apple', quantity: '1', unit: 'g', location: 'Fridge', note: '' },
 		])
-		await page.goto('/apps/grocyimporter/', { waitUntil: 'load' })
-		await page.locator('.grocyimporter').waitFor()
+		await page.goto('/apps/grocycompanion/bulk-import', { waitUntil: 'load' })
+		await page.locator('.grocycompanion').waitFor()
 
 		// The data row plus the fresh empty last row.
 		await expect(dataRows(page)).toHaveCount(2)
@@ -254,7 +254,7 @@ test.describe('app page — import queue grid', () => {
 		page,
 	}) => {
 		await resetUserState(page)
-		await page.goto('/apps/grocyimporter/', { waitUntil: 'load' })
+		await page.goto('/apps/grocycompanion/bulk-import', { waitUntil: 'load' })
 		await referenceLoaded(page)
 
 		// Keystroke by keystroke (fill() would bypass the per-keystroke
@@ -270,7 +270,7 @@ test.describe('app page — import queue grid', () => {
 
 		await page.keyboard.press('p')
 		await expect(product).toHaveValue('app')
-		await expect(page.locator('.grocyimporter__typeahead[role="listbox"]')).toBeVisible()
+		await expect(page.locator('.grocycompanion__typeahead[role="listbox"]')).toBeVisible()
 
 		await page.keyboard.press('l')
 		await expect(product).toHaveValue('appl')
@@ -282,8 +282,8 @@ test.describe('app page — import queue grid', () => {
 			{ id: 'e2e-row-a', product: 'Apple', quantity: '1', unit: 'g', location: 'Fridge', note: '' },
 			{ id: 'e2e-row-b', product: 'Milk', quantity: '1', unit: 'ml', location: 'Fridge', note: '' },
 		])
-		await page.goto('/apps/grocyimporter/', { waitUntil: 'load' })
-		await page.locator('.grocyimporter').waitFor()
+		await page.goto('/apps/grocycompanion/bulk-import', { waitUntil: 'load' })
+		await page.locator('.grocycompanion').waitFor()
 
 		// Two data rows plus the fresh empty last row.
 		await expect(dataRows(page)).toHaveCount(3)

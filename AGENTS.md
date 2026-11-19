@@ -8,13 +8,15 @@ and literal** — state what is, without marketing language.
 
 ## The project
 
-A bulk importer for [Grocy](https://grocy.info) stock entries: a
-Nextcloud app in this repository (app id `grocyimporter`), with a
-per-user import queue (a grid on the app page). The original Python
-CLI (input: a Nextcloud Tables table, "A importar en Grocy") is
-**sunset** and has been removed from the repository. Both shared the
-same pipeline: strict all-or-nothing validation, exact decimal
-arithmetic.
+A [Grocy](https://grocy.info) companion: a Nextcloud app in this
+repository (app id `grocycompanion`) with two screens — an Overview
+(read-only summary of the user's Grocy: product count, expired stock,
+chores due, product search with lot details) and a Bulk import (a
+per-user import queue, a grid the import runs from). The original
+Python CLI (input: a Nextcloud Tables table, "A importar en Grocy") is
+**sunset** and has been removed from the repository. The CLI and the
+Bulk import screen share the same pipeline: strict all-or-nothing
+validation, exact decimal arithmetic.
 
 ## Document map
 
@@ -29,27 +31,38 @@ arithmetic.
 
 ## Code structure (the app)
 
-- `lib/` — PHP, `OCA\GrocyImporter\` namespace only.
+- `lib/` — PHP, `OCA\GrocyCompanion\` namespace only.
   - `Service/RowPipeline.php` — the pure pipeline: fill-down,
     validation, unit conversion, request preparation. The `COL_*`
     constants are the queue column keys.
+  - `Service/GrocyOverview.php` — the pure Overview logic: product
+    count, expired products, chores due (against Grocy's own
+    next-due times), and the product search's lot listing.
   - `Service/QueueService.php` — the per-user queue (an IConfig blob).
   - `Service/Importer.php` / `ImportState.php` / `ImportProgress.php`
     — the import run and its state.
   - `Service/ConfigService.php` — the per-user Grocy settings.
-  - `Controller/` — the page, the Grocy-API proxy routes, the settings
-    routes; `Settings/UserSettings.php` — the personal settings section;
+  - `Controller/` — the two screens (`page#index` Overview,
+    `page#bulkImport`), the Grocy proxy routes (`grocy#overview`,
+    `grocy#product`, …), the settings routes;
+    `Settings/UserSettings.php` — the personal settings section;
     `AppInfo/Application.php` — bootstrap (the `IBootstrap` contract).
-- `src/` — the front end (Vue 2, `@nextcloud/vue`).
-  `components/RowGrid.vue` is the queue grid: rows carry stable UUID
+- `src/` — the front end (Vue 3, `@nextcloud/vue`). `components/App.vue`
+  is the sidebar shell (the `NcAppNavigation` with the two screen
+  links); `OverviewView.vue` is the Overview screen (metric cards,
+  detail lists, product search); `ImportView.vue` + `components/RowGrid.vue`
+  are the Bulk import screen (the queue grid: rows carry stable UUID
   ids as `data-row-id`, focus is tracked by row id, an empty non-last
-  row is deleted on blur, the last row is never deleted. `api.js`
+  row is deleted on blur, the last row is never deleted). `api.js`
   talks to the app routes. The built bundles land in `js/` / `css/`
   (generated, git-ignored).
 - `tests/` — `run.php` is the standalone scenario runner
-  (`PipelineTest.php`, `QueueTest.php`, `ConfigTest.php`); `Unit/`,
+  (`DecimalTest.php`, `ExactJsonTest.php`, `PipelineTest.php`,
+  `QueueTest.php`, `ConfigTest.php`, `OverviewTest.php`); `Unit/`,
   `Integration/`, `Functional/` are the PHPUnit layers (one
-  `phpunit*.xml` each); `playwright/e2e/` is the browser E2E.
+  `phpunit*.xml` each); `playwright/e2e/` is the browser E2E
+  (`overview.spec.ts`, `app-page.spec.ts`, `import.spec.ts`,
+  `settings.spec.ts`).
 
 ## Standards
 

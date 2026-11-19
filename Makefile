@@ -1,12 +1,12 @@
-# grocyimporter — checks and packaging for the Nextcloud app
+# grocycompanion — checks and packaging for the Nextcloud app
 #
-# The app lives at the root of this repository (app id grocyimporter).
+# The app lives at the root of this repository (app id grocycompanion).
 # `make package` produces the official Nextcloud app-store layout: a
 # .tar.gz with exactly one top-level directory named after the app id
-# (grocyimporter/), containing runtime files only — no dev tooling, no
+# (grocycompanion/), containing runtime files only — no dev tooling, no
 # node_modules.
 
-APP_ID   := grocyimporter
+APP_ID   := grocycompanion
 VERSION  := $(shell sed -n 's/^\s*<version>\(\S*\)<\/version>$$/\1/p' appinfo/info.xml)
 DIST_DIR := build
 PKG      := $(DIST_DIR)/$(APP_ID)-$(VERSION).tar.gz
@@ -199,8 +199,10 @@ grocy-up:
 ## nc-test-integration: run the L2 integration suite IN the running NC
 # container (in-process against the real server). nc-deploy wipes the
 # dev tree, so this re-copies tests/ + vendor/ + the integration config
-# first.
+# first (removing stale copies — podman cp into an existing directory
+# nests the source inside it).
 nc-test-integration:
+	podman exec $(NC_NAME) sh -c "rm -rf /var/www/html/apps/$(APP_ID)/tests /var/www/html/apps/$(APP_ID)/vendor"
 	podman cp tests $(NC_NAME):/var/www/html/apps/$(APP_ID)/tests
 	podman cp vendor $(NC_NAME):/var/www/html/apps/$(APP_ID)/vendor
 	podman cp phpunit-integration.xml $(NC_NAME):/var/www/html/apps/$(APP_ID)/phpunit-integration.xml

@@ -12,9 +12,9 @@ declare(strict_types=1);
  * (loaded before this file by the runners).
  */
 
-use OCA\GrocyImporter\Exception\SetupException;
-use OCA\GrocyImporter\Service\QueueService;
-use OCA\GrocyImporter\Service\RowPipeline;
+use OCA\GrocyCompanion\Exception\SetupException;
+use OCA\GrocyCompanion\Service\QueueService;
+use OCA\GrocyCompanion\Service\RowPipeline;
 
 function test_queue(): void {
     echo "QueueService\n";
@@ -39,7 +39,7 @@ function test_queue(): void {
     t_eq('', $pipe[1]['cells'][RowPipeline::COL_UNIT], 'pipeline rows: empty field stays empty string');
 
     // stored under user + app
-    t_assert(isset($fake->store['alice']['grocyimporter']['queue']), 'blob stored as alice/grocyimporter/queue');
+    t_assert(isset($fake->store['alice']['grocycompanion']['queue']), 'blob stored as alice/grocycompanion/queue');
     t_eq([], $svc->plainRows('bob'), 'other user: empty queue');
 
     // values are coerced to strings (form-encoded payloads, sloppy clients)
@@ -58,11 +58,11 @@ function test_queue(): void {
     t_eq([], $svc->plainRows('alice'), 'delete: queue can become empty');
 
     // a corrupt blob is tolerated (the page must not break)
-    $fake->store['alice']['grocyimporter']['queue'] = '{not json';
+    $fake->store['alice']['grocycompanion']['queue'] = '{not json';
     t_eq([], $svc->plainRows('alice'), 'corrupt blob: empty queue, no exception');
-    $fake->store['alice']['grocyimporter']['queue'] = json_encode(['oops' => true]);
+    $fake->store['alice']['grocycompanion']['queue'] = json_encode(['oops' => true]);
     t_eq([], $svc->plainRows('alice'), 'non-list blob: empty queue');
-    $fake->store['alice']['grocyimporter']['queue'] = json_encode([['id' => 'a', 'product' => 42], 'junk']);
+    $fake->store['alice']['grocycompanion']['queue'] = json_encode([['id' => 'a', 'product' => 42], 'junk']);
     t_eq('42', $svc->plainRows('alice')[0]['product'], 'non-string cell coerced on read');
 
     // --- save() payload validation ---

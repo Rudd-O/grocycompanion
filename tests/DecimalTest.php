@@ -7,7 +7,7 @@ declare(strict_types=1);
  * decimal.Decimal handling).
  */
 
-use OCA\GrocyImporter\Service\Decimal;
+use OCA\GrocyCompanion\Service\Decimal;
 
 function test_decimal(): void {
     echo "Decimal\n";

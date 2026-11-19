@@ -92,9 +92,9 @@ jobs:
 
       - name: Install the app into Nextcloud
         run: |
-          docker cp build/grocyimporter-*.tar.gz nextcloud:/tmp/grocyimporter.tar.gz
-          docker exec nextcloud sh -c 'rm -rf /var/www/html/apps/grocyimporter && tar -xzf /tmp/grocyimporter.tar.gz -C /var/www/html/apps/ && rm /tmp/grocyimporter.tar.gz'
-          docker exec nextcloud php /var/www/html/occ app:enable grocyimporter
+          docker cp build/grocycompanion-*.tar.gz nextcloud:/tmp/grocycompanion.tar.gz
+          docker exec nextcloud sh -c 'rm -rf /var/www/html/apps/grocycompanion && tar -xzf /tmp/grocycompanion.tar.gz -C /var/www/html/apps/ && rm /tmp/grocycompanion.tar.gz'
+          docker exec nextcloud php /var/www/html/occ app:enable grocycompanion
 
       - name: Run Playwright tests
         run: npx playwright test

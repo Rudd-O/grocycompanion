@@ -8,7 +8,7 @@ import { loadState } from '@nextcloud/initial-state'
 import './main.css'
 
 const app = createApp(Settings, {
-	initialConfig: loadState('grocyimporter', 'config'),
+	initialConfig: loadState('grocycompanion', 'config'),
 })
 
-app.mount('#grocyimporter-settings-root')
+app.mount('#grocycompanion-settings-root')

@@ -15,9 +15,9 @@ declare(strict_types=1);
  * The shared fixture (pipeline_fixture()) lives in tests/fixtures.php.
  */
 
-use OCA\GrocyImporter\Exception\RowException;
-use OCA\GrocyImporter\Exception\SetupException;
-use OCA\GrocyImporter\Service\RowPipeline;
+use OCA\GrocyCompanion\Exception\RowException;
+use OCA\GrocyCompanion\Exception\SetupException;
+use OCA\GrocyCompanion\Service\RowPipeline;
 
 function test_pipeline(): void {
     echo "RowPipeline — fill-down\n";
@@ -214,7 +214,7 @@ function test_pipeline(): void {
     $importer = new class([
         'grocy_base_url' => 'https://grocy.example.org/',
         'grocy_api_key' => 'abcd1234',
-    ]) extends \OCA\GrocyImporter\Service\Importer {
+    ]) extends \OCA\GrocyCompanion\Service\Importer {
         public function planPublic(array $rows, array $reference, bool $deleteImported): array {
             return $this->plan($rows, $reference, $deleteImported);
         }
@@ -251,13 +251,13 @@ function test_pipeline(): void {
     t_eq('queue row #10', $planOk['requests'][5]['target'], 'DELETE targets the queue row');
 
     t_throws(
-        static fn () => new \OCA\GrocyImporter\Service\Importer(['grocy_base_url' => '', 'grocy_api_key' => 'k']),
+        static fn () => new \OCA\GrocyCompanion\Service\Importer(['grocy_base_url' => '', 'grocy_api_key' => 'k']),
         SetupException::class,
         'Incomplete configuration',
         'missing base URL -> setup error',
     );
     t_throws(
-        static fn () => new \OCA\GrocyImporter\Service\Importer(['grocy_base_url' => 'https://x', 'grocy_api_key' => '']),
+        static fn () => new \OCA\GrocyCompanion\Service\Importer(['grocy_base_url' => 'https://x', 'grocy_api_key' => '']),
         SetupException::class,
         'Incomplete configuration',
         'missing API key -> setup error',
@@ -326,7 +326,7 @@ function test_pipeline(): void {
 
     // A recorder implementing the progress contract.
     $events = [];
-    $progress = new class($events) implements \OCA\GrocyImporter\Service\ImportProgress {
+    $progress = new class($events) implements \OCA\GrocyCompanion\Service\ImportProgress {
         public array $events;
         public function __construct(array &$out) {
             $this->events = &$out;

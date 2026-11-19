@@ -7,16 +7,17 @@ declare(strict_types=1);
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-namespace OCA\GrocyImporter\Controller;
+namespace OCA\GrocyCompanion\Controller;
 
-use OCA\GrocyImporter\Exception\SetupException;
-use OCA\GrocyImporter\Service\ConfigService;
-use OCA\GrocyImporter\Service\GrocyClient;
-use OCA\GrocyImporter\Service\ImportProgress;
-use OCA\GrocyImporter\Service\ImportState;
-use OCA\GrocyImporter\Service\Importer;
-use OCA\GrocyImporter\Service\QueueService;
-use OCA\GrocyImporter\Service\RowPipeline;
+use OCA\GrocyCompanion\Exception\SetupException;
+use OCA\GrocyCompanion\Service\ConfigService;
+use OCA\GrocyCompanion\Service\GrocyClient;
+use OCA\GrocyCompanion\Service\GrocyOverview;
+use OCA\GrocyCompanion\Service\ImportProgress;
+use OCA\GrocyCompanion\Service\ImportState;
+use OCA\GrocyCompanion\Service\Importer;
+use OCA\GrocyCompanion\Service\QueueService;
+use OCA\GrocyCompanion\Service\RowPipeline;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http\DataResponse;
 use OCP\IRequest;
@@ -25,20 +26,25 @@ use OCP\IUserSession;
 /**
  * The user-facing endpoints:
  *
- *   GET  /apps/grocyimporter/preview        — on-screen dry run: shows the
+ *   GET  /apps/grocycompanion/preview        — on-screen dry run: shows the
  *        requests that would be sent, without writing anything
- *   POST /apps/grocyimporter/import         — performs the import into Grocy
+ *   POST /apps/grocycompanion/import         — performs the import into Grocy
  *        directly from Nextcloud (optionally removing the imported rows
  *        from the queue); while it runs, it publishes per-row progress for
  *        the page
- *   GET  /apps/grocyimporter/state          — cheap flag-only poll: is an
+ *   GET  /apps/grocycompanion/state          — cheap flag-only poll: is an
  *        import in flight? (no queue read, no Grocy call)
- *   GET  /apps/grocyimporter/progress       — live per-row progress of the
+ *   GET  /apps/grocycompanion/progress       — live per-row progress of the
  *        import in flight (progress bar + check mark per row)
- *   GET  /apps/grocyimporter/reference      — Grocy reference data for the
+ *   GET  /apps/grocycompanion/reference      — Grocy reference data for the
  *        grid's typeahead (product names, unit names, location names)
- *   GET  /apps/grocyimporter/rows           — the user's stored queue rows
- *   POST /apps/grocyimporter/rows           — replace the user's stored
+ *   GET  /apps/grocycompanion/overview       — the overview screen's Grocy
+ *        summary (product count, expired products, chores due today or
+ *        past)
+ *   GET  /apps/grocycompanion/product        — the product search of the
+ *        overview screen (the lots of one product, or "not in stock")
+ *   GET  /apps/grocycompanion/rows           — the user's stored queue rows
+ *   POST /apps/grocycompanion/rows           — replace the user's stored
  *        queue with the grid's current rows (the draft autosave)
  *
  * The preview and import answers carry the status contract documented in
@@ -306,6 +312,145 @@ class GrocyController extends Controller {
                 'units' => $unitList,
                 'locations' => $locationList,
                 'units_by_product' => $unitsByProduct,
+            ]);
+        } catch (SetupException $e) {
+            return new DataResponse(['status' => 'setup_error', 'message' => $e->getMessage()]);
+        } catch (\Throwable $e) {
+            return new DataResponse([
+                'status' => 'setup_error',
+                'message' => 'Unexpected error: ' . $e->getMessage(),
+            ]);
+        }
+    }
+
+    /**
+     * @NoAdminRequired
+     * @NoCSRFRequired
+     */
+    public function overview(): DataResponse {
+        // The overview screen's Grocy summary: how many products, which
+        // of them carry stock past its best-before date, and which
+        // chores are due today or in the past. Read-only — it fetches
+        // from Grocy but writes nothing (GrocyOverview is pure; the
+        // counting and date rules live there and in its tests).
+        $userId = $this->userSession->getUser()?->getUID();
+        if ($userId === null) {
+            return new DataResponse(['status' => 'setup_error', 'message' => 'No user is logged in.']);
+        }
+        try {
+            $config = $this->configService->forUser($userId);
+            if (trim($config['grocy_base_url']) === '' || trim($config['grocy_api_key']) === '') {
+                return new DataResponse([
+                    'status' => 'setup_error',
+                    'message' => 'Configure the Grocy base URL and API key first.',
+                ]);
+            }
+            $grocy = new GrocyClient($config['grocy_base_url'], $config['grocy_api_key']);
+
+            $products = $grocy->get('objects/products', 'Grocy');
+            if (!is_array($products)) {
+                throw new SetupException('Grocy: /objects/products did not return a list');
+            }
+            // /stock: one row per stocked product, with its earliest
+            // best-before date — the source of the "expired" metric.
+            $stock = $grocy->get('stock', 'Grocy');
+            if (!is_array($stock)) {
+                throw new SetupException('Grocy: /stock did not return a list');
+            }
+            // /chores: one row per active chore, with
+            // next_estimated_execution_time — the due time Grocy itself
+            // computed (schedule + last tracked time + reschedules).
+            $chores = $grocy->get('chores', 'Grocy');
+            if (!is_array($chores)) {
+                throw new SetupException('Grocy: /chores did not return a list');
+            }
+            $quantityUnits = $grocy->get('objects/quantity_units', 'Grocy');
+            if (!is_array($quantityUnits)) {
+                throw new SetupException('Grocy: /objects/quantity_units did not return a list');
+            }
+
+            $today = date('Y-m-d');
+            return new DataResponse([
+                'status' => 'ok',
+                'today' => $today,
+                'overview' => GrocyOverview::summarize(
+                    $products,
+                    $stock,
+                    $chores,
+                    $quantityUnits,
+                    $today,
+                ),
+            ]);
+        } catch (SetupException $e) {
+            return new DataResponse(['status' => 'setup_error', 'message' => $e->getMessage()]);
+        } catch (\Throwable $e) {
+            return new DataResponse([
+                'status' => 'setup_error',
+                'message' => 'Unexpected error: ' . $e->getMessage(),
+            ]);
+        }
+    }
+
+    /**
+     * @NoAdminRequired
+     * @NoCSRFRequired
+     */
+    public function product(): DataResponse {
+        // The overview screen's product search: the lots of one product
+        // (amount + stock unit, purchase date, best-before date), or the
+        // "not in stock" state, or product null when no such product
+        // exists. Read-only — the lot rules live in GrocyOverview.
+        $name = trim((string)$this->request->getParam('name', ''));
+        if ($name === '') {
+            return new DataResponse(['status' => 'setup_error', 'message' => 'Product name is required.']);
+        }
+        $userId = $this->userSession->getUser()?->getUID();
+        if ($userId === null) {
+            return new DataResponse(['status' => 'setup_error', 'message' => 'No user is logged in.']);
+        }
+        try {
+            $config = $this->configService->forUser($userId);
+            if (trim($config['grocy_base_url']) === '' || trim($config['grocy_api_key']) === '') {
+                return new DataResponse([
+                    'status' => 'setup_error',
+                    'message' => 'Configure the Grocy base URL and API key first.',
+                ]);
+            }
+            $grocy = new GrocyClient($config['grocy_base_url'], $config['grocy_api_key']);
+
+            $products = $grocy->get('objects/products', 'Grocy');
+            if (!is_array($products)) {
+                throw new SetupException('Grocy: /objects/products did not return a list');
+            }
+
+            // The product id (the name match is the pure
+            // GrocyOverview::productLots rule; it is only resolved here
+            // so the entries fetch can target one product).
+            $productId = null;
+            foreach ($products as $candidate) {
+                if (GrocyOverview::isActiveForSearch($candidate, $name)) {
+                    $productId = (string)($candidate['id'] ?? '');
+                    break;
+                }
+            }
+            if ($productId === null) {
+                return new DataResponse(['status' => 'ok', 'product' => null]);
+            }
+
+            // /stock/products/{id}/entries: the product's lots (the
+            // stock table only holds remaining amounts).
+            $entries = $grocy->get("stock/products/$productId/entries", 'Grocy');
+            if (!is_array($entries)) {
+                throw new SetupException('Grocy: /stock/products/' . $productId . '/entries did not return a list');
+            }
+            $quantityUnits = $grocy->get('objects/quantity_units', 'Grocy');
+            if (!is_array($quantityUnits)) {
+                throw new SetupException('Grocy: /objects/quantity_units did not return a list');
+            }
+
+            return new DataResponse([
+                'status' => 'ok',
+                'product' => GrocyOverview::productLots($products, $entries, $quantityUnits, $name),
             ]);
         } catch (SetupException $e) {
             return new DataResponse(['status' => 'setup_error', 'message' => $e->getMessage()]);

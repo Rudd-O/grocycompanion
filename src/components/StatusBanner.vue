@@ -15,7 +15,7 @@ function kindOf(status) {
 </script>
 
 <template>
-	<div v-if="result?.message" class="grocyimporter__banner">
+	<div v-if="result?.message" class="grocycompanion__banner">
 		<NcNoteCard :type="kindOf(result.status)" :text="result.message" />
 		<NcNoteCard v-for="(w, i) in (result.warnings || [])" :key="i" type="info" :text="w" />
 	</div>

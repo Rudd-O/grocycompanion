@@ -8,7 +8,7 @@ declare(strict_types=1);
  * per-user isolation, legacy (Tables-era) key cleanup, logged-out.
  */
 
-namespace OCA\GrocyImporter\Tests\Integration;
+namespace OCA\GrocyCompanion\Tests\Integration;
 
 use OCP\IConfig;
 use OCP\IUserSession;
