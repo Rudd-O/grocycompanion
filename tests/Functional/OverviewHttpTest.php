@@ -43,10 +43,18 @@ final class OverviewHttpTest extends FunctionalTestCase {
         $this->assertSame(200, $status);
         // The app counts every product (active or not) in the total.
         $this->assertSame(count($products), $json['overview']['products']['total'], 'products total');
-
-        // --- expired products ---
+        // In stock = the stock rows with a remaining amount.
         [$status, $stock] = $this->grocy('GET', 'stock');
         $this->assertSame(200, $status);
+        $inStock = 0;
+        foreach ($stock as $row) {
+            if ((float)$row['amount'] > 0) {
+                $inStock++;
+            }
+        }
+        $this->assertSame($inStock, $json['overview']['products']['in_stock'], 'products in stock');
+
+        // --- expired products ---
         $expiredNames = [];
         foreach ($stock as $row) {
             $date = (string)($row['best_before_date'] ?? '');

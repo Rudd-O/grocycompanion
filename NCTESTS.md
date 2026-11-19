@@ -4,7 +4,7 @@ What the app's automated tests look like today: the layered plan from the
 original (Tables-era) report, **implemented in full** for the queue-based
 architecture. Every layer below exists, runs, and is wired into CI.
 
-Date: 2026-11-19 · App version: 1.2.0 · Target servers: NC 30–35 ·
+Date: 2026-11-19 · App version: 1.2.4 · Target servers: NC 30–35 ·
 Grocy: `lscr.io/linuxserver/grocy`
 
 ---
@@ -85,8 +85,8 @@ OCP types resolve through the `nextcloud/ocp` static-analysis package
 (`^34.0`, `composer.json` `autoload-dev` maps `OCP\` to it); PHPUnit is
 pinned to a PHP 8.1 platform (NC 30 compatibility).
 
-**Run:** `make test` (294 assertions) · `composer run test:unit`
-(PHUnit: 7 tests, 318 assertions). Both run the identical code.
+**Run:** `make test` (297 assertions) · `composer run test:unit`
+(PHUnit: 7 tests, 321 assertions). Both run the identical code.
 
 ### L2 — Integration tests (in-process, real Nextcloud server)
 
@@ -175,7 +175,7 @@ tests/Functional/
                          # missing name, missing configuration
 ```
 
-**Run:** `make nc-test-functional` → **26 tests, 536 assertions**.
+**Run:** `make nc-test-functional` → **26 tests, 552 assertions**.
 
 ### L4 — Playwright E2E (real browser)
 
@@ -309,15 +309,15 @@ matrix, Node 22: `make package` (npm ci + build), seed Grocy,
 `npx playwright test`; on failure the `test-results/` directory
 (traces, screenshots, error context) is uploaded as an artifact.
 
-**Result (2026-11-19, local stack NC 34.0.6 + Grocy 4.7.1, app 1.2.0):**
+**Result (2026-11-19, local stack NC 34.0.6 + Grocy 4.7.1, app 1.2.4):**
 
 | Layer | Suite | Result |
 |---|---|---|
 | L0 | `make lint` | all files clean |
-| L1 | `make test` | 294/294 assertions |
-| L1 | PHPUnit Unit (`phpunit.xml`) | 7 tests, 318 assertions |
+| L1 | `make test` | 297/297 assertions |
+| L1 | PHPUnit Unit (`phpunit.xml`) | 7 tests, 321 assertions |
 | L2 | Integration, in-container (`phpunit-integration.xml`) | 27 tests, 139 assertions |
-| L3 | Functional, host (`phpunit-functional.xml`) | 26 tests, 536 assertions |
+| L3 | Functional, host (`phpunit-functional.xml`) | 26 tests, 552 assertions |
 | L4 | Playwright E2E | 22 passed (7.4 min) |
 | L5 | Workflows | YAML-valid; seeding + NC auto-install verified on fresh containers |
 
@@ -379,7 +379,7 @@ make lint                     # php -l over the app
 make verify                   # package layout
 
 # L1 — always
-make test                     # standalone runner → 294 assertions
+make test                     # standalone runner → 297 assertions
 composer run test:unit        # PHPUnit, no server
 
 # L2/L3/L4 — need the local stack

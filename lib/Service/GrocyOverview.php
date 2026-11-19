@@ -14,8 +14,9 @@ namespace OCA\GrocyCompanion\Service;
  * server API — takes the lists the Grocy API returns and a date, and
  * produces the counts and the two lists the screen renders).
  *
- * The screen shows (NCSPEC.md §4.3):
- *  - the total number of products;
+ * The screen shows (NCSPEC.md §4.1):
+ *  - the number of products — the total, and how many of them carry
+ *    stock right now;
  *  - the products with stock past its best-before date ("expired");
  *  - the chores whose (next) due date is today or in the past ("due").
  *
@@ -48,7 +49,7 @@ final class GrocyOverview {
      * @param array<int, array<string, mixed>> $quantityUnits /api/objects/quantity_units
      * @param string $today                                   reference date, `Y-m-d`
      * @return array{
-     *   products: array{total: int},
+     *   products: array{total: int, in_stock: int},
      *   expired_products: array{total: int, items: list<array{name: string, best_before_date: string, amount: string, unit: string}>},
      *   due_chores: array{total: int, items: list<array{name: string, due_date: string, overdue_days: int>}}
      * }
@@ -63,10 +64,29 @@ final class GrocyOverview {
         return [
             'products' => [
                 'total' => count($products),
+                'in_stock' => self::countInStock($stock),
             ],
             'expired_products' => self::expiredProducts($stock, $quantityUnits, $today),
             'due_chores' => self::dueChores($chores, $today),
         ];
+    }
+
+    /**
+     * How many products carry stock right now: one /api/stock row per
+     * stocked product, counted when its remaining amount is positive
+     * (the same rule the product search's lot listing applies).
+     *
+     * @param array<int, array<string, mixed>> $stock
+     */
+    private static function countInStock(array $stock): int {
+        $count = 0;
+        foreach ($stock as $row) {
+            $amount = Decimal::parseQuantity($row['amount'] ?? null);
+            if ($amount !== null && bccomp($amount, '0', 20) > 0) {
+                $count++;
+            }
+        }
+        return $count;
     }
 
     /**

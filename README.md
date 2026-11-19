@@ -60,8 +60,9 @@ server, autosaved as you type.
 
 **Overview screen**
 
-- **Your Grocy at a glance.** Three metric cards — total products,
-  expired products (stock past its best-before date), chores due today
+- **Your Grocy at a glance.** Three metric cards — products (with
+  how many of them carry stock right now), expired products
+  (stock past due), chores due today
   or in the past — each with its detail list below (the expired
   products' names, dates and remaining amounts; the chores' names, due
   dates and how many days past they are).

@@ -319,21 +319,12 @@
 	padding: 16px;
 	background: var(--color-background-dark);
 	border-radius: var(--border-radius-large);
-	border-inline-start: 3px solid var(--color-border);
-}
-
-.grocycompanion__metric--alert {
-	border-inline-start-color: var(--color-error);
 }
 
 .grocycompanion__metric-value {
 	font-size: 28px;
 	font-weight: bold;
 	line-height: 1.2;
-}
-
-.grocycompanion__metric--alert .grocycompanion__metric-value {
-	color: var(--color-error);
 }
 
 .grocycompanion__metric-label {
@@ -483,6 +474,67 @@
 	border-radius: var(--border-radius-large);
 	color: var(--color-text-maxcontrast);
 	opacity: 0.75;
+}
+
+/* Product search result: the lot list in the Nextcloud Files table
+   look — a header row, then one row per lot (file-like icon, the
+   amount with a gray detail subline, the best-before date on the
+   right; hairline row separators and a hover highlight). */
+
+.grocycompanion__lots-header,
+.grocycompanion__overview-list--lots li {
+	display: grid;
+	grid-template-columns: 32px minmax(0, 1fr) auto;
+	gap: 12px;
+	align-items: center;
+	padding: 6px 12px;
+}
+
+.grocycompanion__lots-header {
+	font-size: 13px;
+	color: var(--color-text-maxcontrast);
+	border-bottom: 1px solid var(--color-border);
+}
+
+.grocycompanion__overview-list--lots {
+	margin: 0;
+	gap: 0;
+	background: var(--color-main-background);
+}
+
+.grocycompanion__overview-list--lots li {
+	background: none;
+	border-bottom: 1px solid var(--color-border);
+	border-radius: 0;
+}
+
+.grocycompanion__overview-list--lots li:last-child {
+	border-bottom: 0;
+}
+
+.grocycompanion__overview-list--lots li:hover {
+	background: var(--color-background-hover);
+}
+
+.grocycompanion__lot-icon {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	color: var(--color-text-maxcontrast);
+}
+
+.grocycompanion__lot-main {
+	display: flex;
+	flex-direction: column;
+	gap: 1px;
+	min-width: 0;
+}
+
+.grocycompanion__lot-sub,
+.grocycompanion__lot-bestbefore {
+	font-size: 13px;
+	color: var(--color-text-maxcontrast);
+	white-space: nowrap;
 }
 
 /* --- Import queue grid ---------------------------------------------------- */

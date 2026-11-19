@@ -3,6 +3,24 @@
 Concise change log. Newest first; a few literal lines per entry.
 Updated on every release (see `AGENTS.md` → Releasing).
 
+## 1.2.4 (app) — 2026-11-19
+
+Refined the Overview screen's display (no logic change):
+
+- **Products card** — the big number is now how many products carry
+  stock right now (a new `products.in_stock` in the summary, counted
+  from stock rows with a positive amount); the subtitle reads
+  "in stock".
+- **Metric cards** — all three now share one plain style: no colored
+  numbers and no alert border (the earlier red/error tint on the
+  Expired and Chores cards is gone).
+- **Product search result** — a product's lot list is rendered in the
+  Nextcloud Files table look: a header row (Amount / Best before), one
+  file-style icon per lot, the amount with a gray "purchased …"
+  subline, and the best-before date on the right.
+- The expired-products card subtitle is now the shorter "stock past
+  due".
+
 ## 1.2.0 (app) — 2026-11-19
 
 Re-scoped from "Grocy Importer" to a Grocy companion with two screens:

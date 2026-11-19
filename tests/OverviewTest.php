@@ -64,8 +64,33 @@ function test_overview(): void {
     // --- summarize() ---
     $summary = GrocyOverview::summarize($products, $stock, $chores, $units, $today);
     t_eq(5, $summary['products']['total'], 'products.total counts every product');
+    t_eq(3, $summary['products']['in_stock'], 'products.in_stock counts the stocked ones (Apple, Milk, Butter)');
     t_eq(1, $summary['expired_products']['total'], 'one expired product (Apple)');
     t_eq(2, $summary['due_chores']['total'], 'two chores due (Water the plants, Change bed linen)');
+    // a zero-amount stock row does not count as stocked
+    t_eq(
+        0,
+        GrocyOverview::summarize(
+            [],
+            [['amount' => 0, 'best_before_date' => '', 'product' => ['name' => 'X', 'qu_id_stock' => 4]]],
+            [],
+            $units,
+            $today,
+        )['products']['in_stock'],
+        'zero-amount stock row: not in stock',
+    );
+    // a decimal amount counts
+    t_eq(
+        1,
+        GrocyOverview::summarize(
+            [],
+            [['amount' => 0.5, 'best_before_date' => '', 'product' => ['name' => 'X', 'qu_id_stock' => 4]]],
+            [],
+            $units,
+            $today,
+        )['products']['in_stock'],
+        'decimal-amount stock row: in stock',
+    );
 
     // --- expiredProducts() ---
     $expired = GrocyOverview::expiredProducts($stock, $units, $today);

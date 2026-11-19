@@ -1,7 +1,12 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue'
-import { NcButton, NcLoadingIcon, NcNoteCard } from '@nextcloud/vue'
+import { NcButton, NcIconSvgWrapper, NcLoadingIcon, NcNoteCard } from '@nextcloud/vue'
 import { api } from '../api.js'
+
+// Material "insert_drive_file" icon path for a lot row (the
+// Files-app table look shows one file-like icon per row;
+// NcIconSvgWrapper renders a 24×24 fill path).
+const LOT_ICON = 'M6 2c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6H6zm7 7V3.5L18.5 9H13z'
 
 const props = defineProps({
 	initialConfig: { type: Object, default: () => ({}) },
@@ -299,35 +304,47 @@ function selectProduct(name) {
 					<p v-if="!productResult.in_stock" class="grocycompanion__product-notinstock">
 						{{ productResult.name }} is not in stock.
 					</p>
-					<ul v-else class="grocycompanion__overview-list">
-						<li v-for="(lot, i) in productResult.lots" :key="i">
-							<span class="grocycompanion__overview-name">
-								{{ lot.amount }} {{ lot.unit }}
-							</span>
-							<span class="grocycompanion__overview-detail">
-								purchased {{ lot.purchased_date || '—' }}
-								· best before {{ lot.best_before_date || '—' }}
-							</span>
-						</li>
-					</ul>
+					<div v-else class="grocycompanion__lots">
+						<div class="grocycompanion__lots-header" aria-hidden="true">
+							<span></span>
+							<span>Amount</span>
+							<span>Best before</span>
+						</div>
+						<ul class="grocycompanion__overview-list grocycompanion__overview-list--lots">
+							<li v-for="(lot, i) in productResult.lots" :key="i">
+								<span class="grocycompanion__lot-icon" aria-hidden="true">
+									<NcIconSvgWrapper :path="LOT_ICON" />
+								</span>
+								<span class="grocycompanion__lot-main">
+									<span class="grocycompanion__lot-name">
+										{{ lot.amount }} {{ lot.unit }}
+									</span>
+									<span class="grocycompanion__lot-sub">
+										purchased {{ lot.purchased_date || '—' }}
+									</span>
+								</span>
+								<span class="grocycompanion__lot-bestbefore">
+									best before {{ lot.best_before_date || '—' }}
+								</span>
+							</li>
+						</ul>
+					</div>
 				</section>
 			</div>
 
 			<template v-if="data">
 				<div class="grocycompanion__metrics">
 					<div class="grocycompanion__metric">
-						<span class="grocycompanion__metric-value">{{ data.overview.products.total }}</span>
+						<span class="grocycompanion__metric-value">{{ data.overview.products.in_stock }}</span>
 						<span class="grocycompanion__metric-label">Products</span>
-						<span class="grocycompanion__metric-sub">in your Grocy</span>
+						<span class="grocycompanion__metric-sub">in stock</span>
 					</div>
-					<div class="grocycompanion__metric"
-						:class="{ 'grocycompanion__metric--alert': data.overview.expired_products.total > 0 }">
+					<div class="grocycompanion__metric">
 						<span class="grocycompanion__metric-value">{{ data.overview.expired_products.total }}</span>
 						<span class="grocycompanion__metric-label">Expired products</span>
-						<span class="grocycompanion__metric-sub">stock past its best-before date</span>
+						<span class="grocycompanion__metric-sub">stock past due</span>
 					</div>
-					<div class="grocycompanion__metric"
-						:class="{ 'grocycompanion__metric--alert': data.overview.due_chores.total > 0 }">
+					<div class="grocycompanion__metric">
 						<span class="grocycompanion__metric-value">{{ data.overview.due_chores.total }}</span>
 						<span class="grocycompanion__metric-label">Chores due</span>
 						<span class="grocycompanion__metric-sub">due today or in the past</span>

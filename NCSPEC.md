@@ -156,16 +156,18 @@ nothing), in the shape:
 
 ```json
 {"status": "ok", "today": "YYYY-MM-DD",
- "overview": {"products": {"total": 4},
+ "overview": {"products": {"total": 4, "in_stock": 3},
               "expired_products": {"total": 1, "items": […]},
               "due_chores": {"total": 2, "items": […]}}}
 ```
 
 The screen renders:
 
-- **Metric cards** — the total number of products, the number of
-  expired products, the number of chores due today or in the past (a
-  card turns red when its number is non-zero);
+- **Metric cards** — the number of products, with a second number
+  for the products that carry stock right now (`in_stock`), the number of
+  expired products, the number of chores due today or in the past
+  (all three cards share the same plain number treatment — no color
+  highlighting);
 - **Expired products** — one line per product whose stock carries a
   best-before date that is today or in the past: name, the date, and
   the remaining amount in the product's stock unit;
@@ -185,9 +187,10 @@ the box immediately:
 
 - when the box's content equals an existing product name
   (case-insensitive), or the user picks a suggestion (mouse, **ENTER**,
-  or **TAB** on the highlighted one), the product's **lots** appear:
-  each lot's amount in the stock unit, its purchase date and its
-  best-before date, soonest to expire first (lots without a
+  or **TAB** on the highlighted one), the product's **lots** appear,
+  one row per lot in the Files-app table look (a file-style icon, the
+  amount with its purchase date underneath, the best-before date on
+  the right), soonest to expire first (lots without a
   best-before date last);
 - a product with no lots shows the message "<product> is not in
   stock.";

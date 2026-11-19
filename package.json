@@ -1,6 +1,6 @@
 {
 	"name": "grocycompanion",
-	"version": "1.2.0",
+	"version": "1.2.4",
 	"description": "Bulk-import a per-user import queue into Grocy as stock entries (Nextcloud app)",
 	"license": "AGPL-3.0-or-later",
 	"private": true,

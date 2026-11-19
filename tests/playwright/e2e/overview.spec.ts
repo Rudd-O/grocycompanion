@@ -48,7 +48,8 @@ test.describe('overview screen', () => {
 					}),
 				})
 				.locator('.grocycompanion__metric-value')
-		await expect(metric('Products')).toHaveText(String(data.overview.products.total), {
+		// The Products card's big number is the in-stock count.
+		await expect(metric('Products')).toHaveText(String(data.overview.products.in_stock), {
 			timeout: 20_000,
 		})
 		await expect(metric('Expired products')).toHaveText(String(data.overview.expired_products.total))
@@ -69,7 +70,9 @@ test.describe('overview screen', () => {
 
 	test('the seeded stack shows one expired product and two chores due', async ({ page }) => {
 		await page.goto('/apps/grocycompanion/', { waitUntil: 'load' })
-		await expect(page.locator('.grocycompanion__metric-value').first()).toHaveText('4', {
+		// First metric card = Products; its number is the in-stock count
+		// (the seed stocks Apple and Milk only; Egg and Butter have none).
+		await expect(page.locator('.grocycompanion__metric-value').first()).toHaveText('2', {
 			timeout: 20_000,
 		})
 		// Apple carries an expired lot (seeded 14 days past its best
@@ -118,7 +121,9 @@ test.describe('overview screen', () => {
 
 	test('the search autocompletes and lists the product lots', async ({ page }) => {
 		await page.goto('/apps/grocycompanion/', { waitUntil: 'load' })
-		await expect(page.locator('.grocycompanion__metric-value').first()).toHaveText('4', {
+		// First metric card = Products; its number is the in-stock count
+		// (the seed stocks Apple and Milk only; Egg and Butter have none).
+		await expect(page.locator('.grocycompanion__metric-value').first()).toHaveText('2', {
 			timeout: 20_000,
 		})
 
@@ -152,7 +157,9 @@ test.describe('overview screen', () => {
 
 	test('the search shows "not in stock" for a product without lots', async ({ page }) => {
 		await page.goto('/apps/grocycompanion/', { waitUntil: 'load' })
-		await expect(page.locator('.grocycompanion__metric-value').first()).toHaveText('4', {
+		// First metric card = Products; its number is the in-stock count
+		// (the seed stocks Apple and Milk only; Egg and Butter have none).
+		await expect(page.locator('.grocycompanion__metric-value').first()).toHaveText('2', {
 			timeout: 20_000,
 		})
 
@@ -170,7 +177,9 @@ test.describe('overview screen', () => {
 
 	test('the search updates immediately as the query changes', async ({ page }) => {
 		await page.goto('/apps/grocycompanion/', { waitUntil: 'load' })
-		await expect(page.locator('.grocycompanion__metric-value').first()).toHaveText('4', {
+		// First metric card = Products; its number is the in-stock count
+		// (the seed stocks Apple and Milk only; Egg and Butter have none).
+		await expect(page.locator('.grocycompanion__metric-value').first()).toHaveText('2', {
 			timeout: 20_000,
 		})
 
