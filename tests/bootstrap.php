@@ -20,6 +20,7 @@ require_once __DIR__ . '/../lib/Exception/RowException.php';
 require_once __DIR__ . '/../lib/Service/Decimal.php';
 require_once __DIR__ . '/../lib/Service/ExactJson.php';
 require_once __DIR__ . '/../lib/Service/GrocyOverview.php';
+require_once __DIR__ . '/../lib/Service/MealPlan.php';
 require_once __DIR__ . '/../lib/Service/RowPipeline.php';
 require_once __DIR__ . '/../lib/Service/ImportProgress.php';
 require_once __DIR__ . '/../lib/Service/Importer.php';

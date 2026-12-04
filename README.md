@@ -1,10 +1,11 @@
 # Grocy companion (Nextcloud app)
 
-Your [Grocy](https://grocy.info) at a glance, plus bulk import of your
-shopping lists and deliveries as stock entries — directly from Nextcloud,
-with an on-screen preview of every request before anything is written.
+Your [Grocy](https://grocy.info) at a glance, what your meal plan's next
+15 days will need, plus bulk import of your shopping lists and deliveries
+as stock entries — directly from Nextcloud, with an on-screen preview of
+every request before anything is written.
 
-Grocy companion has two screens, reached from the app's sidebar:
+Grocy companion has three screens, reached from the app's sidebar:
 
 **Overview** — the main screen. How many products you have, which of
 them carry stock past their best-before date, which chores are due today
@@ -12,6 +13,12 @@ or in the past, and a product search: type (or pick) a product name and
 its stock lots appear immediately — each lot's amount in the stock unit,
 purchase date and best-before date — or the message that the product is
 not in stock.
+
+**Meal plan** — the shopping-planning screen. Over the next 15 days
+(today through +14) it lists every product the meal plan's entries
+require — direct product entries plus recipe entries expanded to their
+positions — and each product's remaining stock lots (location, amount,
+best-before date). The per-product shortfall is the amount to shop for.
 
 **Bulk import** — the import surface. It keeps a per-user **import
 queue** — a grid of text boxes you type your rows into — and transfers
@@ -74,6 +81,32 @@ server, autosaved as you type.
   with no stock says so. Every change to the box updates the listing
   below it instantly.
 - **Read-only.** The Overview fetches from Grocy but writes nothing.
+
+**Meal plan screen**
+
+- **What the next 15 days need.** One section per product the meal
+  plan's entries require over the window (today through +14): the total
+  needed, how much is in stock, and — when the stock does not cover the
+  need — the shortfall, highlighted. The two metric cards up top count
+  the products needed in the window and the products that need
+  shopping.
+- **Recipe entries expanded.** An entry that references a recipe
+  contributes the recipe's positions, scaled by the entry's servings
+  against the recipe's base servings; nested recipes (a recipe that
+  includes another recipe) scale the same way further down; positions
+  flagged for round-up are rounded up; every amount lands in the
+  product's stock unit, with exact decimal arithmetic.
+- **Where the stock is.** Under each product, its remaining lots: the
+  amount in the stock unit and the storage location on one line, the
+  purchase date and the best-before date below it — soonest to expire
+  first.
+- **Sorted for shopping.** Products with the largest shortfall first,
+  then the larger need, then the name; each section lists the plan
+  entries (day, source — the recipe's name and servings, or the meal
+  plan itself — note, amount) beside the stock breakdown.
+- **Read-only.** The Meal plan fetches from Grocy but writes nothing.
+  Entries outside the window, entries marked done, note entries and
+  Grocy's auto-generated mealplan-day/-week pseudo-recipes are excluded.
 
 **Bulk import screen**
 
@@ -179,8 +212,8 @@ getting-started block explaining where each one comes from. Until both
 values are set, each screen shows exactly which one(s) are still missing
 and an **Open settings** link — on the Bulk import screen the queue grid
 is fully usable in the meantime (the typeahead waits for Grocy's
-reference data); the Overview shows its configuration-needed state
-instead of data.
+reference data); the Overview and the Meal plan show their
+configuration-needed state instead of data.
 
 ## Using the app
 
@@ -194,6 +227,13 @@ using the left sidebar links.
 
 1. On the Overview, try the product search: it lists any product's
    lots, or says the product is not in stock.
+
+### The meal plan page
+
+1. On **Meal plan**, each product section shows what the next 15 days
+   need, what is already in stock (with each lot's location and dates),
+   and the shortfall — what to shop for. After changing your meal plan
+   in Grocy, press **Refresh** to update the screen.
 
 ### Bulk import
 

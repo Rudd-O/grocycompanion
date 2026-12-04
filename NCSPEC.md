@@ -18,7 +18,7 @@ necessary).
 
 ## 1. Purpose
 
-The app has two screens, reached from the app's sidebar:
+The app has three screens, reached from the app's sidebar:
 
 - **Overview** (the main screen, route `/`): a read-only summary of the
   user's Grocy — the total number of products, the products that carry
@@ -27,6 +27,10 @@ The app has two screens, reached from the app's sidebar:
   lists one product's stock lots (amount + stock unit, location,
   purchase date, best-before date) or says the product is not in stock
   (§4.1);
+- **Meal plan** (route `/meal-plan`): a read-only shopping view over
+  Grocy's meal plan — every product required by the meal plan's entries
+  in the next 15 days (today through +14), with each product's
+  remaining stock lots and the shortfall to shop for (§4.4);
 - **Bulk import** (route `/bulk-import`): the import surface — the app
   keeps a per-user **import queue**, a grid of rows with five columns
   (`Product`, `Quantity`, `Unit`, `Location`, `Note`), and transfers
@@ -117,13 +121,14 @@ server, and the interface form is what NC 30–35 render. Initial state is
 provided via `OCP\AppFramework\Services\IInitialState` (the removed
 `OCP\Util::initialState()` is not used).
 
-Neither screen has a **configuration form**: the Bulk import screen is
-the queue/preview/import surface (§4.2) and the Overview screen is
-read-only (§4.1). When a value is missing, each screen shows a short
-message naming exactly which value(s) are missing and linking to the
-settings page — the form is never rendered in the app, but the Bulk
-import grid stays fully usable (typeahead is disabled until the Grocy
-reference data can be fetched, and the Overview shows the
+No screen has a **configuration form**: the Meal plan screen is
+read-only (§4.4), the Bulk import screen is the queue/preview/import
+surface (§4.2) and the Overview screen is read-only (§4.1). When a
+value is missing, each screen shows a short message naming exactly
+which value(s) are missing and linking to the settings page — the form
+is never rendered in the app, but the Bulk import grid stays fully
+usable (typeahead is disabled until the Grocy reference data can be
+fetched, and the Overview and Meal plan screens show the
 configuration-needed state instead of data).
 
 **Settings page layout** — the section renders in the standard personal
@@ -136,25 +141,26 @@ collapsed `<details>` block so the page stays compact.
 
 ## 4. User interface
 
-The app (Vue 3, `@nextcloud/vue`) has two screens — **Overview** (the
-default main screen) and **Bulk import** (the queue/preview/import
-surface) — selected by the app's sidebar; neither has a configuration
-form (§3).
+The app (Vue 3, `@nextcloud/vue`) has three screens — **Overview** (the
+default main screen), **Meal plan** (the next-15-days needs + stock
+view) and **Bulk import** (the queue/preview/import surface) —
+selected by the app's sidebar; none has a configuration form (§3).
 
 **Page layout** — the Vue app mounts onto the core-provided `#content`
 element (`app.mount('#content')` in `src/main.js`; the app template
 outputs no static markup) and its root component is
 `<NcContent app-name="grocycompanion">` wrapping `<NcAppNavigation>`
-(the standard sidebar, with the two screen links) and `<NcAppContent>`
-(the active screen) — the structure current Nextcloud apps use.
-`NcContent` renders the standard `#content-vue` white, rounded panel;
-`NcAppNavigation` renders the sidebar column; `NcAppContent` renders
-the scrollable `main#app-content-vue` content area. Both routes render
-the same `main` template and the same bundle; the server's initial
-state says which screen the route is (`view`: `overview` or `import`)
-and carries the two sidebar link URLs (`navUrls`). The panel/scroll
-styles ship inside the app's own CSS (bundled from `@nextcloud/vue`),
-so the look is identical on any supported server.
+(the standard sidebar, with the three screen links) and
+`<NcAppContent>` (the active screen) — the structure current
+Nextcloud apps use. `NcContent` renders the standard `#content-vue`
+white, rounded panel; `NcAppNavigation` renders the sidebar column;
+`NcAppContent` renders the scrollable `main#app-content-vue` content
+area. All routes render the same `main` template and the same bundle;
+the server's initial state says which screen the route is (`view`:
+`overview`, `meal_plan` or `import`) and carries the three sidebar
+link URLs (`navUrls`). The panel/scroll styles ship inside the app's
+own CSS (bundled from `@nextcloud/vue`), so the look is identical on
+any supported server.
 
 ### 4.1 The Overview screen
 
@@ -277,9 +283,11 @@ Endpoints (all under `/apps/grocycompanion/`):
 | Route | Method | Purpose |
 |---|---|---|
 | `/` | GET | the Overview screen (template `main`, initial state `view: overview`) |
+| `/meal-plan` | GET | the Meal plan screen (same template; initial state `view: meal_plan`) |
 | `/bulk-import` | GET | the Bulk import screen (same template; initial state `view: import` + the stored queue) |
 | `/overview` | GET | the Overview screen's Grocy summary (§4.1; NoCSRF — read-only) |
 | `/product` | GET | the Overview screen's product search: one product's lots, or "not in stock", or `product: null` (§4.1; NoCSRF — read-only) |
+| `/meal-plan-data` | GET | the Meal plan screen's Grocy summary (§4.4; NoCSRF — read-only) |
 | `/reference` | GET | Grocy reference data for the typeahead: active products (id, name, default purchase unit, default storage area — the id keys the per-product unit pool), quantity-unit names, location names, and the per-product convertible unit names keyed by product id (NoCSRF — read-only) |
 | `/rows` | GET | the user's stored queue rows (NoCSRF) |
 | `/rows` | POST | replace the stored queue with the grid's rows (CSRF) |
@@ -371,6 +379,92 @@ There are no command-line flags; for reference, the app's actions correspond to 
 | (none) | "Import into Grocy" button (no removal) |
 | `--dry-run` | "Preview requests" button |
 | `--delete-imported` | the "Delete imported rows" checkbox, combined with either |
+
+### 4.4 The Meal plan screen
+
+A read-only shopping view over Grocy's meal plan, fetched from the
+app's own `GET /meal-plan-data` endpoint (NoCSRF — it fetches from
+Grocy but writes nothing), in the shape:
+
+```json
+{"status": "ok", "today": "YYYY-MM-DD", "window_end": "YYYY-MM-DD",
+ "meal_plan": {"window_days": 15, "window_end": "YYYY-MM-DD",
+               "products_total": 3, "products_with_shortfall": 2,
+               "products": [{
+                 "id": "2", "name": "Milk", "stock_unit": "ml",
+                 "needed": "1500", "available": "750", "short": "750",
+                 "entries": [{"day": "YYYY-MM-DD",
+                              "source": "Oat porridge (2 servings)",
+                              "note": "…", "amount": "1000"}],
+                 "lots": [{"amount": "750", "unit": "ml",
+                           "location": "Fridge",
+                           "purchased_date": "YYYY-MM-DD",
+                           "best_before_date": "YYYY-MM-DD"}]}]}}
+```
+
+**The window** — the entries whose `day` is today through today + 14
+(15 days, both ends inclusive) contribute; plain `Y-m-d` comparison.
+
+**The per-product needs** (pure PHP, `lib/Service/MealPlan.php`,
+covered by the L1 scenario suite):
+
+- a `product` entry contributes its `product_amount`, which Grocy
+  stores in the product's stock unit;
+- a `recipe` entry expands the recipe's positions: each position's
+  amount (in the position's own unit) is scaled by
+  `recipe_servings / base_servings` (the recipe's `base_servings`,
+  non-positive values degrade to 1), nested recipes (`recipes_nestings`)
+  contribute their positions scaled by
+  `nesting servings / child base_servings` (recursion with a cycle
+  guard), positions with `round_up` are ceiled, then every entry amount
+  is converted into the product's stock unit through the
+  resolved-conversions view and quantized half-up to the instance's
+  `stock_decimal_places_amounts` (the same preference the import
+  pipeline reads); amounts are exact decimals (bcmath) — the same
+  guarantee as the import pipeline;
+- entries marked `done` (the meal was consumed) are skipped; `note`
+  entries carry no product; entries that reference an unknown product,
+  an unknown recipe, or a zero/missing amount are skipped; Grocy's
+  auto-generated `mealplan-day` / `mealplan-week` pseudo-recipes are
+  skipped (they mirror the plan itself — counting them would double
+  it);
+- the expansion uses the raw `recipes_pos` positions, **not**
+  `recipes_pos_resolved`: the resolved view scales by the recipe's own
+  `desired_servings` (a UI state the API-created entries do not
+  update) and reports amounts in the position's unit, so it cannot
+  answer "what does this entry need at *these* servings".
+
+Each product's document carries: the per-entry contributions
+(`entries`, labeled by source — "Meal plan" for direct entries, the
+recipe name plus the entry's servings for recipe entries — sorted by
+day), and the stock side (`lots`: the product's remaining lots in its
+stock unit, soonest to expire first, the same rule and order as the
+Overview product search; `available`: their sum; `short`:
+`needed − available`, floored at 0 — the amount to shop for). Products
+are sorted for shopping: the larger shortfall first, then the larger
+need, then the name.
+
+**The screen** renders:
+
+- **Metric cards** — the number of products needed in the window
+  (`products_total`) and the number that stock does not cover
+  (`products_with_shortfall` — the "to shop for" count);
+- **One section per needed product** — the name with its stock unit,
+  the numbers in one line (need / have / short, the shortfall
+  highlighted), then two columns: "Needed from the plan" (one line per
+  entry: day, source, note, amount in the stock unit) and "In stock"
+  (one multi-line row per lot — the amount and its storage location on
+  the first line, the purchase and best-before dates on the second —
+  or "not in stock"). The columns stack vertically on narrow screens;
+  the entry text wraps instead of overflowing its column;
+- a plan with nothing in the window shows an empty-state line naming
+  the window.
+
+**Configuration needed** — while a Grocy value (base URL / API key) is
+missing, the screen shows which value(s) are still missing and links
+to the settings page ("Open settings", same-tab navigation). A
+**Refresh** button re-fetches the document; the header carries the
+fetch time and the window (today through `window_end`).
 
 ## 5. Input: the queue rows
 
@@ -734,6 +828,12 @@ pinned by the tests):
   design; there is no shared "instance" Grocy connection.
 - **No background jobs:** the import runs synchronously inside the user's
   request; there is no retry queue.
+- **The meal plan screen reads, it never writes:** the plan, the
+  recipes and the stock are shown as Grocy's UI would; nothing in the
+  app creates or edits meal plan entries, recipes, or lots. Recipe
+  entries are expanded from the raw `recipes_pos` positions at the
+  entry's own servings (§4.4) — Grocy's `desired_servings` UI state is
+  not part of the calculation.
 - **Typeahead is client-side and reference-based:** suggestions come
   from the user's own Grocy instance (active products, quantity-unit
   names, locations); a Grocy that is unreachable or not yet configured
@@ -755,11 +855,17 @@ documented in [`Development.md`](Development.md)):
   `admin` / `admin`, API key created under Settings → "Manage API
   keys";
 - `ci/seed-grocy.sh` — a deterministic seed (units, locations,
-  products, conversions, stock lots, chores) that the suites assert
-  against: 4 products (Apple / Milk / Butter / Egg), Apple with one
-  expired lot and one fresh lot, Milk with one fresh lot, Egg
-  deliberately without stock, and 4 chores (one due today, one
-  overdue, one not due yet, one manually tracked).
+  products, conversions, stock lots, chores, meal plan) that the
+  suites assert against: 4 products (Apple / Milk / Butter / Egg),
+  Apple with one expired lot and one fresh lot, Milk with one fresh
+  lot, Egg deliberately without stock, 4 chores (one due today, one
+  overdue, one not due yet, one manually tracked), and the meal plan
+  screen's fixtures: one recipe ("Oat porridge", 2 base servings: Milk
+  1 l + Butter 200 g) and meal plan entries around the seed day (a
+  direct product entry today, the recipe +3 days, a product entry
+  +10 days, one out of the +15 window, one in the past, one done, one
+  note) — idempotent by `seed:mp` note marker (stale marker entries are
+  removed before the fresh set is created).
 
 Both containers run on the shared `grocy-net` podman network, so the NC
 container reaches Grocy by container name (`http://grocy`); the app's
@@ -768,10 +874,12 @@ networking cannot be attached to a network later, which is why the
 `Makefile` creates the containers with `--network grocy-net`.)
 
 The full app behaviour (the Overview screen — metrics, product search
-with lot listing and "not in stock" — and the Bulk import screen:
-queue editing + typeahead, autosave, preview, import, partial failure,
-delete-imported) is exercised against this stack in a browser: exact
-POST bodies, stop-at-first-failure with the precise rejection message,
-queue-row removal after a successful import. The Grocy side is verified
-via its REST API (`GET /api/objects/stock_log` / `/api/stock` /
-`/api/chores`).
+with lot listing and "not in stock" — the Meal plan screen: metric
+cards, per-product needs + stock breakdown, the sidebar — and the
+Bulk import screen: queue editing + typeahead, autosave, preview,
+import, partial failure, delete-imported) is exercised against this
+stack in a browser: exact POST bodies, stop-at-first-failure with the
+precise rejection message, queue-row removal after a successful import.
+The Grocy side is verified via its REST API
+(`GET /api/objects/stock_log` / `/api/stock` / `/api/chores` /
+`/api/objects/meal_plan`).

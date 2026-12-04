@@ -3,6 +3,22 @@
 Concise change log. Newest first; a few literal lines per entry.
 Updated on every release (see `AGENTS.md` → Releasing).
 
+## 1.3.1 (app) — 2026-12-04
+
+New screen: **Meal plan** (route `/meal-plan`, read-only endpoint
+`GET /meal-plan-data`). It lists every product the meal plan's entries
+require over the next 15 days (today through +14) — direct product
+entries plus recipe entries expanded to their positions (servings
+scaled against the recipe's base servings, nested recipes, round-up
+positions, converted into the product's stock unit, exact decimal
+arithmetic) — and each product's remaining stock lots (location,
+amount, best-before date), so the per-product shortfall is the amount
+to shop for. Entries outside the window, done entries, note entries
+and Grocy's mealplan-day/-week pseudo-recipes are excluded. Third
+sidebar item; L1 scenario, L2 initial-state, L3 HTTP and L4 browser
+tests; the seed now creates one recipe and meal plan entries around
+the seed day (idempotent by note marker).
+
 ## 1.2.6 (app) — 2026-11-19
 
 Lot table: the Purchased and Expires columns are now fixed-width, so

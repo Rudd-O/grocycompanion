@@ -1,0 +1,127 @@
+<?php
+
+declare(strict_types=1);
+
+/**
+ * The Meal plan screen's endpoint over HTTP, against the seeded stack:
+ * GET /meal-plan-data (the per-product needs of the next 15 days —
+ * direct entries plus recipe entries expanded to their positions — with
+ * each product's stock breakdown).
+ *
+ * The expected document is not hard-coded: each test re-reads the same
+ * data through Grocy's own REST API (host side) and recomputes it with
+ * the pure MealPlan service — so the suite stays green whatever lots
+ * earlier import tests added.
+ */
+
+namespace OCA\GrocyCompanion\Tests\Functional;
+
+use OCA\GrocyCompanion\Service\Decimal;
+use OCA\GrocyCompanion\Service\MealPlan;
+
+require_once __DIR__ . '/../../lib/Exception/SetupException.php';
+require_once __DIR__ . '/../../lib/Service/Decimal.php';
+require_once __DIR__ . '/../../lib/Service/MealPlan.php';
+
+final class MealPlanHttpTest extends FunctionalTestCase {
+    public function test_meal_plan_requires_configuration(): void {
+        // Point the user's Grocy at an unreachable URL: the endpoint must
+        // report setup_error without touching Grocy.
+        $this->saveConfig('http://unreachable.invalid', 'whatever');
+
+        $resp = $this->http('GET', $this->appPath('/meal-plan-data'));
+        $this->assertSame(200, $resp['status']);
+        $this->assertSame('setup_error', $resp['json']['status']);
+        $this->assertIsString($resp['json']['message']);
+    }
+
+    public function test_meal_plan_matches_grocy(): void {
+        $this->requireGrocy();
+        $this->saveConfig();
+
+        $resp = $this->http('GET', $this->appPath('/meal-plan-data'));
+        $this->assertSame(200, $resp['status']);
+        $json = $resp['json'];
+        $this->assertSame('ok', $json['status'], 'mealPlan() must succeed: ' . ($json['message'] ?? ''));
+        $this->assertMatchesRegularExpression('/^\d{4}-\d{2}-\d{2}$/', $json['today']);
+        $today = $json['today'];
+        $this->assertSame(date('Y-m-d', strtotime($today . ' +14 days')), $json['window_end']);
+
+        // Recompute the expected document from Grocy's own API (host
+        // side), the same way the app does inside the container.
+        [$status, $mealPlan] = $this->grocy('GET', 'objects/meal_plan');
+        $this->assertSame(200, $status);
+        [$status, $recipes] = $this->grocy('GET', 'objects/recipes');
+        $this->assertSame(200, $status);
+        [$status, $positions] = $this->grocy('GET', 'objects/recipes_pos');
+        $this->assertSame(200, $status);
+        [$status, $nestings] = $this->grocy('GET', 'objects/recipes_nestings');
+        $this->assertSame(200, $status);
+        [$status, $products] = $this->grocy('GET', 'objects/products');
+        $this->assertSame(200, $status);
+        [$status, $units] = $this->grocy('GET', 'objects/quantity_units');
+        $this->assertSame(200, $status);
+        [$status, $locations] = $this->grocy('GET', 'objects/locations');
+        $this->assertSame(200, $status);
+        [$status, $conversions] = $this->grocy('GET', 'objects/quantity_unit_conversions_resolved');
+        $this->assertSame(200, $status);
+
+        // The instance's decimal places for stock amounts (Grocy answers
+        // its built-in default when the setting is absent).
+        $amountDecimals = 4;
+        [$status, $setting] = $this->grocy('GET', 'user/settings/stock_decimal_places_amounts');
+        if ($status === 200 && is_array($setting) && array_key_exists('value', $setting)) {
+            $amountDecimals = (int)Decimal::toDecimalString($setting['value']);
+        }
+
+        $summary = MealPlan::summarize(
+            $mealPlan,
+            $recipes,
+            $positions,
+            $nestings,
+            $products,
+            $units,
+            $conversions,
+            $today,
+            $amountDecimals,
+        );
+        $stock = [];
+        foreach (array_unique(array_column($summary['products'], 'id')) as $productId) {
+            [$status, $entries] = $this->grocy('GET', "stock/products/$productId/entries");
+            $this->assertSame(200, $status);
+            $stock[$productId] = $entries;
+        }
+        $expected = MealPlan::attachLots($summary, $stock, $units, $locations);
+        $this->assertSame($expected, $json['meal_plan'], 'the meal plan document matches the host-side recompute');
+
+        // Structural checks (clearer failure messages than the whole-array
+        // compare above): the amounts are exact decimal strings, and the
+        // lots sum to the available total.
+        $this->assertSame($expected['products_total'], $json['meal_plan']['products_total']);
+        foreach ($json['meal_plan']['products'] as $product) {
+            foreach (['id', 'name', 'stock_unit', 'needed', 'available', 'short'] as $field) {
+                $this->assertIsString($product[$field]);
+            }
+            foreach (['needed', 'available', 'short'] as $field) {
+                $this->assertMatchesRegularExpression('/^\d+(\.\d+)?$/', $product[$field]);
+            }
+            $sum = '0';
+            foreach ($product['lots'] as $lot) {
+                $this->assertIsString($lot['amount']);
+                $this->assertIsString($lot['unit']);
+                $this->assertIsString($lot['location']);
+                $sum = bcadd($sum, $lot['amount'], 20);
+            }
+            $this->assertSame(0, bccomp($sum, $product['available'], 20), "lots sum to the available total ({$product['name']})");
+        }
+
+        // The seeded stack carries the seed's meal plan entries (the seed
+        // script creates them): the needed products include the seed's
+        // Apple, Milk and Butter, and the window's 15 days are echoed.
+        $this->assertSame(15, $json['meal_plan']['window_days']);
+        $names = array_map(static fn (array $p) => $p['name'], $json['meal_plan']['products']);
+        foreach (['Apple', 'Milk', 'Butter'] as $seedName) {
+            $this->assertContains($seedName, $names, "seeded needed product missing: $seedName");
+        }
+    }
+}

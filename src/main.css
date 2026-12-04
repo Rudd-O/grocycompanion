@@ -539,6 +539,153 @@
 	text-align: right;
 }
 
+/* --- Meal plan screen ------------------------------------------------------ */
+
+.grocycompanion__mealplan-product {
+	margin-top: 16px;
+	padding: 16px;
+	max-width: 900px;
+	background: var(--color-main-background);
+	border: 1px solid var(--color-border);
+	border-radius: var(--border-radius-large);
+}
+
+.grocycompanion__mealplan-head {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 16px;
+	flex-wrap: wrap;
+}
+
+.grocycompanion__mealplan-name {
+	margin: 0;
+}
+
+.grocycompanion__mealplan-numbers {
+	display: flex;
+	gap: 4px;
+	font-size: 15px;
+	white-space: nowrap;
+}
+
+.grocycompanion__mealplan-needed {
+	font-weight: 600;
+}
+
+.grocycompanion__mealplan-available {
+	color: var(--color-text-maxcontrast);
+	opacity: 0.75;
+}
+
+/* The shortfall (the amount to shop for) is the one number that earns
+   a highlight. */
+.grocycompanion__mealplan-short {
+	font-weight: 600;
+	color: var(--color-error);
+}
+
+/* Fluid track minimums: both columns must be able to shrink with the
+   card (fixed 240px/320px minimums overflowed it between ~720px and
+   ~1100px viewports, the entries column spilling into the lots column). */
+.grocycompanion__mealplan-cols {
+	display: grid;
+	grid-template-columns: minmax(140px, 1fr) minmax(180px, 1.2fr);
+	gap: 24px;
+	margin-top: 12px;
+}
+
+@media (max-width: 720px) {
+	.grocycompanion__mealplan-cols {
+		grid-template-columns: 1fr;
+	}
+}
+
+.grocycompanion__mealplan-cols h4 {
+	margin: 0 0 4px;
+	font-size: 14px;
+	color: var(--color-text-maxcontrast);
+	opacity: 0.85;
+}
+
+.grocycompanion__mealplan-entries {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+}
+
+.grocycompanion__mealplan-entries li {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 16px;
+	padding: 4px 0;
+	border-bottom: 1px solid var(--color-border);
+}
+
+.grocycompanion__mealplan-entries li:last-child {
+	border-bottom: 0;
+}
+
+.grocycompanion__mealplan-entry-amount {
+	white-space: nowrap;
+}
+
+/* The entry detail wraps inside its column (the shared
+   overview-detail style is single-line; as a flex item it refused to
+   shrink and pushed the amount out of the column). */
+.grocycompanion__mealplan-entries .grocycompanion__overview-detail {
+	min-width: 0;
+	white-space: normal;
+}
+
+/* The stock breakdown: one multi-line row per lot — the amount and
+   where it sits, then the purchase and best-before dates. */
+.grocycompanion__mealplan-lots {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+}
+
+.grocycompanion__mealplan-lots li {
+	padding: 4px 0;
+	border-bottom: 1px solid var(--color-border);
+}
+
+.grocycompanion__mealplan-lots li:last-child {
+	border-bottom: 0;
+}
+
+.grocycompanion__mealplan-lot-line {
+	display: flex;
+	align-items: baseline;
+	gap: 8px;
+	flex-wrap: wrap;
+}
+
+.grocycompanion__mealplan-lot-amount {
+	font-size: 14px;
+}
+
+.grocycompanion__mealplan-lot-location,
+.grocycompanion__mealplan-lot-dates {
+	font-size: 13px;
+	color: var(--color-text-maxcontrast);
+	opacity: 0.75;
+}
+
+.grocycompanion__mealplan-lot-dates {
+	display: flex;
+	gap: 8px;
+	flex-wrap: wrap;
+}
+
 /* --- Import queue grid ---------------------------------------------------- */
 
 .grocycompanion__queue-section {

@@ -3,13 +3,17 @@
 	  xsi:noNamespaceSchemaLocation="https://apps.nextcloud.com/schema/apps/info.xsd">
 	<id>grocycompanion</id>
 	<name>Grocy companion</name>
-	<summary>Overview of your Grocy — products, expired stock, chores due — plus bulk import of your purchase queue as stock entries</summary>
+	<summary>Overview of your Grocy — products, expired stock, chores due — the meal plan's next 15 days of needs, and bulk import of your purchase queue as stock entries</summary>
 	<description>
 		Grocy companion shows your Grocy at a glance (the Overview screen):
 		how many products you have, which of them carry stock past its
 		best-before date, which chores are due today or in the past, and a
 		product search with the lot details of any product (amounts in the
-		stock unit, purchase and best-before dates). The Bulk import screen
+		stock unit, purchase and best-before dates). The Meal plan screen
+		lists what the meal plan's entries require per product over the next
+		15 days (recipe entries expanded to their positions) together with
+		each product's stock lots, so the shortfall is the shopping list.
+		The Bulk import screen
 		bulk-imports your shopping lists and deliveries into Grocy as stock
 		entries — directly from Nextcloud, with an on-screen preview of every
 		request before anything is written. It keeps a per-user import queue
@@ -25,7 +29,7 @@
 		floats). Configuration is per user (Grocy base URL and API key in
 		Nextcloud's personal settings).
 	</description>
-	<version>1.2.6</version>
+	<version>1.3.1</version>
 	<licence>agpl3</licence>
 	<author>Grocy Importer contributors</author>
 	<namespace>GrocyCompanion</namespace>

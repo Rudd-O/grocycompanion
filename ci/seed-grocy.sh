@@ -249,6 +249,62 @@ add_chore "Change bed linen" "daily"   30 -5     # 5 days overdue
 add_chore "Clean the oven"   "daily"   90 +30    # not due yet
 add_chore "Service the car"  "manually" 1 -30    # manually tracked: never due
 
+# -- meal plan (meal plan screen: in-window vs excluded entries) -----------------
+# One recipe ("Oat porridge", 2 base servings: Milk 1 l + Butter 200 g) plus
+# meal plan entries around the seed day. Dates are relative to the seed day;
+# the suites assert the stable parts. Idempotent by note marker: pre-existing
+# "seed:mp" entries are removed before the fresh set is created.
+RECIPES_JSON="$(rest GET /api/objects/recipes)"
+PORRIDGE_ID="$(jq -r --arg n "Oat porridge" '.[] | select(.name == $n) | .id' <<<"$RECIPES_JSON")"
+if [ -z "$PORRIDGE_ID" ]; then
+	PORRIDGE_ID="$(rest POST /api/objects/recipes '{"name":"Oat porridge","base_servings":2}' | jq -r '.created_object_id')"
+	echo "  created recipe Oat porridge (id $PORRIDGE_ID)"
+fi
+
+POS_JSON="$(rest GET "/api/objects/recipes_pos?query[]=recipe_id%3D$PORRIDGE_ID")"
+add_pos() {
+	local product="$1" amount="$2" qu="$3" existing
+	existing="$(jq -r --argjson p "$product" --argjson a "$amount" \
+		'[.[] | select((.product_id | tostring) == ($p | tostring) and ((.amount | tostring) == ($a | tostring)))] | length' \
+		<<<"$POS_JSON")"
+	[ "$existing" -gt 0 ] && return
+	rest POST /api/objects/recipes_pos \
+		"{\"recipe_id\":$PORRIDGE_ID,\"product_id\":$product,\"amount\":$amount,\"qu_id\":$qu}" >/dev/null
+	echo "  created recipe position Oat porridge: $product $amount"
+}
+add_pos "$MILK_ID"  1   "${UNIT_ID[l]}"    # 1 l per 2 servings
+add_pos "$BUTTER_ID" 200 "${UNIT_ID[g]}"  # 200 g per 2 servings
+
+MP_JSON="$(rest GET /api/objects/meal_plan)"
+SEED_MP_IDS="$(jq -r '[.[] | select((.note // "") | startswith("seed:mp")) | .id] | .[]' <<<"$MP_JSON")"
+if [ -n "$SEED_MP_IDS" ]; then
+	while IFS= read -r id; do
+		rest DELETE "/api/objects/meal_plan/$id" >/dev/null
+	done <<<"$SEED_MP_IDS"
+	echo "  removed $(printf '%s' "$SEED_MP_IDS" | wc -l) pre-existing seed meal plan entries"
+fi
+
+add_mp_entry() {
+	# day, type, then type-specific fields
+	local day="$1" type="$2" product_id="$3" amount="$4" recipe_id="$5" servings="$6" done="$7"
+	local note="$8"
+	local body="{\"day\":\"$day\",\"type\":\"$type\",\"done\":$done,\"note\":\"$note\""
+	[ "$type" = "product" ] && body="$body,\"product_id\":$product_id,\"product_amount\":$amount"
+	[ "$type" = "recipe" ] && body="$body,\"recipe_id\":$recipe_id,\"recipe_servings\":$servings"
+	body="$body}"
+	rest POST /api/objects/meal_plan "$body" >/dev/null
+	echo "  created meal plan entry: $type $day ($note)"
+}
+
+TODAY="$(date +%Y-%m-%d)"
+add_mp_entry "$(date_offset 0)"   product "$APPLE_ID" 250  "" "" 0 "seed:mp apple today"      # in window
+add_mp_entry "$(date_offset +3)"  recipe  "" "" "$PORRIDGE_ID" 2 0 "seed:mp porridge"         # in window: recipe, 2 servings
+add_mp_entry "$(date_offset +10)" product "$MILK_ID" 500 "" "" 0 "seed:mp milk"               # in window
+add_mp_entry "$(date_offset +15)" product "$EGG_ID" 6    "" "" 0 "seed:mp egg"                # out of window (day +15)
+add_mp_entry "$(date_offset -1)"  product "$BUTTER_ID" 100 "" "" 0 "seed:mp butter past"      # in the past
+add_mp_entry "$(date_offset 0)"   product "$APPLE_ID" 500 "" "" 1 "seed:mp apple done"        # done (consumed)
+add_mp_entry "$(date_offset 0)"   note    "" "" "" "" 0 "seed:mp note today"                 # note entry: no product
+
 # --- verification summary -------------------------------------------------------------
 echo "seed-grocy: seed complete — final state at $GROCY_HOST:"
 jq -r '.[] | "  unit       \(.id)\t\(.name)"' <<<"$(rest GET /api/objects/quantity_units)" | sort
@@ -262,4 +318,8 @@ jq -r '.[] | "  stock      product \(.product_id)\t\(.amount)\tbest before \(.be
 	<<<"$(rest GET /api/stock)" | sort
 jq -r '.[] | "  chore      \(.chore_name)\tnext due \(.next_estimated_execution_time // "<manual>")"' \
 	<<<"$(rest GET /api/chores)" | sort
+jq -r '.[] | select(.id > 0) | "  recipe     \(.id)\t\(.name) (\(.base_servings) base servings)"' \
+	<<<"$(rest GET /api/objects/recipes)" | sort
+jq -r '.[] | "  meal plan  \(.id)\t\(.day)\t\(.type) (done: \(.done), note: \(.note // "<none>"))"' \
+	<<<"$(rest GET /api/objects/meal_plan)" | sort
 echo "seed-grocy: done (API key: $GROCY_SEED_KEY)"

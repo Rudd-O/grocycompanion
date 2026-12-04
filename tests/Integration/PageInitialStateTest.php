@@ -3,11 +3,12 @@
 declare(strict_types=1);
 
 /**
- * PageController hands the Vue front end its initial state on both
- * screens: which screen the route is ('view'), the stored configuration
- * (masked), the sidebar link URLs, and — for Bulk import only — the
- * user's stored import queue (so the grid can restore the rows they
- * typed earlier). The raw Grocy API key must never reach the state.
+ * PageController hands the Vue front end its initial state on all
+ * three screens: which screen the route is ('view'), the stored
+ * configuration (masked), the sidebar link URLs, and — for Bulk import
+ * only — the user's stored import queue (so the grid can restore the
+ * rows they typed earlier). The raw Grocy API key must never reach the
+ * state.
  */
 
 namespace OCA\GrocyCompanion\Tests\Integration;
@@ -32,6 +33,26 @@ final class PageInitialStateTest extends IntegrationTestCase {
         $this->assertArrayHasKey('overview', $states['navUrls']);
         $this->assertArrayHasKey('import', $states['navUrls']);
         $this->assertStringContainsString('/apps/grocycompanion/bulk-import', (string)$states['navUrls']['import']);
+        $this->assertIsString($states['settingsUrl']);
+    }
+
+    public function test_meal_plan_provides_meal_plan_initial_state(): void {
+        $this->scratchUser();
+        $response = $this->pageController()->mealPlan();
+        $this->assertInstanceOf(TemplateResponse::class, $response);
+        $this->assertSame('main', $response->getTemplateName());
+
+        $states = gi_initial_states();
+        $this->assertSame(['view', 'config', 'navUrls', 'settingsUrl'], array_keys($states));
+        $this->assertSame('meal_plan', $states['view']);
+        $this->assertSame(['grocy_base_url' => '', 'has_api_key' => false], $states['config']);
+        // The Meal plan screen does not restore a queue: the key is absent.
+        $this->assertArrayNotHasKey('queue', $states);
+        // The sidebar links point at all three screens' routes.
+        $this->assertArrayHasKey('overview', $states['navUrls']);
+        $this->assertArrayHasKey('mealPlan', $states['navUrls']);
+        $this->assertArrayHasKey('import', $states['navUrls']);
+        $this->assertStringContainsString('/apps/grocycompanion/meal-plan', (string)$states['navUrls']['mealPlan']);
         $this->assertIsString($states['settingsUrl']);
     }
 

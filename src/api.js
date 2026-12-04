@@ -85,6 +85,9 @@ export const api = {
 	// "not in stock" state. Read-only.
 	product: (name) => request(
 		`/apps/grocycompanion/product?name=${encodeURIComponent(name)}`),
+	// The meal plan screen: per-product needs of the next 15 days (today
+	// through +14) with each product's stock breakdown. Read-only.
+	mealPlan: () => request('/apps/grocycompanion/meal-plan-data'),
 	// The user's stored queue rows (to refresh the grid, e.g. after an
 	// import removed rows).
 	rows: () => request('/apps/grocycompanion/rows'),

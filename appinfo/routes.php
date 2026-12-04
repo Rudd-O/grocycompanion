@@ -10,10 +10,12 @@ declare(strict_types=1);
 return [
 	'routes' => [
 		['name' => 'page#index', 'url' => '/', 'verb' => 'GET'],
+		['name' => 'page#mealPlan', 'url' => '/meal-plan', 'verb' => 'GET'],
 		['name' => 'page#bulkImport', 'url' => '/bulk-import', 'verb' => 'GET'],
 		['name' => 'settings#getConfig', 'url' => '/config', 'verb' => 'GET'],
 		['name' => 'settings#saveConfig', 'url' => '/config', 'verb' => 'POST'],
 		['name' => 'grocy#overview', 'url' => '/overview', 'verb' => 'GET'],
+		['name' => 'grocy#mealPlan', 'url' => '/meal-plan-data', 'verb' => 'GET'],
 		['name' => 'grocy#product', 'url' => '/product', 'verb' => 'GET'],
 		['name' => 'grocy#preview', 'url' => '/preview', 'verb' => 'GET'],
 		['name' => 'grocy#import', 'url' => '/import', 'verb' => 'POST'],

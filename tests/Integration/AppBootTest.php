@@ -63,6 +63,8 @@ final class AppBootTest extends IntegrationTestCase {
             ['GET', '/apps/grocycompanion/bulk-import'],
             ['GET', '/apps/grocycompanion/config'],
             ['POST', '/apps/grocycompanion/config'],
+            ['GET', '/apps/grocycompanion/meal-plan'],
+            ['GET', '/apps/grocycompanion/meal-plan-data'],
             ['GET', '/apps/grocycompanion/overview'],
             ['GET', '/apps/grocycompanion/product'],
             ['GET', '/apps/grocycompanion/preview'],

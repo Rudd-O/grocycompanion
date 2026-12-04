@@ -22,3 +22,4 @@ require_once __DIR__ . '/PipelineTest.php';
 require_once __DIR__ . '/ConfigTest.php';
 require_once __DIR__ . '/QueueTest.php';
 require_once __DIR__ . '/OverviewTest.php';
+require_once __DIR__ . '/MealPlanTest.php';
