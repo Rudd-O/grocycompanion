@@ -9,8 +9,6 @@ declare(strict_types=1);
 
 namespace OCA\GrocyCompanion\Service;
 
-use OCA\GrocyCompanion\Exception\SetupException;
-
 /**
  * The pure aggregation behind the Meal plan screen (no HTTP, no server
  * API — takes the lists the Grocy API returns and a reference date, and
@@ -23,9 +21,12 @@ use OCA\GrocyCompanion\Exception\SetupException;
  *  - an entry whose `day` is outside the window is skipped;
  *  - an entry marked done (the meal was already consumed) is skipped;
  *  - a `note` entry carries no product and is skipped;
- *  - a `product` entry: `product_amount` is already in the product's
- *    stock unit (Grocy stores it that way); an entry whose product_id
- *    is unknown is skipped;
+ *  - a `product` entry: `product_amount` is in the entry's own unit
+ *    (`product_qu_id`; a null unit means the stock unit) and is
+ *    converted into the product's stock unit through the resolved
+ *    conversions, the same rule as a recipe position (a missing
+ *    conversion yields an informational entry); an entry whose
+ *    product_id is unknown is skipped;
  *  - a `recipe` entry: the recipe's positions are expanded — each
  *    position amount (its own unit) scaled by
  *    (entry servings / recipe base servings), nested recipes
@@ -35,6 +36,13 @@ use OCA\GrocyCompanion\Exception\SetupException;
  *    conversions. Entries that reference Grocy's auto-generated
  *    mealplan-day/-week pseudo-recipes are skipped (they mirror the
  *    plan itself — counting them would double it);
+ *  - a position whose unit has no conversion into the product's stock
+ *    unit (such positions exist in real data — a conversion removed
+ *    after the position was created, or data predating Grocy's
+ *    conversion check) is not a setup error: its entry keeps the amount
+ *    in the position's own unit, carries converted=false, is not counted
+ *    in the product's need, and names the missing conversion (the screen
+ *    shows it as an informational line);
  *  - amounts are exact decimals (bcmath); the servings division runs at
  *    scale DIV_SCALE, and every entry amount is quantized half-up to
  *    the Grocy instance's stock_decimal_places_amounts (the same
@@ -78,8 +86,7 @@ final class MealPlan {
      * @param array<int, array<string, mixed>> $conversions     /api/objects/quantity_unit_conversions_resolved
      * @param string $today         reference date, `Y-m-d`
      * @param int $amountDecimals   the instance's stock_decimal_places_amounts
-     * @return array{window_days: int, window_end: string, products: list<array{id: string, name: string, stock_unit: string, needed: string, entries: list<array{day: string, source: string, note: string, amount: string}>}>}
-     * @throws SetupException when a position's unit has no conversion into the product's stock unit
+     * @return array{window_days: int, window_end: string, products: list<array{id: string, name: string, stock_unit: string, needed: string, entries: list<array{day: string, source: string, note: string, amount: string, unit: string, converted: bool}>}>}
      */
     public static function summarize(
         array $mealPlan,
@@ -101,6 +108,9 @@ final class MealPlan {
         $factors = self::conversionFactors($products, $conversions);
 
         // productId => ['amount' => decimal string, 'entries' => list]
+        $unitName = static fn (array $product): string =>
+            $unitNames[(string)($product['qu_id_stock'] ?? '')] ?? '';
+
         $needs = [];
         foreach ($mealPlan as $entry) {
             if (!self::inWindow($entry['day'] ?? null, $today, $windowEnd)) {
@@ -118,11 +128,22 @@ final class MealPlan {
                 if ($productId === '' || !isset($productsById[$productId])) {
                     continue;
                 }
-                $amount = Decimal::parseQuantity($entry['product_amount'] ?? null);
-                if ($amount === null || bccomp($amount, '0', 20) <= 0) {
+                // A product entry's amount is in the entry's own unit
+                // (product_qu_id; null means the stock unit): run it
+                // through the same conversion as a recipe position
+                // (a missing conversion yields an informational entry).
+                $result = self::positionAmount(
+                    ['amount' => $entry['product_amount'] ?? null, 'qu_id' => $entry['product_qu_id'] ?? null, 'round_up' => 0],
+                    $productsById[$productId],
+                    '1',
+                    $factors,
+                    $unitNames,
+                    $amountDecimals,
+                );
+                if ($result === null) {
                     continue;
                 }
-                self::addNeed($needs, $productId, $day, 'Meal plan', $note, self::quantize($amount, $amountDecimals));
+                self::addNeed($needs, $productId, $day, 'Meal plan', $note, $result['amount'], $result['unit'], $result['converted']);
                 continue;
             }
 
@@ -154,15 +175,13 @@ final class MealPlan {
                 $nestingsByRecipe,
                 $productsById,
                 $factors,
+                $unitNames,
                 $visited,
                 $amountDecimals,
-            ) as [$productId, $amount]) {
-                self::addNeed($needs, $productId, $day, $source, $note, $amount);
+            ) as [$productId, $amount, $converted, $unit]) {
+                self::addNeed($needs, $productId, $day, $source, $note, $amount, $unit, $converted);
             }
         }
-
-        $unitName = static fn (array $product): string =>
-            $unitNames[(string)($product['qu_id_stock'] ?? '')] ?? '';
 
         $productsOut = [];
         foreach ($needs as $productId => $need) {
@@ -199,7 +218,7 @@ final class MealPlan {
      * @param array<string, array<int, array<string, mixed>>> $entries product id → /api/stock/products/{id}/entries
      * @param array<int, array<string, mixed>> $quantityUnits /api/objects/quantity_units
      * @param array<int, array<string, mixed>> $locations     /api/objects/locations
-     * @return array{window_days: int, window_end: string, products_total: int, products_with_shortfall: int, products: list<array{id: string, name: string, stock_unit: string, needed: string, available: string, short: string, entries: list<array{day: string, source: string, note: string, amount: string}>, lots: list<array{amount: string, unit: string, location: string, purchased_date: string, best_before_date: string}>}>}
+     * @return array{window_days: int, window_end: string, products_total: int, products_with_shortfall: int, products: list<array{id: string, name: string, stock_unit: string, needed: string, available: string, short: string, entries: list<array{day: string, source: string, note: string, amount: string, unit: string, converted: bool}>, lots: list<array{amount: string, unit: string, location: string, purchased_date: string, best_before_date: string}>}>}
      */
     public static function attachLots(array $summary, array $entries, array $quantityUnits, array $locations): array {
         $unitNames = self::idToName($quantityUnits);
@@ -311,18 +330,28 @@ final class MealPlan {
     }
 
     /**
-     * One position's amount into the product's stock unit: scale it by
-     * the (possibly nested) servings scale, round up when the position
-     * is flagged, convert with the product's resolved factor, and
-     * quantize.
+     * One position into (amount, unit name, converted): the position
+     * amount (its own unit) scaled by the (possibly nested) servings
+     * scale, ceiled when the position is flagged, then — when a
+     * conversion into the product's stock unit exists — converted and
+     * quantized (converted is true, the unit is the stock unit). A
+     * missing conversion leaves the amount in the position's own unit
+     * (converted is false): the entry is informational and not counted
+     * in the product's need.
+     *
+     * @param array<string, mixed> $position
+     * @param array<string, mixed> $product
+     * @param array<string, array<string, string>> $factors
+     * @param array<string, string> $unitNames   unit id → name
      */
     private static function positionAmount(
         array $position,
         array $product,
         string $scale,
         array $factors,
+        array $unitNames,
         int $amountDecimals,
-    ): ?string {
+    ): ?array {
         $amount = Decimal::parseQuantity($position['amount'] ?? null);
         if ($amount === null || bccomp($amount, '0', 20) <= 0) {
             return null;
@@ -331,35 +360,41 @@ final class MealPlan {
         if (self::flagOn($position['round_up'] ?? null)) {
             $amount = self::ceilUp($amount);
         }
-        $productId = (string)($product['id'] ?? '');
-        $factor = self::factorFor($factors, $productId, (string)($position['qu_id'] ?? ''), (string)($product['qu_id_stock'] ?? ''));
-        return self::quantize(Decimal::mul($amount, $factor), $amountDecimals);
+        $fromQu = (string)($position['qu_id'] ?? '');
+        $stockQu = (string)($product['qu_id_stock'] ?? '');
+        $factor = self::factorFor($factors, (string)($product['id'] ?? ''), $fromQu, $stockQu);
+        if ($factor === null) {
+            return [
+                'amount' => self::quantize($amount, $amountDecimals),
+                'unit' => $unitNames[$fromQu] ?? '',
+                'converted' => false,
+            ];
+        }
+        return [
+            'amount' => self::quantize(Decimal::mul($amount, $factor), $amountDecimals),
+            'unit' => $unitNames[$stockQu] ?? '',
+            'converted' => true,
+        ];
     }
 
     /**
      * The resolved conversion factor from one unit into the product's
-     * stock unit (exact decimal string). The identity case needs no row
-     * (the resolved view carries a factor-1 row anyway); a missing
-     * conversion is a setup error — Grocy enforces the conversion at
-     * position-creation time, so this only fires on corrupt data.
+     * stock unit (exact decimal string), or null when no such
+     * conversion exists. The identity case needs no row (the resolved
+     * view carries a factor-1 row anyway). A missing conversion is not
+     * an error (such positions exist in real data — a conversion
+     * removed after the position was created, or data predating
+     * Grocy's conversion check), so the position is reported instead
+     * (see positionAmount()).
      */
-    private static function factorFor(array $factors, string $productId, string $fromQu, string $stockQu): string {
+    private static function factorFor(array $factors, string $productId, string $fromQu, string $stockQu): ?string {
         if ($fromQu === '' || $stockQu === '') {
             return '1';
         }
         if ($fromQu === $stockQu) {
             return '1';
         }
-        $factor = $factors[$productId][$fromQu] ?? null;
-        if ($factor === null) {
-            throw new SetupException(sprintf(
-                'Grocy: recipe position in unit %s has no conversion into stock unit %s (product %s) — the position is unpriceable for the meal plan',
-                $fromQu,
-                $stockQu,
-                $productId,
-            ));
-        }
-        return $factor;
+        return $factors[$productId][$fromQu] ?? null;
     }
 
     /**
@@ -413,8 +448,9 @@ final class MealPlan {
      * @param array<string, array<int, array<string, mixed>>> $nestingsByRecipe
      * @param array<string, array<string, mixed>> $productsById
      * @param array<string, array<string, string>> $factors
+     * @param array<string, string> $unitNames      unit id → name
      * @param \ArrayObject $visited
-     * @return \Generator<string, array{0: string, 1: string}, mixed, void> [product id, amount]
+     * @return \Generator<string, array{0: string, 1: string, 2: bool, 3: string}, mixed, void> [product id, amount, converted, unit]
      */
     private static function expand(
         string $recipeId,
@@ -424,6 +460,7 @@ final class MealPlan {
         array $nestingsByRecipe,
         array $productsById,
         array $factors,
+        array $unitNames,
         \ArrayObject $visited,
         int $amountDecimals,
     ): \Generator {
@@ -437,9 +474,9 @@ final class MealPlan {
             if ($productId === '' || !isset($productsById[$productId])) {
                 continue;
             }
-            $amount = self::positionAmount($position, $productsById[$productId], $scale, $factors, $amountDecimals);
-            if ($amount !== null) {
-                yield [$productId, $amount];
+            $result = self::positionAmount($position, $productsById[$productId], $scale, $factors, $unitNames, $amountDecimals);
+            if ($result !== null) {
+                yield [$productId, $result['amount'], $result['converted'], $result['unit']];
             }
         }
 
@@ -461,6 +498,7 @@ final class MealPlan {
                 $nestingsByRecipe,
                 $productsById,
                 $factors,
+                $unitNames,
                 $visited,
                 $amountDecimals,
             );
@@ -468,20 +506,26 @@ final class MealPlan {
     }
 
     /**
-     * Accumulate one entry into a product's need.
+     * Accumulate one entry into a product's need. An entry with
+     * $counted=false (its amount has no conversion into the stock
+     * unit) is listed but not added to the total.
      *
-     * @param array<string, array{amount: string, entries: list<array{day: string, source: string, note: string, amount: string}>}> $needs
+     * @param array<string, array{amount: string, entries: list<array{day: string, source: string, note: string, amount: string, unit: string, converted: bool}>}> $needs
      */
-    private static function addNeed(array &$needs, string $productId, string $day, string $source, string $note, string $amount): void {
+    private static function addNeed(array &$needs, string $productId, string $day, string $source, string $note, string $amount, string $unit, bool $counted): void {
         if (!isset($needs[$productId])) {
             $needs[$productId] = ['amount' => '0', 'entries' => []];
         }
-        $needs[$productId]['amount'] = bcadd($needs[$productId]['amount'], $amount, 20);
+        if ($counted) {
+            $needs[$productId]['amount'] = bcadd($needs[$productId]['amount'], $amount, 20);
+        }
         $needs[$productId]['entries'][] = [
             'day' => $day,
             'source' => $source,
             'note' => $note,
             'amount' => $amount,
+            'unit' => $unit,
+            'converted' => $counted,
         ];
     }
 

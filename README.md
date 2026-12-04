@@ -19,6 +19,11 @@ not in stock.
 require — direct product entries plus recipe entries expanded to their
 positions — and each product's remaining stock lots (location, amount,
 best-before date). The per-product shortfall is the amount to shop for.
+A recipe position whose unit has no conversion into the product's stock
+unit (such positions exist in real data — a conversion removed after the
+position was created, or data predating Grocy's conversion check) is
+shown in its own unit with an informational line naming the missing
+conversion; it does not count in the needed amount.
 
 **Bulk import** — the import surface. It keeps a per-user **import
 queue** — a grid of text boxes you type your rows into — and transfers

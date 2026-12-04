@@ -71,7 +71,8 @@ test.describe('overview screen', () => {
 	test('the seeded stack shows one expired product and two chores due', async ({ page }) => {
 		await page.goto('/apps/grocycompanion/', { waitUntil: 'load' })
 		// First metric card = Products; its number is the in-stock count
-		// (the seed stocks Apple and Milk only; Egg and Butter have none).
+		// (the seed stocks Apple and Milk only; Egg, Butter and Dried
+		// mushrooms have none).
 		await expect(page.locator('.grocycompanion__metric-value').first()).toHaveText('2', {
 			timeout: 20_000,
 		})
@@ -122,7 +123,8 @@ test.describe('overview screen', () => {
 	test('the search autocompletes and lists the product lots', async ({ page }) => {
 		await page.goto('/apps/grocycompanion/', { waitUntil: 'load' })
 		// First metric card = Products; its number is the in-stock count
-		// (the seed stocks Apple and Milk only; Egg and Butter have none).
+		// (the seed stocks Apple and Milk only; Egg, Butter and Dried
+		// mushrooms have none).
 		await expect(page.locator('.grocycompanion__metric-value').first()).toHaveText('2', {
 			timeout: 20_000,
 		})
@@ -168,7 +170,8 @@ test.describe('overview screen', () => {
 	test('the search shows "not in stock" for a product without lots', async ({ page }) => {
 		await page.goto('/apps/grocycompanion/', { waitUntil: 'load' })
 		// First metric card = Products; its number is the in-stock count
-		// (the seed stocks Apple and Milk only; Egg and Butter have none).
+		// (the seed stocks Apple and Milk only; Egg, Butter and Dried
+		// mushrooms have none).
 		await expect(page.locator('.grocycompanion__metric-value').first()).toHaveText('2', {
 			timeout: 20_000,
 		})
@@ -188,7 +191,8 @@ test.describe('overview screen', () => {
 	test('the search updates immediately as the query changes', async ({ page }) => {
 		await page.goto('/apps/grocycompanion/', { waitUntil: 'load' })
 		// First metric card = Products; its number is the in-stock count
-		// (the seed stocks Apple and Milk only; Egg and Butter have none).
+		// (the seed stocks Apple and Milk only; Egg, Butter and Dried
+		// mushrooms have none).
 		await expect(page.locator('.grocycompanion__metric-value').first()).toHaveText('2', {
 			timeout: 20_000,
 		})

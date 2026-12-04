@@ -3,6 +3,28 @@
 Concise change log. Newest first; a few literal lines per entry.
 Updated on every release (see `AGENTS.md` → Releasing).
 
+## 1.3.2 (app) — 2026-12-04
+
+Meal plan: a recipe position or a product entry whose unit has no
+conversion into the product's stock unit no longer aborts the screen
+with a setup error — such positions exist in real data (a conversion
+removed after the position was created, or data predating Grocy's
+conversion check). The entry is now shown in its own unit with an
+informational line naming the product and the missing conversion, and
+is not counted in the needed amount (or its shortfall).
+
+Meal plan: a product entry's amount is in the entry's own unit
+(`product_qu_id`, null meaning the stock unit) and is now converted
+into the product's stock unit like a recipe position — it was used
+as-is before, which undercounted entries created in a non-stock unit
+(e.g. 2 kg of a gram-stocked product read as 2 g).
+
+Meal plan screen: the stock unit moves from the grey "(stock unit: …)"
+next to the product name to the need / have / short amounts.
+
+The test stack seeds such a position (Dried mushrooms, 1 cup; stock
+unit pack) and the seed's product entries carry `product_qu_id`.
+
 ## 1.3.1 (app) — 2026-12-04
 
 New screen: **Meal plan** (route `/meal-plan`, read-only endpoint

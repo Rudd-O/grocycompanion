@@ -395,7 +395,8 @@ Grocy but writes nothing), in the shape:
                  "needed": "1500", "available": "750", "short": "750",
                  "entries": [{"day": "YYYY-MM-DD",
                               "source": "Oat porridge (2 servings)",
-                              "note": "…", "amount": "1000"}],
+                              "note": "…", "amount": "1000",
+                               "unit": "ml", "converted": true}],
                  "lots": [{"amount": "750", "unit": "ml",
                            "location": "Fridge",
                            "purchased_date": "YYYY-MM-DD",
@@ -408,8 +409,10 @@ Grocy but writes nothing), in the shape:
 **The per-product needs** (pure PHP, `lib/Service/MealPlan.php`,
 covered by the L1 scenario suite):
 
-- a `product` entry contributes its `product_amount`, which Grocy
-  stores in the product's stock unit;
+- a `product` entry contributes its `product_amount`, which is in the
+  entry's own unit (`product_qu_id`; a null unit means the stock unit)
+  and is converted into the product's stock unit through the same
+  resolved-conversions view as the recipe positions;
 - a `recipe` entry expands the recipe's positions: each position's
   amount (in the position's own unit) is scaled by
   `recipe_servings / base_servings` (the recipe's `base_servings`,
@@ -422,6 +425,14 @@ covered by the L1 scenario suite):
   `stock_decimal_places_amounts` (the same preference the import
   pipeline reads); amounts are exact decimals (bcmath) — the same
   guarantee as the import pipeline;
+- a recipe position or a product entry whose unit has no conversion
+  into the product's stock unit is not an error (such positions exist
+  in real data — a conversion removed after the position was created,
+  or data predating Grocy's conversion check): its entry
+  keeps the amount in its own unit, carries
+  `converted: false`, is not counted in the product's `needed` (and so
+  not in its `short`), and the screen shows it as an informational line
+  naming the product and the missing conversion;
 - entries marked `done` (the meal was consumed) are skipped; `note`
   entries carry no product; entries that reference an unknown product,
   an unknown recipe, or a zero/missing amount are skipped; Grocy's
@@ -435,24 +446,30 @@ covered by the L1 scenario suite):
   answer "what does this entry need at *these* servings".
 
 Each product's document carries: the per-entry contributions
-(`entries`, labeled by source — "Meal plan" for direct entries, the
-recipe name plus the entry's servings for recipe entries — sorted by
-day), and the stock side (`lots`: the product's remaining lots in its
-stock unit, soonest to expire first, the same rule and order as the
-Overview product search; `available`: their sum; `short`:
-`needed − available`, floored at 0 — the amount to shop for). Products
-are sorted for shopping: the larger shortfall first, then the larger
-need, then the name.
+(`entries`, each with `day`, `source` — "Meal plan" for direct entries,
+the recipe name plus the entry's servings for recipe entries — `note`,
+`amount`, the unit the amount is expressed in (`unit` — the stock unit
+when `converted` is true, the position's own unit otherwise) and
+`converted` (false for an unconvertible position, which is not counted
+in `needed`) — sorted by day), and the stock side (`lots`: the product's
+remaining lots in its stock unit, soonest to expire first, the same rule
+and order as the Overview product search; `available`: their sum;
+`short`: `needed − available`, floored at 0 — the amount to shop for).
+Products are sorted for shopping: the larger shortfall first, then the
+larger need, then the name.
 
 **The screen** renders:
 
 - **Metric cards** — the number of products needed in the window
   (`products_total`) and the number that stock does not cover
   (`products_with_shortfall` — the "to shop for" count);
-- **One section per needed product** — the name with its stock unit,
-  the numbers in one line (need / have / short, the shortfall
+- **One section per needed product** — the name, the numbers in one
+  line (need / have / short, each with the stock unit, the shortfall
   highlighted), then two columns: "Needed from the plan" (one line per
-  entry: day, source, note, amount in the stock unit) and "In stock"
+  entry: day, source, note, amount with its unit — the stock unit when
+  the entry is converted, the entry's own unit otherwise; an
+  unconverted entry carries the informational line under it) and
+  "In stock"
   (one multi-line row per lot — the amount and its storage location on
   the first line, the purchase and best-before dates on the second —
   or "not in stock"). The columns stack vertically on narrow screens;
@@ -856,12 +873,15 @@ documented in [`Development.md`](Development.md)):
   keys";
 - `ci/seed-grocy.sh` — a deterministic seed (units, locations,
   products, conversions, stock lots, chores, meal plan) that the
-  suites assert against: 4 products (Apple / Milk / Butter / Egg),
-  Apple with one expired lot and one fresh lot, Milk with one fresh
-  lot, Egg deliberately without stock, 4 chores (one due today, one
-  overdue, one not due yet, one manually tracked), and the meal plan
-  screen's fixtures: one recipe ("Oat porridge", 2 base servings: Milk
-  1 l + Butter 200 g) and meal plan entries around the seed day (a
+  suites assert against: 5 products (Apple / Milk / Butter / Egg /
+  Dried mushrooms), Apple with one expired lot and one fresh lot, Milk
+  with one fresh lot, Egg and Dried mushrooms deliberately without
+  stock, 4 chores (one due today, one overdue, one not due yet, one
+  manually tracked), and the meal plan screen's fixtures: one recipe
+  ("Oat porridge", 2 base servings: Milk 1 l + Butter 200 g + Dried
+  mushrooms 1 cup, the last in a unit without a conversion into the
+  product's stock unit — the informational-line fixture) and meal plan
+  entries around the seed day (a
   direct product entry today, the recipe +3 days, a product entry
   +10 days, one out of the +15 window, one in the past, one done, one
   note) — idempotent by `seed:mp` note marker (stale marker entries are

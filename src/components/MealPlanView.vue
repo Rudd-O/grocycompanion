@@ -60,6 +60,12 @@ function entryDetail(entry) {
 	return parts.join(' · ')
 }
 
+// The unit label for a product's need/have/short amounts (all in the
+// stock unit); empty when the product carries no stock unit.
+function stockUnit(product) {
+	return product.stock_unit !== '' ? ` ${product.stock_unit}` : ''
+}
+
 function fetchedLabel() {
 	if (fetchedAt.value === null) {
 		return ''
@@ -139,22 +145,17 @@ function fetchedLabel() {
 					<div class="grocycompanion__mealplan-head">
 						<h3 class="grocycompanion__mealplan-name">
 							{{ product.name }}
-							<template v-if="product.stock_unit !== ''">
-								<span class="grocycompanion__product-unit">
-									(stock unit: {{ product.stock_unit }})
-								</span>
-							</template>
 						</h3>
 						<div class="grocycompanion__mealplan-numbers">
 							<span class="grocycompanion__mealplan-needed">
-								need {{ product.needed }}
+								need {{ product.needed }}{{ stockUnit(product) }}
 							</span>
 							<span class="grocycompanion__mealplan-available">
-								· have {{ product.available }}
+								· have {{ product.available }}{{ stockUnit(product) }}
 							</span>
 							<span v-if="product.short !== '0'"
 								class="grocycompanion__mealplan-short">
-								· short {{ product.short }}
+								· short {{ product.short }}{{ stockUnit(product) }}
 							</span>
 						</div>
 					</div>
@@ -164,10 +165,18 @@ function fetchedLabel() {
 							<h4>Needed from the plan</h4>
 							<ul class="grocycompanion__mealplan-entries">
 								<li v-for="(entry, i) in product.entries" :key="i">
-									<span class="grocycompanion__overview-detail">{{ entryDetail(entry) }}</span>
-									<span class="grocycompanion__mealplan-entry-amount">
-										{{ entry.amount }} {{ product.stock_unit }}
-									</span>
+									<div class="grocycompanion__mealplan-entry-row">
+										<span class="grocycompanion__overview-detail">{{ entryDetail(entry) }}</span>
+										<span class="grocycompanion__mealplan-entry-amount">
+											{{ entry.amount }} {{ entry.converted ? product.stock_unit : entry.unit }}
+										</span>
+									</div>
+									<!-- Informational line: a position whose unit has
+										no conversion into the stock unit is shown in its
+										own unit and not counted in the need. -->
+									<p v-if="!entry.converted" class="grocycompanion__mealplan-entry-flag">
+										{{ product.name }}: no conversion from {{ entry.unit }} to {{ product.stock_unit }} available — not counted in the need
+									</p>
 								</li>
 							</ul>
 						</div>

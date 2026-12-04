@@ -13,7 +13,6 @@ declare(strict_types=1);
  * fixed dates: $today is 2026-12-04, so the results are deterministic.
  */
 
-use OCA\GrocyCompanion\Exception\SetupException;
 use OCA\GrocyCompanion\Service\MealPlan;
 
 // --- shared fixtures -------------------------------------------------------
@@ -152,7 +151,7 @@ function test_meal_plan(): void {
     t_eq('250', $byName['Apple']['needed'], 'Apple: 250 g needed (the done 500 g entry is excluded)');
     t_eq(
         [
-            ['day' => '2026-12-04', 'source' => 'Meal plan', 'note' => 'mp apple', 'amount' => '250'],
+            ['day' => '2026-12-04', 'source' => 'Meal plan', 'note' => 'mp apple', 'amount' => '250', 'unit' => 'g', 'converted' => true],
         ],
         $byName['Apple']['entries'],
         'Apple: the direct entry, labeled "Meal plan"',
@@ -163,8 +162,8 @@ function test_meal_plan(): void {
     t_eq('1500', $byName['Milk']['needed'], 'Milk: 1000 ml from the recipe + 500 ml direct');
     t_eq(
         [
-            ['day' => '2026-12-07', 'source' => 'Oat porridge (2 servings)', 'note' => 'porridge', 'amount' => '1000'],
-            ['day' => '2026-12-14', 'source' => 'Meal plan', 'note' => 'mp milk', 'amount' => '500'],
+            ['day' => '2026-12-07', 'source' => 'Oat porridge (2 servings)', 'note' => 'porridge', 'amount' => '1000', 'unit' => 'ml', 'converted' => true],
+            ['day' => '2026-12-14', 'source' => 'Meal plan', 'note' => 'mp milk', 'amount' => '500', 'unit' => 'ml', 'converted' => true],
         ],
         $byName['Milk']['entries'],
         'Milk: entries sorted by day, the recipe entry converted to the stock unit',
@@ -329,23 +328,68 @@ function test_meal_plan(): void {
     );
     t_eq('200', $noBase['products'][0]['needed'], 'base_servings 0: treated as 1');
 
-    // A position in a unit without a conversion into the stock unit is a
-    // setup error (Grocy enforces the conversion at position creation).
-    t_throws(
-        static fn () => MealPlan::summarize(
-            [['id' => 1, 'day' => $today, 'type' => 'recipe', 'product_id' => '', 'product_amount' => '', 'recipe_id' => 12, 'recipe_servings' => 1, 'done' => 0, 'note' => '']],
-            $recipes,
-            $positions,
-            $nestings,
-            $products,
-            $units,
-            $conversions,
-            $today,
-            4,
-        ),
-        SetupException::class,
-        'no conversion',
-        'missing conversion: setup error naming the units',
+    // A position in a unit without a conversion into the stock unit is
+    // informational: shown in its own unit, not counted in the need
+    // (such positions exist in real data — a conversion removed after
+    // the position was created, or data predating Grocy's conversion
+    // check).
+    $broken = MealPlan::summarize(
+        [['id' => 1, 'day' => $today, 'type' => 'recipe', 'product_id' => '', 'product_amount' => '', 'recipe_id' => 12, 'recipe_servings' => 1, 'done' => 0, 'note' => '']],
+        $recipes,
+        $positions,
+        $nestings,
+        $products,
+        $units,
+        $conversions,
+        $today,
+        4,
+    );
+    t_eq(1, count($broken['products']), 'missing conversion: the product still appears');
+    t_eq('Butter', $broken['products'][0]['name'], 'missing conversion: the product is named');
+    t_eq('0', $broken['products'][0]['needed'], 'missing conversion: the amount is not counted in the need');
+    t_eq(
+        [
+            ['day' => $today, 'source' => 'Broken recipe (1 serving)', 'note' => '', 'amount' => '10', 'unit' => 'pcs', 'converted' => false],
+        ],
+        $broken['products'][0]['entries'],
+        'missing conversion: the entry keeps its own unit and is flagged',
+    );
+
+    // A product entry's amount is in the entry's own unit (product_qu_id):
+    // converted like a position when a conversion exists.
+    $unitEntry = MealPlan::summarize(
+        [
+            ['id' => 1, 'day' => $today, 'type' => 'product', 'product_id' => 1, 'product_amount' => 1, 'product_qu_id' => 5, 'recipe_id' => '', 'recipe_servings' => '', 'done' => 0, 'note' => ''], // 1 kg Apple
+            ['id' => 2, 'day' => $today, 'type' => 'product', 'product_id' => 3, 'product_amount' => 10, 'product_qu_id' => 8, 'recipe_id' => '', 'recipe_servings' => '', 'done' => 0, 'note' => ''], // 10 pcs Butter (no conversion)
+        ],
+        $recipes,
+        $positions,
+        $nestings,
+        $products,
+        $units,
+        $conversions,
+        $today,
+        4,
+    );
+    $unitByName = [];
+    foreach ($unitEntry['products'] as $product) {
+        $unitByName[$product['name']] = $product;
+    }
+    t_eq('1000', $unitByName['Apple']['needed'], 'product entry: 1 kg converts to 1000 g');
+    t_eq(
+        [
+            ['day' => $today, 'source' => 'Meal plan', 'note' => '', 'amount' => '1000', 'unit' => 'g', 'converted' => true],
+        ],
+        $unitByName['Apple']['entries'],
+        'product entry: converted into the stock unit',
+    );
+    t_eq('0', $unitByName['Butter']['needed'], 'product entry: the unconvertible amount is not counted');
+    t_eq(
+        [
+            ['day' => $today, 'source' => 'Meal plan', 'note' => '', 'amount' => '10', 'unit' => 'pcs', 'converted' => false],
+        ],
+        $unitByName['Butter']['entries'],
+        'product entry: the unconvertible entry keeps its own unit and is flagged',
     );
 
     // --- attachLots(): the stock side ---

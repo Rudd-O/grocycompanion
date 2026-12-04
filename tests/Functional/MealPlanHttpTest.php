@@ -113,15 +113,41 @@ final class MealPlanHttpTest extends FunctionalTestCase {
                 $sum = bcadd($sum, $lot['amount'], 20);
             }
             $this->assertSame(0, bccomp($sum, $product['available'], 20), "lots sum to the available total ({$product['name']})");
+            foreach ($product['entries'] as $entry) {
+                foreach (['day', 'source', 'note', 'amount', 'unit'] as $field) {
+                    $this->assertIsString($entry[$field]);
+                }
+                $this->assertIsBool($entry['converted']);
+                $this->assertMatchesRegularExpression('/^\d+(\.\d+)?$/', $entry['amount']);
+            }
         }
 
         // The seeded stack carries the seed's meal plan entries (the seed
         // script creates them): the needed products include the seed's
-        // Apple, Milk and Butter, and the window's 15 days are echoed.
+        // Apple, Milk, Butter and Dried mushrooms, and the window's
+        // 15 days are echoed.
         $this->assertSame(15, $json['meal_plan']['window_days']);
         $names = array_map(static fn (array $p) => $p['name'], $json['meal_plan']['products']);
-        foreach (['Apple', 'Milk', 'Butter'] as $seedName) {
+        foreach (['Apple', 'Milk', 'Butter', 'Dried mushrooms'] as $seedName) {
             $this->assertContains($seedName, $names, "seeded needed product missing: $seedName");
+        }
+
+        // The seed's Dried mushrooms position (1 cup, a unit without a
+        // conversion into the product's stock unit pack) is reported
+        // informationally: listed, flagged, not counted in the need.
+        $mushrooms = null;
+        foreach ($json['meal_plan']['products'] as $product) {
+            if ($product['name'] === 'Dried mushrooms') {
+                $mushrooms = $product;
+            }
+        }
+        $this->assertNotNull($mushrooms, 'the seeded Dried mushrooms product is listed');
+        $this->assertSame('pack', $mushrooms['stock_unit']);
+        $this->assertSame('0', $mushrooms['needed'], 'the unconvertible amount is not counted in the need');
+        $this->assertNotEmpty($mushrooms['entries']);
+        foreach ($mushrooms['entries'] as $entry) {
+            $this->assertFalse($entry['converted']);
+            $this->assertSame('cup', $entry['unit']);
         }
     }
 }

@@ -61,10 +61,10 @@ test.describe('meal plan screen', () => {
 				.locator('.grocycompanion__mealplan-product')
 				.filter({ hasText: product.name })
 			await expect(section.locator('.grocycompanion__mealplan-name')).toContainText(product.name)
-			await expect(section.locator('.grocycompanion__mealplan-needed')).toHaveText(`need ${product.needed}`)
-			await expect(section.locator('.grocycompanion__mealplan-available')).toHaveText(`· have ${product.available}`)
+			await expect(section.locator('.grocycompanion__mealplan-needed')).toHaveText(`need ${product.needed} ${product.stock_unit}`)
+			await expect(section.locator('.grocycompanion__mealplan-available')).toHaveText(`· have ${product.available} ${product.stock_unit}`)
 			if (product.short !== '0') {
-				await expect(section.locator('.grocycompanion__mealplan-short')).toHaveText(`· short ${product.short}`)
+				await expect(section.locator('.grocycompanion__mealplan-short')).toHaveText(`· short ${product.short} ${product.stock_unit}`)
 			} else {
 				await expect(section.locator('.grocycompanion__mealplan-short')).toHaveCount(0)
 			}
@@ -87,7 +87,10 @@ test.describe('meal plan screen', () => {
 
 		// The seed (seed day = today): Apple 250 g today, Milk 1500 ml
 		// (the recipe's 1 l plus the direct 500 ml), Butter 200 g via
-		// the recipe. Egg is planned on day +15 — outside the window.
+		// the recipe, and Dried mushrooms 1 cup via the recipe in a unit
+		// without a conversion into the product's stock unit (the
+		// informational line — not counted in the need). Egg is planned
+		// on day +15 — outside the window.
 		// (Earlier import tests only add Apple lots, so the Apple need
 		// and the whole-need shortfalls are the stable parts.)
 		// (toContainText asserts on exactly one element, so each product's
@@ -96,10 +99,11 @@ test.describe('meal plan screen', () => {
 		await expect(names.filter({ hasText: 'Apple' })).toHaveCount(1, { timeout: 20_000 })
 		await expect(names.filter({ hasText: 'Milk' })).toHaveCount(1)
 		await expect(names.filter({ hasText: 'Butter' })).toHaveCount(1)
+		await expect(names.filter({ hasText: 'Dried mushrooms' })).toHaveCount(1)
 		await expect(names.filter({ hasText: 'Egg' })).toHaveCount(0)
 
-		// Three products are needed in the window.
-		await expect(page.locator('.grocycompanion__metric-value').first()).toHaveText('3')
+		// Four products are needed in the window.
+		await expect(page.locator('.grocycompanion__metric-value').first()).toHaveText('4')
 
 		// The needs (stable: the seed's meal plan entries are
 		// recreated on the seed day).
@@ -117,6 +121,17 @@ test.describe('meal plan screen', () => {
 		await expect(
 			page.locator('.grocycompanion__mealplan-product').filter({ hasText: 'Apple' }).locator('.grocycompanion__mealplan-short'),
 		).toHaveCount(0)
+
+		// Dried mushrooms: the unconvertible position is shown in its own
+		// unit, not counted in the need, with the informational line
+		// naming the missing conversion.
+		const mushrooms = page.locator('.grocycompanion__mealplan-product').filter({ hasText: 'Dried mushrooms' })
+		await expect(mushrooms).toContainText('need 0')
+		await expect(mushrooms.locator('.grocycompanion__mealplan-short')).toHaveCount(0)
+		await expect(mushrooms.locator('.grocycompanion__mealplan-entry-amount')).toContainText('1 cup')
+		await expect(mushrooms.locator('.grocycompanion__mealplan-entry-flag')).toHaveCount(1)
+		await expect(mushrooms.locator('.grocycompanion__mealplan-entry-flag'))
+			.toHaveText('Dried mushrooms: no conversion from cup to pack available — not counted in the need')
 
 		// The recipe's contribution is listed as a plan entry, labeled by
 		// the recipe name and its servings.
