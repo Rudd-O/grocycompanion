@@ -135,7 +135,7 @@ server, autosaved as you type.
 
 The app ships as a standard Nextcloud app package (a `.tar.gz` with a
 single top-level `grocycompanion/` directory — the official app-store
-format).
+format).  The Nextcloud administrator can install and enable this app.
 
 **From a tarball:** extract it into your Nextcloud `apps/` (or
 `apps-extra/`) directory, then enable **Grocy companion** on the admin
@@ -184,26 +184,32 @@ instead of data.
 
 ## Using the app
 
-The app opens on the **Overview** screen; **Bulk import** is the second
-sidebar link.
+The app opens on the **Overview** screen; the other features are accessible
+using the left sidebar links.
 
 1. Open **Grocy companion** from the navigation.
 2. If prompted, open the settings page and fill in the two values.
-3. On the Overview, try the product search: it lists any product's
+
+### The overview page
+
+1. On the Overview, try the product search: it lists any product's
    lots, or says the product is not in stock.
-4. On **Bulk import**, type your rows into the import queue. Start
+
+### Bulk import
+
+1. On **Bulk import**, type your rows into the import queue. Start
    typing a product, unit or location and pick a suggestion from the
    dropdown (ENTER, or just keep tabbing). Rows appear and disappear as
    you type; everything autosaves.
-4. Press **Preview requests** (it also runs automatically on page load):
+2. Press **Preview requests** (it also runs automatically on page load):
    review the plan and the requests that would be sent. If any row has a
    problem, a "Rows with problems" list shows every issue — fix the rows
    and preview again; nothing has been written.
-5. Decide whether the imported rows should leave the queue (checkbox, on
+3. Decide whether the imported rows should leave the queue (checkbox, on
    by default), then press **Import into Grocy (N rows)** and watch the
    rows get check marks one by one.
 
-## What happens to each row
+#### What happens to each row
 
 On preview or import, every row goes through the same pipeline:
 
@@ -225,20 +231,12 @@ Validation is strict and all-or-nothing: a product not found, a unit that
 cannot be converted, a location matching zero or several locations, or a
 bad quantity fails the *whole* run, with every problem listed.
 
-## Limits
+#### Limits
 
 The queue holds at most **500 rows** with at most **500 characters per
 cell**. A row beyond the limits is rejected with a clear error.
 
-## CLI (sunset)
-
-The original command-line tool (`import-grocy.py`) read a Nextcloud
-Tables table ("A importar en Grocy") and imported its rows into Grocy
-through the same pipeline. It is no longer maintained and has been
-removed from the repository; the app above is the maintained
-implementation.
-
----
+## Development
 
 Development (building the front end, packaging, the test suites,
 the local podman stack, compatibility notes) is documented in
