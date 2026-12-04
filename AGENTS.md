@@ -118,9 +118,10 @@ Currently, the user documentation lives in `README.md`.
 6. Check specification `NCSPEC.md` for correctness and update.
 7. Check user documentation for correctness and update.
 8. Add a `CHANGES.md` entry (below) and commit.
-9. Tag with a tag in the format `v<MAJOR>.<MINOR>.<MICRO>`
+9. Stop for human review and ask the user before continuing.
+10. Tag with a tag in the format `v<MAJOR>.<MINOR>.<MICRO>`
    Use regular tag, not annotated one.
-10. Push to origin `master` and the tags.
+11. Push to origin `master` and the tags.
 
 ### CHANGES.md
 
