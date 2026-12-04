@@ -9,6 +9,13 @@ now **sunset** (no longer maintained); the app is the maintained
 implementation, and the pipeline behaviour is stated in this document.
 The few remaining CLI references are historical context.
 
+Changes to the application should also result in this specification
+to be updated appropriately, in order to keep a record of valuable
+design and implementation decisions.  Updates to the spec should be
+concise and concrete, generally aimed at describing the wish of the
+developers rather than any implementation details (unless strictly
+necessary).
+
 ## 1. Purpose
 
 The app has two screens, reached from the app's sidebar:

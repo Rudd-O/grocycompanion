@@ -1,32 +1,60 @@
-Re-scoping of / renaming the app
-================================
+# TO-DO list
 
-* App name changes from Grocy Importer to Grocy companion (`grocycompanion`)
-* The typical sidebar column that appears on Nextcloud apps normally will be necessary.
-* The main screen of the app will now be an elegant, general overview of Grocy data:
-  * Total number of products.
-  * Number of products overdue / expired.
-  * Number of chores whose due date is current/past.
-* The sidebar gains two links:
-  1. Overview (the view above)
-  2. Bulk import (the current functionality of the main screen)
-* The current main screen functionality (titled Grocy Importer) moves to a Bulk import screen (accessible via sidebar, as already spoken).
+## New page / route: meal plan assistant
 
-Testing requirements
-====================
+This needs to show a nice list of all the products and amounts required by all meal plan
+entries over the next 15 days starting today.  Each entry in the list should also show
+a breakdown of the stock entries we have (location, amount, and expiration date).
 
-Ensure the Development documentation lists all the software required in the developer's host to run all tests,
-and (if it is the case) also lists all the software that the testing suites will install / use during testing.
+The purpose of this feature is to help update the inventory of the products we need to
+shop for.
 
-Overview screen search
-======================
+## Product search in overview page
 
-The overview screen should have a search box (that autocompletes) and when a product in the autocomplete box is
-selected or the user types a product that exists, a listing below should insta-appear with each lot of the product,
-the amount (and stock unit) of the lot, its acquisition date and its expiration date.  If the product is not in stock,
-a message stating so should appear.  Changes to the search box should update the view below it immediately.
+Status: pending.
 
-NCSPEC.md
-=========
+It does not do substring search.  It should.
 
-Ensure it is up to date with the new app's features.
+It should also do fuzzy search (sorting items that do not substring-match below items that do).
+
+## Product search results
+
+Status: pending.
+
+Currently, a title appears in bold font (with a stock unit: XXX text next to it) when a product
+search is performed in the overview page.  I want that title gone.
+
+## The three overview squares
+
+Status: pending.
+
+They should appear above the product search headline.
+
+## Expired products list formatting
+
+Status: pending.
+
+It should be formatted the same way as the product search results — a table with columns.
+
+## Annoying full page reloads when switching pages using sidebar tabs
+
+Status: pending.
+
+Other Nextcloud apps such as Memories do not reload the whole page when you use their sidebar
+to switch activities.  This app should behave the same way.
+
+This probably requires a solid reengineering of the frontend to be based on a single
+master view for the app.  But you can study other Nextcloud apps' source code to discover
+the best practices.
+
+## Bulk import for mobile
+
+Status: pending.
+
+The screen for bulk import should work fine for mobile as well.
+That means the screen should not scroll horizontally, and if the
+input boxes have to flow downward (probably using some sort of media query)
+then that's what shall be done, although I am open to creative suggestions
+of how to lay out the user interface elements in that scenario.
+
+Same caveat about substring autocomplete as product search todo item.

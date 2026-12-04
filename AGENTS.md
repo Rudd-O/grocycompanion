@@ -78,6 +78,15 @@ validation, exact decimal arithmetic.
 
 ## Procedures
 
+### Specification maintenance
+
+All code changes must update the specification to encompass the
+newly-implemented changes.  If the specification is what has been
+updated (such a change is usually accompanied by a to-do item in
+`TODO.txt`) then the code should implement the specification.
+
+The specification lives in `NCSPEC.md`.
+
 ### Releasing
 
 1. Bump the version in **both** `appinfo/info.xml`
@@ -97,6 +106,7 @@ validation, exact decimal arithmetic.
    `GI_E2E_CHROMIUM=/usr/bin/chromium-browser npx
    playwright test` — the Playwright CDN browser download fails on
    this host, always use the system Chromium.
+6. Check specification `NCSPEC.md` for correctness and update.
 5. Add a `CHANGES.md` entry (below) and commit.
 
 ### CHANGES.md
