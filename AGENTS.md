@@ -113,12 +113,14 @@ Currently, the user documentation lives in `README.md`.
    `GI_E2E_CHROMIUM=/usr/bin/chromium-browser npx
    playwright test` — the Playwright CDN browser download fails on
    this host, always use the system Chromium.
-5. Check specification `NCSPEC.md` for correctness and update.
-6. Check user documentation for correctness and update.
-7. Add a `CHANGES.md` entry (below) and commit.
-8. Tag with a tag in the format `v<MAJOR>.<MINOR>.<MICRO>`
+5. If migrations are required, verify that migrations work correctly
+   so as to not leave users screwed when they update.
+6. Check specification `NCSPEC.md` for correctness and update.
+7. Check user documentation for correctness and update.
+8. Add a `CHANGES.md` entry (below) and commit.
+9. Tag with a tag in the format `v<MAJOR>.<MINOR>.<MICRO>`
    Use regular tag, not annotated one.
-9. Push to origin `master` and the tags.
+10. Push to origin `master` and the tags.
 
 ### CHANGES.md
 
