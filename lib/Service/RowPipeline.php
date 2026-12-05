@@ -435,25 +435,18 @@ final class RowPipeline {
     }
 
     /**
-     * The display form of a queue row id: queue rows are addressed by a
-     * client-generated UUID, and only its first characters are useful on
-     * screen (the plan lines, the log, the error list).
-     */
-    public static function shortRowId(int|string $rowId): string {
-        $id = trim((string)$rowId);
-        return $id === '' ? '?' : mb_substr($id, 0, 8);
-    }
-
-    /**
-     * One-line plan summary, mirroring the CLI's print_plan line.
+     * One-line plan summary, mirroring the CLI's print_plan line. The
+     * row is referred to by its position in the queue (row_number,
+     * 1-based, set by Importer::plan); the row id itself never appears
+     * on screen.
      *
      * @param array<string, mixed> $item result of validateRow()
      */
     public static function planLine(array $item): string {
         $product = $item['product'];
         return sprintf(
-            "row #%s: %s -> amount %s (stock unit of product #%s), location #%s '%s', note \"%s\"",
-            self::shortRowId($item['row_id']),
+            "row %d: %s -> amount %s (stock unit of product #%s), location #%s '%s', note \"%s\"",
+            (int)$item['row_number'],
             (string)($product['name'] ?? '?'),
             (string)$item['amount'],
             (string)($product['id'] ?? '?'),

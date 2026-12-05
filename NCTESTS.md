@@ -38,8 +38,8 @@ data (products/units/locations/API key) is seeded by
 ## 2. The test pyramid, implemented
 
 Limits: `MAX_ROWS` = 500 queue rows, `MAX_CELL_LENGTH` = 500 chars per
-cell, row id ≤ 64 chars. Row ids are stable client-generated UUIDs; the
-UI displays the first 8 characters (`RowPipeline::shortRowId()`).
+cell, row id ≤ 64 chars. Row ids are stable client-generated UUIDs;
+the UI refers to rows by their position in the queue (row 1, row 2, …).
 
 ### L0 — Static checks (seconds, no runtime)
 
@@ -354,7 +354,8 @@ Grocy and removed them from the queue.` Grocy note format:
 **Request documents** — a preview with delete-on-success renders **two
 documents per row**: the POST (Grocy URL, masked `GROCY-API-KEY`,
 `Content-Type`, JSON body) and a DELETE (`url: null`,
-`target: queue row #<shortid>`, note `The row is removed from the import
+`target: queue row <n>` (the row's position in the queue), note
+`The row is removed from the import
 queue (stored per user on this server).`). The API key is masked as a
 4-char prefix + `…(masked)` (`****` when ≤ 4 chars) and never appears
 raw in any response or page.

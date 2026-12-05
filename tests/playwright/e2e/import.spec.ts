@@ -78,10 +78,10 @@ test.describe('bulk import — preview and import', () => {
 			'Ready: 1 row(s) would be imported into Grocy and the rows would be removed from the queue. No changes were made.',
 		)
 
-		// The plan row: short id, product, amount in the stock unit.
+		// The plan row: row number, product, amount in the stock unit.
 		const planRow = page.locator('.grocycompanion__plan-table tbody tr')
 		await expect(planRow).toHaveCount(1)
-		await expect(planRow.locator('td').nth(0)).toContainText(`#${row.id.slice(0, 8)}`)
+		await expect(planRow.locator('td').nth(0)).toHaveText('1')
 		await expect(planRow.locator('td').nth(1)).toContainText(row.product)
 
 		// One row renders two request documents: the POST that creates
@@ -170,8 +170,8 @@ test.describe('bulk import — preview and import', () => {
 		)
 		await expect(page.getByRole('heading', { name: 'Rows with problems' })).toBeVisible()
 		await expect(page.locator('.grocycompanion__errors li')).toContainText(
-			// short id = first 8 chars of the row id 'e2e-bad-1'
-			"Row #e2e-bad-: product 'No Such Product XYZ-42' not found in Grocy",
+			// the row's position in the queue (1-based)
+			"Row 1: product 'No Such Product XYZ-42' not found in Grocy",
 		)
 		// No import action for a plan with problems.
 		await expect(page.getByRole('button', { name: /Import into Grocy/ })).toHaveCount(0)

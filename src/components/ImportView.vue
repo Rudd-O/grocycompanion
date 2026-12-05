@@ -56,12 +56,6 @@ let saveTimer = null
 const hasConfig = computed(() =>
 	config.value.grocy_base_url !== '' && config.value.has_api_key === true)
 
-// Row ids are client-generated UUIDs; on screen only their start is
-// useful (the plan table, the error list, the "already imported" note).
-function shortId(id) {
-	return String(id ?? '').slice(0, 8)
-}
-
 // --- Grid autosave ----------------------------------------------------------
 
 /**
@@ -439,7 +433,7 @@ onBeforeUnmount(() => {
 						<h3>Rows with problems</h3>
 						<ul class="grocycompanion__errors">
 							<li v-for="(err, i) in result.errors" :key="i" :title="err.row">
-								Row #{{ shortId(err.row) }}: {{ err.error }}
+								Row {{ err.row_number }}: {{ err.error }}
 							</li>
 						</ul>
 					</div>
@@ -462,7 +456,7 @@ onBeforeUnmount(() => {
 				</div>
 				<p v-if="result?.status === 'import_failed' && result.imported_row_ids?.length" class="grocycompanion__imported">
 					Rows already imported before the failure:
-					{{ result.imported_row_ids.map(shortId).join(', ') }}
+					{{ (result.imported_row_numbers ?? []).join(', ') }}
 				</p>
 			</div>
 		</div>

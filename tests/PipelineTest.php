@@ -45,12 +45,6 @@ function test_pipeline(): void {
     ]);
     t_assert(RowPipeline::isRowEmpty($rowsUp[0]['cells']), 'first row not filled from below');
 
-    // the display form of a row id: client-generated UUIDs are shown by
-    // their first 8 characters only
-    t_eq('abc12345', RowPipeline::shortRowId('abc12345-6789-abcd-ef01-23456789abcd'), 'shortRowId cuts a UUID');
-    t_eq('10', RowPipeline::shortRowId('10'), 'shortRowId keeps short ids');
-    t_eq('?', RowPipeline::shortRowId(''), 'shortRowId of an empty id');
-
     $ref = $fx['reference'];
     $productIndex = RowPipeline::buildProductIndex($ref['products']);
     $conversionIndex = RowPipeline::buildConversionIndex($ref['conversions']);
@@ -197,9 +191,12 @@ function test_pipeline(): void {
     $decoded = json_decode($body, true);
     t_eq('purchase', $decoded['transaction_type'], 'body parses as JSON');
 
+    // the row number (position in the queue) is set by the importer; a
+    // standalone row gets it from the test
+    $item['row_number'] = 1;
     $line = RowPipeline::planLine($item);
     t_eq(
-        "row #10: Mantequilla -> amount 460.0000 (stock unit of product #1), location #1 'Frigo principal', note \"460 gramos compra 1\"",
+        "row 1: Mantequilla -> amount 460.0000 (stock unit of product #1), location #1 'Frigo principal', note \"460 gramos compra 1\"",
         $line,
         'plan line mirrors the CLI output',
     );
@@ -231,6 +228,7 @@ function test_pipeline(): void {
     t_eq('validation_failed', $planBad['status'], 'bad quantity -> validation_failed');
     t_eq(1, count($planBad['errors']), 'exactly one row error collected');
     t_eq('14', $planBad['errors'][0]['row'], 'error attributed to row 14 (string id)');
+    t_eq(5, $planBad['errors'][0]['row_number'], 'error attributed to queue position 5');
     t_str_contains($planBad['errors'][0]['error'], "quantity 'not-a-number' is not a number");
 
     // all-valid plan: note dedup + masked request headers
@@ -248,7 +246,7 @@ function test_pipeline(): void {
     t_eq('https://grocy.example.org/api/stock/products/1/add', $planOk['requests'][0]['url'], 'POST url');
     t_eq('abcd…(masked)', $planOk['requests'][0]['headers']['GROCY-API-KEY'], 'API key masked in plan');
     t_eq('DELETE', $planOk['requests'][5]['method'], 'DELETE method after POSTs');
-    t_eq('queue row #10', $planOk['requests'][5]['target'], 'DELETE targets the queue row');
+    t_eq('queue row 1', $planOk['requests'][5]['target'], 'DELETE targets the queue row');
 
     t_throws(
         static fn () => new \OCA\GrocyCompanion\Service\Importer(['grocy_base_url' => '', 'grocy_api_key' => 'k']),
@@ -281,8 +279,9 @@ function test_pipeline(): void {
     t_eq(5, count($postLog), 'execute: 5 POSTs sent');
     t_eq(['10', '11', '13', '14', '15'], $deleteLog, 'execute: rows deleted after full success (string ids)');
     t_eq(['10', '11', '13', '14', '15'], $res['imported_row_ids'], 'execute: imported ids recorded');
+    t_eq([1, 2, 4, 5, 6], $res['imported_row_numbers'], 'execute: imported row numbers recorded (empty row 3 skipped)');
     t_str_contains($res['message'], 'Done: imported 5 row(s) into Grocy and removed them from the queue');
-    t_eq("imported row #10: Mantequilla (460.0000 into 'Frigo principal')", $res['log'][0], 'execute: log line 1');
+    t_eq("imported row 1: Mantequilla (460.0000 into 'Frigo principal')", $res['log'][0], 'execute: log line 1');
 
     // stop at first failure, list already-imported rows
     // (fresh deletion log: the previous scenario already deleted 5 rows)
@@ -298,7 +297,8 @@ function test_pipeline(): void {
     $resFail = $importer->executeItems($planOk, $failOnSecond, $deleteOk, true);
     t_eq('import_failed', $resFail['status'], 'execute: import_failed on 2nd POST');
     t_eq(['10'], $resFail['imported_row_ids'], 'execute: only first row imported');
-    t_str_contains($resFail['message'], 'Grocy rejected row #11 (Mantequilla): HTTP 422 — invalid amount');
+    t_eq([1], $resFail['imported_row_numbers'], 'execute: only first row number recorded');
+    t_str_contains($resFail['message'], 'Grocy rejected row 2 (Mantequilla): HTTP 422 — invalid amount');
     t_eq(0, count($deleteLog), 'execute: nothing deleted after a failed import');
 
     // connection failure (transport exception)
@@ -309,7 +309,7 @@ function test_pipeline(): void {
         false,
     );
     t_eq('import_failed', $resConn['status'], 'execute: transport failure -> import_failed');
-    t_str_contains($resConn['message'], 'request failed while importing row #10');
+    t_str_contains($resConn['message'], 'request failed while importing row 1');
     t_eq([], $resConn['imported_row_ids'], 'execute: nothing imported before transport failure');
 
     // deletion failure after a successful import
@@ -319,7 +319,7 @@ function test_pipeline(): void {
     $resDel = $importer->executeItems($planOk, $postOk, $deleteFail, true);
     t_eq('delete_failed', $resDel['status'], 'execute: delete_failed');
     t_eq(5, count($resDel['imported_row_ids']), 'execute: import itself completed');
-    t_str_contains($resDel['message'], 'ERROR: could not remove row #10: row not found');
+    t_str_contains($resDel['message'], 'ERROR: could not remove row 1: row not found');
     t_str_contains($resDel['message'], 're-running the import would import it again');
 
     echo "Importer — executeItems progress reporting\n";

@@ -5,6 +5,13 @@ Updated on every release (see `AGENTS.md` → Releasing).
 
 ## Unreleased
 
+Import messages now refer to queue rows by their position in the queue
+(row 1, row 2, …) instead of a fragment of the row's internal UUID —
+in the error list, the plan table's Row column, the plan/progress
+lines, the queue-removal request target, the result log, and the "rows
+already imported" list. The UUID stays in the hover tooltip and in the
+API, where rows are actually addressed.
+
 The app page's JavaScript bundle went from 2,099 kB to 356 kB
 (115 kB gzipped), and the settings entry's from 2,008 kB to 134 kB
 (51 kB gzipped). The screens import the `@nextcloud/vue` components

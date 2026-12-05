@@ -156,8 +156,8 @@ namespace {
         // Starting an import publishes the document: every row pending.
         // (row ids are the queue's client-generated string ids)
         $state->markProgressStarted('alice', [
-            ['row_id' => 'uuid-7', 'product_id' => 1, 'product_name' => 'Apple', 'plan_line' => 'row #uuid-7: Apple …', 'body_json' => '{"amount": 2940.0}'],
-            ['row_id' => 'uuid-8', 'product_id' => 4, 'product_name' => 'Milk', 'plan_line' => 'row #uuid-8: Milk …', 'body_json' => '{"amount": 1500.0}'],
+            ['row_id' => 'uuid-7', 'product_id' => 1, 'product_name' => 'Apple', 'plan_line' => 'row 1: Apple …', 'body_json' => '{"amount": 2940.0}'],
+            ['row_id' => 'uuid-8', 'product_id' => 4, 'product_name' => 'Milk', 'plan_line' => 'row 2: Milk …', 'body_json' => '{"amount": 1500.0}'],
         ]);
         $doc = $state->progressSnapshot('alice');
         t_eq('running', $doc['status'], 'progress: status running');
@@ -184,11 +184,11 @@ namespace {
 
         // Finishing stamps the final status, message and timestamp.
         $state->nowMs = 20_001_000;
-        $state->markProgressFinished('alice', 'import_failed', 'ERROR: Grocy rejected row #8');
+        $state->markProgressFinished('alice', 'import_failed', 'ERROR: Grocy rejected row 2');
         $doc = $state->progressSnapshot('alice');
         t_eq('import_failed', $doc['status'], 'progress: final status');
         t_eq(20_001_000, $doc['finished'], 'progress: finished timestamp set');
-        t_eq('ERROR: Grocy rejected row #8', $doc['message'], 'progress: final message kept');
+        t_eq('ERROR: Grocy rejected row 2', $doc['message'], 'progress: final message kept');
 
         // A still-"running" document older than the 5-minute window is an
         // orphan (the request died mid-import) and is removed.

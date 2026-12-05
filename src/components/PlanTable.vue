@@ -21,7 +21,7 @@ defineProps({
 			</thead>
 			<tbody>
 				<tr v-for="item in items" :key="item.row_id">
-					<td :title="item.row_id">#{{ String(item.row_id).slice(0, 8) }}</td>
+					<td :title="item.row_id">{{ item.row_number }}</td>
 					<td>{{ item.product_name }}</td>
 					<td>{{ item.quantity }}</td>
 					<td>{{ item.unit }}</td>

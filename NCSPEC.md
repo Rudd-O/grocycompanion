@@ -373,9 +373,9 @@ Endpoints (all under `/apps/grocycompanion/`):
   live on the settings page, not on the app's screens.
 - **Plan table** — one row per row to import: product, quantity, unit
   as entered, the product's stock unit (the unit the amount is
-  expressed in), exact amount, location, note. Row ids are client-
-  generated UUIDs and are shown shortened (first 8 characters) with the
-  full id in a tooltip.
+  expressed in), exact amount, location, note. The Row column shows the
+  row's position in the queue (1-based, counting empty rows); the row's
+  UUID is in the tooltip.
 - **Request blocks** — every request that would be sent (or was sent):
   method, URL (for removals: the target queue row), headers with the API
   key masked (`abcd…(masked)`), and the JSON body.
@@ -728,7 +728,8 @@ The Grocy response contract (verified against
 
 The app rejects a response when the status is not 200 **or** the body
 carries an `error_message`; the failure message surfaces the Grocy
-`error_message` verbatim (`Grocy rejected row #… (Product): HTTP 400 — …`).
+`error_message` verbatim (`Grocy rejected row 2 (Product): HTTP 400 — …`
+— the number is the row's position in the queue).
 The API prefix is `/api/` — Grocy's routes are registered under
 `$app->group('/api', …)`; there is **no** `/api/v1/` segment.
 
@@ -780,12 +781,12 @@ responses stay 200 so the front end can always render the detail):
 | `ok` | plan is valid, or the run finished (preview or live) — exit 0 |
 | `validation_failed` | nothing imported; per-row errors in `errors` — exit 1 |
 | `setup_error` | configuration / connection / authentication problem (incomplete config, Grocy unreachable, auth rejected, older Grocy) — exit 2 |
-| `import_failed` | a POST failed part-way; `imported_row_ids` lists the rows already written before the failure — exit 1 |
+| `import_failed` | a POST failed part-way; `imported_row_ids` (and the parallel `imported_row_numbers`) list the rows already written before the failure — exit 1 |
 | `delete_failed` | import succeeded, a row removal failed — exit 1 |
 
 The document also carries `message`, `queue` (rows, skipped_empty),
 `grocy` (counts + amount_decimals), `items`, `requests`, `errors`,
-`log`, `warnings`, and `imported_row_ids`.
+`log`, `warnings`, and `imported_row_ids` / `imported_row_numbers`.
 
 The **progress document** published while an import runs is separate
 from the pipeline result above (served by `GET /progress`; per-user,
@@ -877,8 +878,9 @@ pinned by the tests):
     browser, `crypto.randomUUID` + fallback): the grid owns identity, so
     a row keeps its id across autosaves and edits, and the import can
     remove exactly the imported rows by id even when other rows are
-    added or removed in the meantime. On screen ids are shown shortened
-    (first 8 characters); the full id travels in the data.
+    added or removed in the meantime. On screen rows are referred to by
+    their position in the queue (row 1, row 2, …); the full id travels
+    in the data (and in the tooltip).
 3. **Per-user `IConfig` values** instead of `~/.config/import-grocy.json`:
     configuration is where Nextcloud puts configuration (survives
     upgrades, editable in the UI, isolated per user); the two keys

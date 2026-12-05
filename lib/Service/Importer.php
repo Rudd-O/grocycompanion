@@ -145,9 +145,11 @@ class Importer {
         ?ImportProgress $progress = null,
     ): array {
         $importedRowIds = [];
+        $importedRowNumbers = [];
         $progress?->started(array_values($result['itemDetails']));
         foreach ($result['itemDetails'] as $item) {
             $rowId = (string)$item['row_id'];
+            $rowNumber = (int)$item['row_number'];
             $progress?->item($rowId, 'importing');
             try {
                 $response = $post((string)$item['product_id'], $item['body_json']);
@@ -156,9 +158,10 @@ class Importer {
                 return $this->failImport(
                     $result,
                     $importedRowIds,
+                    $importedRowNumbers,
                     sprintf(
-                        'request failed while importing row #%s (%s): %s',
-                        RowPipeline::shortRowId($item['row_id']),
+                        'request failed while importing row %d (%s): %s',
+                        $rowNumber,
                         $item['product_name'],
                         $e->getMessage(),
                     ),
@@ -178,9 +181,10 @@ class Importer {
                 return $this->failImport(
                     $result,
                     $importedRowIds,
+                    $importedRowNumbers,
                     sprintf(
-                        'Grocy rejected row #%s (%s): HTTP %d — %s',
-                        RowPipeline::shortRowId($item['row_id']),
+                        'Grocy rejected row %d (%s): HTTP %d — %s',
+                        $rowNumber,
                         $item['product_name'],
                         $status,
                         $detail,
@@ -189,31 +193,37 @@ class Importer {
             }
 
             $importedRowIds[] = $rowId;
+            $importedRowNumbers[] = $rowNumber;
             $progress?->item($rowId, 'imported');
             $result['log'][] = sprintf(
-                "imported row #%s: %s (%s into '%s')",
-                RowPipeline::shortRowId($item['row_id']),
+                "imported row %d: %s (%s into '%s')",
+                $rowNumber,
                 $item['product_name'],
                 $item['amount'],
                 $item['location_name'],
             );
         }
         $result['imported_row_ids'] = $importedRowIds;
+        $result['imported_row_numbers'] = $importedRowNumbers;
 
         // Optionally delete the imported rows from the queue (only after a
         // fully successful import — like the CLI).
         if ($deleteImported && $importedRowIds !== []) {
             $result['log'][] = sprintf('Removing %d imported row(s) from the queue:', count($importedRowIds));
+            $rowNumbers = [];
+            foreach ($result['itemDetails'] as $item) {
+                $rowNumbers[(string)$item['row_id']] = (int)$item['row_number'];
+            }
             foreach ($importedRowIds as $rowId) {
                 $progress?->item($rowId, 'deleting');
                 try {
                     $delete($rowId);
                 } catch (\Throwable $e) {
                     $progress?->item($rowId, 'delete_failed', $e->getMessage());
-                    return $this->failDelete($result, $rowId, $e->getMessage());
+                    return $this->failDelete($result, $rowNumbers[$rowId], $e->getMessage());
                 }
                 $progress?->item($rowId, 'deleted');
-                $result['log'][] = 'removed row #' . RowPipeline::shortRowId($rowId);
+                $result['log'][] = 'removed row ' . $rowNumbers[$rowId];
             }
         }
 
@@ -313,13 +323,15 @@ class Importer {
         $items = [];
         $errors = [];
         $emptyCount = 0;
+        $rowNumber = 0;
         foreach ($rows as $row) {
+            $rowNumber++;
             if (RowPipeline::isRowEmpty($row['cells'])) {
                 $emptyCount++;
                 continue;
             }
             try {
-                $items[] = RowPipeline::validateRow(
+                $item = RowPipeline::validateRow(
                     $row,
                     $productIndex,
                     $locations,
@@ -327,8 +339,12 @@ class Importer {
                     $unitNameIndex,
                     $amountDecimals,
                 );
+                // The row's position in the queue (1-based, counting the
+                // empty rows) — how the row is referred to on screen.
+                $item['row_number'] = $rowNumber;
+                $items[] = $item;
             } catch (RowException $e) {
-                $errors[] = ['row' => $row['id'], 'error' => $e->getMessage()];
+                $errors[] = ['row' => $row['id'], 'row_number' => $rowNumber, 'error' => $e->getMessage()];
             }
         }
 
@@ -380,6 +396,7 @@ class Importer {
                 : '?';
             $compact[] = [
                 'row_id' => $item['row_id'],
+                'row_number' => $item['row_number'],
                 'product_id' => $item['product']['id'] ?? null,
                 'product_name' => (string)($item['product']['name'] ?? '?'),
                 'quantity' => (string)$item['quantity_display'],
@@ -412,7 +429,7 @@ class Importer {
                 $result['requests'][] = [
                     'method' => 'DELETE',
                     'url' => null,
-                    'target' => sprintf('queue row #%s', RowPipeline::shortRowId($item['row_id'])),
+                    'target' => sprintf('queue row %d', $item['row_number']),
                     'headers' => [],
                     'body' => null,
                     'note' => 'The row is removed from the import queue (stored per user on this server).',
@@ -425,23 +442,25 @@ class Importer {
     /**
      * @param array<string, mixed> $result
      * @param list<string> $importedRowIds
+     * @param list<int> $importedRowNumbers
      */
-    private function failImport(array $result, array $importedRowIds, string $message): array {
+    private function failImport(array $result, array $importedRowIds, array $importedRowNumbers, string $message): array {
         $result['status'] = 'import_failed';
         $result['message'] = 'ERROR: ' . $message;
         $result['imported_row_ids'] = $importedRowIds;
+        $result['imported_row_numbers'] = $importedRowNumbers;
         return $result;
     }
 
     /**
      * @param array<string, mixed> $result
      */
-    private function failDelete(array $result, int|string $rowId, string $reason): array {
+    private function failDelete(array $result, int $rowNumber, string $reason): array {
         $result['status'] = 'delete_failed';
         $result['message'] = sprintf(
-            'ERROR: could not remove row #%s: %s — the row is still in the queue; '
+            'ERROR: could not remove row %d: %s — the row is still in the queue; '
             . 're-running the import would import it again.',
-            RowPipeline::shortRowId($rowId),
+            $rowNumber,
             $reason,
         );
         return $result;
