@@ -3,7 +3,7 @@
 Concise change log. Newest first; a few literal lines per entry.
 Updated on every release (see `AGENTS.md` → Releasing).
 
-## Unreleased
+## 1.3.3 (app) — 2026-12-05
 
 Import messages now refer to queue rows by their position in the queue
 (row 1, row 2, …) instead of a fragment of the row's internal UUID —
