@@ -62,7 +62,7 @@ function products() {
 	return data.value?.meal_plan?.products ?? []
 }
 
-/** The rows the table shows: the server's order (short desc, needed
+/** The rows the list shows: the server's order (short desc, needed
  * desc, name), filtered by the "only what needs shopping" check. */
 function rows() {
 	let list = products()
@@ -174,117 +174,113 @@ function sourceDetail(entry) {
 								Everything needed is in stock — nothing to shop for.
 							</p>
 
-							<table v-else class="grocycompanion__mealplan-table">
-								<tbody>
-									<template v-for="product in rows()" :key="product.id">
-										<!-- One row per product: the name (a button that
-											collapses the row — the rows are open by
-											default) and the need as one sentence — the
-											needed amount with its unit, then the
-											shortfall, if any, in error red. -->
-										<tr class="grocycompanion__mealplan-row"
-											:class="{ 'is-open': isOpen(product) }">
-											<td>
-												<button type="button"
-													class="grocycompanion__mealplan-name"
-													:aria-expanded="isOpen(product) ? 'true' : 'false'"
-													@click="toggle(product)">
-													<span class="grocycompanion__mealplan-name-chevron"
-														aria-hidden="true">▸</span>
-													{{ product.name }}
-												</button>
-											</td>
-											<!-- The need as one sentence: the needed
-												amount with its unit, then the
-												shopping-list clause (only while the
-												shopping list counts toward the
-												need), then the shortfall clause
-												(the bare amount — the unit is
-												already stated) in error red, only
-												while short. The spans follow
-												"needed" directly, so there is no
-												gap in the sentence. -->
-											<td class="grocycompanion__mealplan-summary">{{ amountLabel(product.needed, product.stock_unit) }} needed<span v-if="product.shopping_available !== '0'">, {{ amountLabel(product.shopping_available, product.stock_unit) }} on the shopping list</span><span v-if="product.short !== '0'" class="is-short">, {{ product.short }} short</span></td>
-										</tr>
+							<div v-else class="grocycompanion__mealplan-list">
+								<div v-for="product in rows()" :key="product.id"
+									class="grocycompanion__mealplan-row"
+									:class="{ 'is-open': isOpen(product) }">
+									<!-- One box per product — and the entire box is
+										the discloser: the name (with its chevron)
+										and the need as one sentence live in one
+										button (aria-expanded — the boxes are open
+										by default). The button-vue class exempts
+										it from the server's plain-button reset
+										(width, padding, background), the same way
+										@nextcloud/vue buttons are exempted. -->
+									<button type="button"
+										class="button-vue grocycompanion__mealplan-toggle"
+										:aria-expanded="isOpen(product) ? 'true' : 'false'"
+										@click="toggle(product)">
+										<span class="grocycompanion__mealplan-name">
+											<span class="grocycompanion__mealplan-name-chevron"
+												aria-hidden="true">▸</span>{{ product.name }}
+										</span>
+										<!-- The need as one sentence: the needed
+											amount with its unit, then the
+											shopping-list clause (only while the
+											shopping list counts toward the need),
+											then the shortfall clause (the bare
+											amount — the unit is already stated)
+											in error red, only while short. The
+											spans follow "needed" directly, so
+											there is no gap in the sentence. -->
+										<span class="grocycompanion__mealplan-summary">{{ amountLabel(product.needed, product.stock_unit) }} needed<span v-if="product.shopping_available !== '0'">, {{ amountLabel(product.shopping_available, product.stock_unit) }} on the shopping list</span><span v-if="product.short !== '0'" class="is-short">, {{ product.short }} short</span></span>
+									</button>
 
-										<!-- The row's detail (open by default): the
-											plan's entries, the stock lots and the
-											shopping-list entries as three mini
-											tables, stacked vertically. -->
-										<tr v-if="isOpen(product)" class="grocycompanion__mealplan-detail">
-											<td colspan="2">
-												<div class="grocycompanion__mealplan-detail-cols">
-													<table class="grocycompanion__mealplan-mini">
-														<caption>Needed from the plan</caption>
-														<thead>
-															<tr>
-																<th>Day</th>
-																<th>Source</th>
-																<th class="num">Amount</th>
-															</tr>
-														</thead>
-														<tbody>
-															<tr v-for="(entry, i) in product.entries" :key="i">
-																<td class="day" data-label="Day">{{ entry.day }}</td>
-																<td data-label="Source">{{ sourceDetail(entry) }}</td>
-																<td class="num" data-label="Amount">{{ amountLabel(entry.amount, entry.unit) }}</td>
-															</tr>
-														</tbody>
-													</table>
-													<table class="grocycompanion__mealplan-mini">
-														<caption>In stock</caption>
-														<thead>
-															<tr>
-																<th>Product</th>
-																<th class="num">Amount</th>
-																<th>Location</th>
-																<th>Note</th>
-																<th>Purchased</th>
-																<th>Expires</th>
-															</tr>
-														</thead>
-														<tbody>
-															<tr v-for="(lot, i) in product.lots" :key="i">
-																<td data-label="Product">{{ lot.product }}</td>
-																<td class="num" data-label="Amount">{{ amountLabel(lot.amount, lot.unit) }}</td>
-																<td data-label="Location">{{ lot.location || '—' }}</td>
-																<td data-label="Note">{{ lot.note || '—' }}</td>
-																<td data-label="Purchased">{{ lot.purchased_date || '—' }}</td>
-																<td data-label="Expires">{{ lot.best_before_date || '—' }}</td>
-															</tr>
-															<tr v-if="product.lots.length === 0" class="empty">
-																<td colspan="6">No lots in stock.</td>
-															</tr>
-														</tbody>
-													</table>
-													<table class="grocycompanion__mealplan-mini">
-														<caption>On the shopping list</caption>
-														<thead>
-															<tr>
-																<th>Product</th>
-																<th class="num">Amount</th>
-																<th>List</th>
-																<th>Note</th>
-															</tr>
-														</thead>
-														<tbody>
-															<tr v-for="(row, i) in product.shopping" :key="i">
-																<td data-label="Product">{{ row.product }}</td>
-																<td class="num" data-label="Amount">{{ amountLabel(row.amount, row.unit) }}</td>
-																<td data-label="List">{{ row.list || '—' }}</td>
-																<td data-label="Note">{{ row.note || '—' }}</td>
-															</tr>
-															<tr v-if="product.shopping.length === 0" class="empty">
-																<td colspan="4">No entries on the shopping list.</td>
-															</tr>
-														</tbody>
-													</table>
-												</div>
-											</td>
-										</tr>
-									</template>
-								</tbody>
-							</table>
+									<!-- The row's detail (open by default): the
+										plan's entries, the stock lots and the
+										shopping-list entries as three mini
+										tables, stacked vertically. -->
+									<div v-if="isOpen(product)" class="grocycompanion__mealplan-detail">
+										<div class="grocycompanion__mealplan-detail-cols">
+											<table class="grocycompanion__mealplan-mini">
+												<caption>Needed from the plan</caption>
+												<thead>
+													<tr>
+														<th>Day</th>
+														<th>Source</th>
+														<th class="num">Amount</th>
+													</tr>
+												</thead>
+												<tbody>
+													<tr v-for="(entry, i) in product.entries" :key="i">
+														<td class="day" data-label="Day">{{ entry.day }}</td>
+														<td data-label="Source">{{ sourceDetail(entry) }}</td>
+														<td class="num" data-label="Amount">{{ amountLabel(entry.amount, entry.unit) }}</td>
+													</tr>
+												</tbody>
+											</table>
+											<table class="grocycompanion__mealplan-mini">
+												<caption>In stock</caption>
+												<thead>
+													<tr>
+														<th>Product</th>
+														<th class="num">Amount</th>
+														<th>Location</th>
+														<th>Note</th>
+														<th>Purchased</th>
+														<th>Expires</th>
+													</tr>
+												</thead>
+												<tbody>
+													<tr v-for="(lot, i) in product.lots" :key="i">
+														<td data-label="Product">{{ lot.product }}</td>
+														<td class="num" data-label="Amount">{{ amountLabel(lot.amount, lot.unit) }}</td>
+														<td data-label="Location">{{ lot.location || '—' }}</td>
+														<td data-label="Note">{{ lot.note || '—' }}</td>
+														<td data-label="Purchased">{{ lot.purchased_date || '—' }}</td>
+														<td data-label="Expires">{{ lot.best_before_date || '—' }}</td>
+													</tr>
+													<tr v-if="product.lots.length === 0" class="empty">
+														<td colspan="6">No lots in stock.</td>
+													</tr>
+												</tbody>
+											</table>
+											<table class="grocycompanion__mealplan-mini">
+												<caption>On the shopping list</caption>
+												<thead>
+													<tr>
+														<th>Product</th>
+														<th class="num">Amount</th>
+														<th>List</th>
+														<th>Note</th>
+													</tr>
+												</thead>
+												<tbody>
+													<tr v-for="(row, i) in product.shopping" :key="i">
+														<td data-label="Product">{{ row.product }}</td>
+														<td class="num" data-label="Amount">{{ amountLabel(row.amount, row.unit) }}</td>
+														<td data-label="List">{{ row.list || '—' }}</td>
+														<td data-label="Note">{{ row.note || '—' }}</td>
+													</tr>
+													<tr v-if="product.shopping.length === 0" class="empty">
+														<td colspan="4">No entries on the shopping list.</td>
+													</tr>
+												</tbody>
+											</table>
+										</div>
+									</div>
+								</div>
+							</div>
 						</div>
 					</template>
 				</template>

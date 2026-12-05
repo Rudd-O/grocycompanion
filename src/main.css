@@ -553,9 +553,9 @@
 
 /* --- Meal plan screen ------------------------------------------------------ */
 
-/* --- Meal plan table ---------------------------------------------------- */
+/* --- Meal plan list ---------------------------------------------------- */
 
-/* The filter above the table: a plain checkbox, secondary text. */
+/* The filter above the list: a plain checkbox, secondary text. */
 .grocycompanion__mealplan-filter {
 	display: inline-flex;
 	align-items: center;
@@ -566,64 +566,53 @@
 	cursor: pointer;
 }
 
-/* One table carries the whole screen: no header row, one row per
-   product — the name, and the need as a single sentence. The name
-   column (auto layout, width: 100% on its cell) takes whatever the
-   need sentence leaves on one line; white-space: normal overrides
-   the core table rule (nowrap) so long product names wrap. */
-.grocycompanion__mealplan-table {
-	width: 100%;
+/* One box per needed product, stacked vertically. */
+.grocycompanion__mealplan-list {
+	display: grid;
+	grid-template-columns: 1fr;
+	gap: 8px;
 	max-width: 900px;
 	margin-top: 12px;
-	border-collapse: separate;
-	border-spacing: 0;
-	background: var(--color-main-background);
+}
+
+.grocycompanion__mealplan-row {
 	border: 1px solid var(--color-border);
 	border-radius: var(--border-radius-large);
+	background: var(--color-main-background);
 	overflow: hidden;
-	white-space: normal;
 }
 
-/* The name column takes the rest of the table; the need sentence
-   keeps its line and sizes its own column. */
-.grocycompanion__mealplan-table > tbody > tr > td:first-child {
+/* The entire box header — the name and the need as one sentence — is
+   the discloser: a single button across the whole box (the boxes are
+   open by default). The name takes the rest of the line (wrapping
+   there); the need sentence keeps its single line at the right end. */
+.grocycompanion__mealplan-toggle {
+	display: flex;
+	align-items: baseline;
+	gap: 16px;
 	width: 100%;
-}
-
-/* The main table's own cells (scoped: the nested mini tables style
-   themselves). */
-.grocycompanion__mealplan-table > tbody > tr > td {
 	padding: 10px 16px;
-	border-bottom: 1px solid var(--color-border);
-	font-size: 14px;
-	text-align: left;
-}
-
-/* The need cell never wraps in the table (the name column gives it
-   the line it needs); it wraps again in the card layout below. */
-.grocycompanion__mealplan-summary {
-	white-space: nowrap;
-}
-
-.grocycompanion__mealplan-row:hover {
-	background: var(--color-background-hover, var(--color-background-dark));
-}
-
-/* The product name is a plain text button (it opens the row) — no
-   heading: the table, not the document flow, carries the structure. */
-.grocycompanion__mealplan-name {
-	display: inline-block;
-	margin: 0;
-	padding: 0;
 	border: 0;
 	background: none;
 	font: inherit;
+	font-size: 14px;
+	text-align: left;
+	cursor: pointer;
+}
+
+.grocycompanion__mealplan-toggle:hover {
+	background: var(--color-background-hover, var(--color-background-dark));
+}
+
+/* The product name is plain bold text (the box's button opens the
+   detail) — no heading: the list, not the document flow, carries the
+   structure. */
+.grocycompanion__mealplan-name {
+	flex: 1 1 auto;
+	min-width: 0;
 	font-weight: 600;
 	color: var(--color-main-text);
-	cursor: pointer;
-	text-align: left;
 	overflow-wrap: anywhere;
-	max-width: 100%;
 }
 
 .grocycompanion__mealplan-name-chevron {
@@ -637,6 +626,13 @@
 	transform: rotate(90deg);
 }
 
+/* The need sentence never wraps in the wide layout (the name gives it
+   the line it needs); it wraps again in the stacked layout below. */
+.grocycompanion__mealplan-summary {
+	flex: 0 0 auto;
+	white-space: nowrap;
+}
+
 /* The shortfall clause (" , X short") is the one number that earns a
    highlight; it is only present while the product is short. */
 .grocycompanion__mealplan-row .is-short {
@@ -644,11 +640,12 @@
 	color: var(--color-error-text, var(--color-error));
 }
 
-/* The opened row: the plan's entries, the stock lots and the
-   shopping-list entries as three mini tables, stacked vertically
-   (never side by side). */
-.grocycompanion__mealplan-detail > td {
+/* The opened detail below the discloser: the plan's entries, the
+   stock lots and the shopping-list entries as three mini tables,
+   stacked vertically (never side by side). */
+.grocycompanion__mealplan-detail {
 	padding: 12px 16px 16px;
+	border-top: 1px solid var(--color-border);
 }
 
 .grocycompanion__mealplan-detail-cols {
@@ -706,50 +703,35 @@
 	color: var(--color-text-maxcontrast);
 }
 
-/* Narrow screens: the table stacks — each product becomes a card (the
-   name on its own line, the need sentence below it, the detail last);
-   the mini tables keep their table layout. */
+/* Narrow screens: each box stacks — the name on its own line (the
+   chevron pushed to the line's right end, so the name's left margin
+   lines up with the sentence below it), the sentence wrapping under
+   it, the detail last; the mini tables keep their table layout. */
 @media (max-width: 720px) {
-	.grocycompanion__mealplan-table {
-		border: 0;
-		border-radius: 0;
-		background: none;
-		overflow: visible;
+	.grocycompanion__mealplan-list {
+		gap: 12px;
 	}
 
-	.grocycompanion__mealplan-table,
-	.grocycompanion__mealplan-table > tbody,
-	.grocycompanion__mealplan-table > tbody > tr {
+	.grocycompanion__mealplan-toggle {
 		display: block;
-		width: 100%;
-	}
-
-	.grocycompanion__mealplan-row {
-		margin-top: 12px;
 		padding: 12px 16px;
-		border: 1px solid var(--color-border);
-		border-radius: var(--border-radius-large);
-		background: var(--color-main-background);
 	}
 
-	.grocycompanion__mealplan-row:hover {
-		background: var(--color-main-background);
-	}
-
-	.grocycompanion__mealplan-table > tbody > tr > td {
+	.grocycompanion__mealplan-name {
 		display: block;
-		width: 100%;
-		padding: 4px 0;
-		border-bottom: 0;
+		position: relative;
 	}
 
-	.grocycompanion__mealplan-detail > td {
-		padding: 4px 0 12px;
+	.grocycompanion__mealplan-name-chevron {
+		position: absolute;
+		right: 0;
+		margin: 0;
 	}
 
-	/* In the card the sentence can wrap again (the line it keeps in
-	   the table is the desktop width's, not the card's). */
+	/* In the stacked box the sentence can wrap again (the line it
+	   keeps in the wide layout is the wide width's, not the box's). */
 	.grocycompanion__mealplan-summary {
+		display: block;
 		white-space: normal;
 		overflow-wrap: anywhere;
 	}

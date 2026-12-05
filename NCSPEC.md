@@ -575,47 +575,52 @@ the grandparent). Sub product lots carry the sub product's name
   days (`products_total`) and the number that stock and the shopping
   list do not cover (`products_with_shortfall` — the "to shop for"
   count, with that sub-text);
-- **One table** — no header row, one row per needed product: the
-  name as plain cell text (a button that collapses the row — the rows
-  are open by default) and the need as a single sentence: "<needed>
-  <unit> needed" (the needed amount in the stock unit, its unit in
-  the right form — the plural rule above), while `shopping_available`
-  is non-zero a shopping-list clause ", <shopping_available>
-  <unit> on the shopping list" (the counted amount in the product's
-  stock unit, its unit in the right form), and, while the product is
-  short, a shortfall clause ", <short> short" (the bare amount — the
-  unit is already stated) in error red; a covered product has no
-  shortfall clause. The name column takes the rest of the table's
-  width: the sentence keeps its single line (it sizes its own
-  column) and the name wraps to the remaining width;
-- **Row details** — each row carries a detail row below it (the name
-  button toggles it; the rows are open by default) holding three mini
-  tables, stacked vertically: "Needed from the plan" (one row per
-  entry: day, source — the note in quotes — and the amount with the
-  unit Grocy displays for it; a position may show its display unit, and
-  a variable amount carries no unit), "In stock" (one row per lot:
-  product — the sub product's name for a sub product's lot, empty for
-  the product's own lots — the amount, the location, the entry's note
-  (a dash when it has none), the purchase date and the best-before
-  date; a product without lots shows "No lots in stock.") and
-  "On the shopping list" (one row per counted shopping entry: product
-  — the sub product's name for a sub product's entry, empty for the
-  product's own entries — the amount with the unit Grocy displays for
-  it, the shopping list's name (a dash when it has none) and the
-  entry's note (a dash when it has none); a product without entries
-  shows "No entries on the shopping list.");
-- **Wrapping** — cell contents (product names, locations, notes,
-  sources) wrap to the table width instead of stretching it; a name
-  that carries no break opportunities breaks mid-name;
-- **Filter** — a checkbox above the table ("Only what needs shopping")
+- **One box per product** — the screen is a list of boxes, one per
+  needed product, stacked vertically; the entire box header — the
+  name and the need as a single sentence — is the discloser (a button
+  across the whole box, `aria-expanded`, open by default). The
+  sentence: "<needed> <unit> needed" (the needed amount in the stock
+  unit, its unit in the right form — the plural rule above), while
+  `shopping_available` is non-zero a shopping-list clause ",
+  <shopping_available> <unit> on the shopping list" (the counted
+  amount in the product's stock unit, its unit in the right form),
+  and, while the product is short, a shortfall clause ", <short>
+  short" (the bare amount — the unit is already stated) in error red;
+  a covered product has no shortfall clause. The name takes the rest
+  of the line: the sentence keeps its single line (it sizes its own
+  width) and the name wraps to the remaining width;
+- **Box details** — the opened box carries a detail area below the
+  discloser (any click in the box header toggles it; the boxes are
+  open by default) holding three mini tables, stacked vertically:
+  "Needed from the plan" (one row per entry: day, source — the note in
+  quotes — and the amount with the unit Grocy displays for it; a
+  position may show its display unit, and a variable amount carries no
+  unit), "In stock" (one row per lot: product — the sub product's name
+  for a sub product's lot, empty for the product's own lots — the
+  amount, the location, the entry's note (a dash when it has none),
+  the purchase date and the best-before date; a product without lots
+  shows "No lots in stock.") and "On the shopping list" (one row per
+  counted shopping entry: product — the sub product's name for a sub
+  product's entry, empty for the product's own entries — the amount
+  with the unit Grocy displays for it, the shopping list's name (a
+  dash when it has none) and the entry's note (a dash when it has
+  none); a product without entries shows "No entries on the shopping
+  list.");
+- **Wrapping** — the name and the mini tables' cell contents
+  (product names, locations, notes, sources) wrap to the box width
+  instead of stretching it; a name that carries no break
+  opportunities breaks mid-name;
+- **Filter** — a checkbox above the list ("Only what needs shopping")
   shows only the products with a non-zero shortfall (it appears only
   while such products exist);
-- **Narrow screens** — below 720 px the table re-stacks: each row
-  becomes a card (the name on its own line, the need sentence below
-  it), and the mini tables re-stack into vertical cards — the column
-  headers are hidden, each row becomes a card, and each cell becomes a
-  line with the column label at the start and the value after it (the
-  labels from the cells' `data-label`);
+- **Narrow screens** — below 720 px each box stacks: the name sits on
+  its own line (the chevron pushed to the line's right end, so the
+  name's left margin lines up with the sentence below it), the need
+  sentence wraps under it, the detail comes last, and the mini tables
+  re-stack into vertical cards — the column headers are hidden, each
+  row becomes a card, and each cell becomes a line with the column
+  label at the start and the value after it (the labels from the
+  cells' `data-label`);
 - a plan with nothing in the window shows an empty-state line naming
   the window (as does the filter, when it leaves nothing).
 

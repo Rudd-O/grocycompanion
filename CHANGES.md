@@ -5,6 +5,13 @@ Updated on every release (see `AGENTS.md` → Releasing).
 
 ## Unreleased
 
+Meal plan: each product is now its own box, and the entire box
+(name + need sentence) is the discloser — a click anywhere on it
+opens or closes the box (before, only the product name was the
+button). On narrow screens the name sits on its own line with the
+arrow at the line's right end, so the name's left margin lines up
+with the sentence below it.
+
 The Meal plan screen now shows what is already on Grocy's shopping
 list: each product's row carries its shopping-list entries (its own,
 plus its sub products' — the same counting rule as the sub products'

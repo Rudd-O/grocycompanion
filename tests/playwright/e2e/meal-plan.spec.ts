@@ -1,13 +1,14 @@
 /**
  * The Meal plan screen: the metric cards (products needed in the
- * 15-day window, products to shop for), the table (no header row, one
- * row per product: the name and the need as one sentence — "X <unit>
- * needed", then ", Y <unit> on the shopping list" while the shopping
- * list counts, then ", Z short" in error red while short), the rows
- * (open by default, collapsing on a name click; the plan's entries,
- * the stock lots and the shopping-list entries as three stacked mini
- * tables), the "only what needs shopping" filter, the sidebar
- * navigation, and the "configuration needed" state.
+ * 15-day window, products to shop for), the list of product boxes
+ * (one box per product — and the entire box is the discloser button:
+ * the name and the need as one sentence — "X <unit> needed", then
+ * ", Y <unit> on the shopping list" while the shopping list counts,
+ * then ", Z short" in error red while short), the boxes (open by
+ * default, collapsing on a click anywhere in the box; the plan's
+ * entries, the stock lots and the shopping-list entries as three
+ * stacked mini tables), the "only what needs shopping" filter, the
+ * sidebar navigation, and the "configuration needed" state.
  */
 import { test, expect, type Page } from '@playwright/test'
 import {
@@ -56,6 +57,18 @@ function summaryText(product: any, units: Record<string, string> = {}): string {
 	return text
 }
 
+function escapeRegExp(text: string): string {
+	return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
+/** The product's box: the whole box is the discloser button, so its
+ * accessible name is the product name followed by the need sentence. */
+function findRow(rows: any, page: Page, name: string) {
+	return rows.filter({
+		has: page.getByRole('button', { name: new RegExp(`^${escapeRegExp(name)}\\s`) }),
+	})
+}
+
 test.describe('meal plan screen', () => {
 	test.beforeEach(async ({ page }) => {
 		await requireStack()
@@ -63,7 +76,7 @@ test.describe('meal plan screen', () => {
 		await resetUserState(page)
 	})
 
-	test('shows the metrics and the table rows', async ({ page }) => {
+	test('shows the metrics and the product boxes', async ({ page }) => {
 		const data = await mealPlan(page)
 		await page.goto('/apps/grocycompanion/meal-plan', { waitUntil: 'load' })
 
@@ -84,22 +97,22 @@ test.describe('meal plan screen', () => {
 		})
 		await expect(metric('To shop for')).toHaveText(String(data.meal_plan.products_with_shortfall))
 
-		// No header row: the amounts live in each row's sentence.
-		await expect(page.locator('.grocycompanion__mealplan-table > thead')).toHaveCount(0)
-
-		// One row per needed product: the need as one sentence — the
-		// needed amount with its unit in the right form (picked from the
-		// payload's units map), then the shortfall clause in error red,
-		// only while short.
+		// One box per needed product: the box's header is the
+		// discloser button (open by default), and the need as one
+		// sentence — the needed amount with its unit in the right form
+		// (picked from the payload's units map), then the shopping-list
+		// clause while the list counts, then the shortfall clause in
+		// error red, only while short.
 		const units = data.meal_plan.units
 		const products = data.meal_plan.products
 		const rows = page.locator('.grocycompanion__mealplan-row')
 		await expect(rows).toHaveCount(products.length)
 		for (const product of products) {
-			const row = rows.filter({
-				has: page.getByRole('button', { name: product.name, exact: true }),
-			})
+			const row = findRow(rows, page, product.name)
 			await expect(row).toHaveCount(1)
+			const toggle = row.locator('.grocycompanion__mealplan-toggle')
+			await expect(toggle).toHaveCount(1)
+			await expect(toggle).toHaveAttribute('aria-expanded', 'true')
 			const summary = row.locator('.grocycompanion__mealplan-summary')
 			await expect(summary).toHaveText(summaryText(product, units))
 			if (product.short === '0') {
@@ -129,8 +142,7 @@ test.describe('meal plan screen', () => {
 		// and the shopping-list clauses are the stable parts.)
 		const rows = page.locator('.grocycompanion__mealplan-row')
 		await expect(rows).toHaveCount(5, { timeout: 20_000 })
-		const rowFor = (name: string) =>
-			rows.filter({ has: page.getByRole('button', { name, exact: true }) })
+		const rowFor = (name: string) => findRow(rows, page, name)
 		for (const name of ['Apple', 'Milk', 'Butter', 'Dried mushrooms', 'Waxy potatoes']) {
 			await expect(rowFor(name)).toHaveCount(1)
 		}
@@ -187,17 +199,15 @@ test.describe('meal plan screen', () => {
 
 		const units = data.meal_plan.units
 		const products = data.meal_plan.products
-		const rowFor = (name: string) =>
-			page
-				.locator('.grocycompanion__mealplan-row')
-				.filter({ has: page.getByRole('button', { name, exact: true }) })
+		const rows = page.locator('.grocycompanion__mealplan-row')
+		const rowFor = (name: string) => findRow(rows, page, name)
 		const details = page.locator('.grocycompanion__mealplan-detail')
-		// The table sits in the server's order, so the detail rows sit
-		// in the payload's order.
+		// The list sits in the server's order, so the details sit in
+		// the payload's order.
 		const detailFor = (name: string) =>
 			details.nth(products.findIndex((p: any) => p.name === name))
 
-		// The rows are open by default: one detail row per product.
+		// The boxes are open by default: one detail per product.
 		await expect(details).toHaveCount(products.length, { timeout: 20_000 })
 
 		// Waxy potatoes: 900 g from the plan's direct entry; the stock
@@ -275,13 +285,15 @@ test.describe('meal plan screen', () => {
 		await expect(mushroomDetail.locator('table.grocycompanion__mealplan-mini').nth(2).locator('tbody tr'))
 			.toHaveText('No entries on the shopping list.')
 
-		// The rows collapse and reopen on a name click.
+		// The whole box is the discloser — a click on the need
+		// sentence (not just the name) collapses the row, and a click
+		// on the name reopens it.
 		const mushroomButton = rowFor('Dried mushrooms').getByRole('button')
 		await expect(mushroomButton).toHaveAttribute('aria-expanded', 'true')
-		await mushroomButton.click()
+		await mushroomButton.locator('.grocycompanion__mealplan-summary').click()
 		await expect(details).toHaveCount(products.length - 1)
 		await expect(mushroomButton).toHaveAttribute('aria-expanded', 'false')
-		await mushroomButton.click()
+		await mushroomButton.locator('.grocycompanion__mealplan-name').click()
 		await expect(details).toHaveCount(products.length)
 		await expect(mushroomButton).toHaveAttribute('aria-expanded', 'true')
 	})
@@ -290,6 +302,15 @@ test.describe('meal plan screen', () => {
 		const data = await mealPlan(page)
 		await page.setViewportSize({ width: 500, height: 900 })
 		await page.goto('/apps/grocycompanion/meal-plan', { waitUntil: 'load' })
+
+		// The box stacks: the name on its own line (the chevron at the
+		// line's right end), the need sentence under it — the name's
+		// left margin lines up with the sentence's.
+		const firstRow = page.locator('.grocycompanion__mealplan-row').first()
+		const nameBox = await firstRow.locator('.grocycompanion__mealplan-name').boundingBox()
+		const summaryBox = await firstRow.locator('.grocycompanion__mealplan-summary').boundingBox()
+		expect(nameBox && summaryBox, 'both lines must be laid out').toBeTruthy()
+		expect(nameBox!.x).toBe(summaryBox!.x)
 
 		const waxy = data.meal_plan.products.find((p: any) => p.name === 'Waxy potatoes')
 		const detail = page
