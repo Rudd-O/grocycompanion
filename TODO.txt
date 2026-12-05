@@ -1,37 +1,26 @@
 # TO-DO list
 
-## Subproducts not counted towards product stock in meal plan page
+## The title and action buttons on the page scroll with the page
 
-There is another bug.
+They should not.  Look at how the Files app does it — the title and the sidebar button and the action buttons stay at the top.
 
-For example, Waxy potatoes is not in stock, but subproducts are in stock.
+Correct this on all the app's pages.
 
-List subproducts and count them towards stock.
+## Meal plan: we need data of what is in the shopping list
 
-I believe Grocy has API surface to deal with this issue.
+Currently we show 2000 grams needed, 2000 short.  We don't show data on what is in the shopping list for that product (or subproducts).  We should show both the summary math and a table with entries in the shopping lists.  For the math and the table of shopping list entries, use the same logic whereby any child product in the shopping list counts towards fuliflling the need for the parent product required by the recipe.
+
+## Discloser buttons in the meal plan
+
+Currently, the discloser buttons have the product name, and the summary math is below it / to its right, all in a nice grey (when active) box.
+
+The entire box should be the discloser.  This would save vertical space and align the left margin of the product name with the math (when in narrow mode).
 
 ## 2 MB JS file?
 
 The compiled JS file for the project is over 2 MB.
 
 Diagnose why, and slim it down if possible.
-
-## New page / route: meal plan assistant
-
-Status: done (app 1.3.0).
-
-The Meal plan screen (route /meal-plan) lists every product required by
-the meal plan's entries over the next 15 days starting today (recipe
-entries expanded to their positions), with each product's stock
-breakdown (location, amount, expiration date) and the shortfall to
-shop for. See NCSPEC.md §4.4.
-
-This needs to show a nice list of all the products and amounts required by all meal plan
-entries over the next 15 days starting today.  Each entry in the list should also show
-a breakdown of the stock entries we have (location, amount, and expiration date).
-
-The purpose of this feature is to help update the inventory of the products we need to
-shop for.
 
 ## Product search in overview page
 
