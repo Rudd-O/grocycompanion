@@ -3,6 +3,32 @@
 Concise change log. Newest first; a few literal lines per entry.
 Updated on every release (see `AGENTS.md` → Releasing).
 
+## 1.3.5 (app) — 2026-12-05
+
+Meal plan: in the narrow-mode stacked rows the label / value lines
+sit on a grid shared by the box's three tables, whose label column
+takes the widest label's own width (max-content) and whose values
+take the rest, so the values of every row — in all three tables —
+start at the same place; the amount value reads next to its label
+instead of at the card's right edge (the wide table's
+right-alignment leaked into the rows, where there is no column to
+align against). The wide table keeps its right-aligned
+amounts. The shopping-list clause of the need sentence is the bare
+amount on "on shopping list" — the unit is already stated in the
+needed clause. The "In stock" and "On the shopping list" tables now
+name the product on its own rows too (before blank — a product's own
+lot or entry carried no product, which is not a state Grocy has).
+The box header (the product name and the need sentence) sits on the
+app's grey surface again (before plain on the white box). The
+stacked rows no longer bold the identity cell (the day, the product
+name). The "In stock" table — title and table — is absent for a
+product without lots, and the "On the shopping list" table for a
+product without entries (before the empty-state lines "No lots in
+stock." and "No entries on the shopping list."). In the stacked
+layout the tables' titles and the row cards are spaced evenly
+(before the wide layout's 16px inter-table gap also ran under the
+titles).
+
 ## 1.3.3 (app) — 2026-12-05
 
 Import messages now refer to queue rows by their position in the queue

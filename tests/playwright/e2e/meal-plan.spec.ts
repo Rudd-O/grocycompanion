@@ -3,7 +3,7 @@
  * 15-day window, products to shop for), the list of product boxes
  * (one box per product — and the entire box is the discloser button:
  * the name and the need as one sentence — "X <unit> needed", then
- * ", Y <unit> on the shopping list" while the shopping list counts,
+ * ", Y on shopping list" while the shopping list counts,
  * then ", Z short" in error red while short), the boxes (open by
  * default, collapsing on a click anywhere in the box; the plan's
  * entries, the stock lots and the shopping-list entries as three
@@ -43,13 +43,14 @@ function amountLabel(amount: string, unit: string, units: Record<string, string>
 }
 
 /** The row's summary sentence: "X <unit> needed", plus
- * ", Y <unit> on the shopping list" while the shopping list counts
- * toward the need, plus ", Z short" (the short amount bare — the unit
- * is already stated) while short. */
+ * ", Y on shopping list" (the amount bare — the unit is already
+ * stated) while the shopping list counts toward the need, plus
+ * ", Z short" (the short amount bare — the unit is already stated)
+ * while short. */
 function summaryText(product: any, units: Record<string, string> = {}): string {
 	let text = `${amountLabel(product.needed, product.stock_unit, units)} needed`
 	if (product.shopping_available !== '0') {
-		text += `, ${amountLabel(product.shopping_available, product.stock_unit, units)} on the shopping list`
+		text += `, ${product.shopping_available} on shopping list`
 	}
 	if (product.short !== '0') {
 		text += `, ${product.short} short`
@@ -129,7 +130,8 @@ test.describe('meal plan screen', () => {
 
 		// The seed (seed day = today): Apple 250 g today, Milk 1500 ml
 		// (the recipe's 1000 ml — shown as 1 l — plus the direct
-		// 500 ml), Butter 200 g via the recipe, Dried mushrooms
+		// 500 ml), Butter 200 g via the recipe (50 g in stock as the
+		// sub product Kerrygold Butter), Dried mushrooms
 		// 1 pack (shown as 1 cup in the position's display unit) via
 		// the recipe, and Waxy potatoes 900 g on day +1 (no own stock,
 		// but its sub products are — the sub products' stock counts
@@ -153,7 +155,7 @@ test.describe('meal plan screen', () => {
 		// the shopping-list clause while the list counts, and the
 		// shortfall clause only while short.
 		await expect(rowFor('Apple').locator('.grocycompanion__mealplan-summary'))
-			.toHaveText('250 grams needed, 500 grams on the shopping list')
+			.toHaveText('250 grams needed, 500 on shopping list')
 		// Milk: the seed's milk lot is dated +30 from the seed day, so
 		// re-seeding on another day adds a lot and the available total
 		// (hence the shortfall) varies — the stable clauses are the
@@ -161,22 +163,22 @@ test.describe('meal plan screen', () => {
 		// from the payload.
 		const milk = data.meal_plan.products.find((p: any) => p.name === 'Milk')
 		await expect(rowFor('Milk').locator('.grocycompanion__mealplan-summary')).toHaveText(
-			`1500 milliliters needed, 500 milliliters on the shopping list` +
+			`1500 milliliters needed, 500 on shopping list` +
 				(milk.short === '0' ? '' : `, ${milk.short} short`),
 		)
 		await expect(rowFor('Butter').locator('.grocycompanion__mealplan-summary'))
-			.toHaveText('200 grams needed, 100 grams on the shopping list, 100 short')
+			.toHaveText('200 grams needed, 100 on shopping list, 50 short')
 		await expect(rowFor('Dried mushrooms').locator('.grocycompanion__mealplan-summary'))
 			.toHaveText('1 pack needed, 1 short')
 		// Waxy potatoes: the sub product's shopping entry counts like
 		// its stock — stock (800 g) + list (500 g) cover the need.
 		await expect(rowFor('Waxy potatoes').locator('.grocycompanion__mealplan-summary'))
-			.toHaveText('900 grams needed, 500 grams on the shopping list')
+			.toHaveText('900 grams needed, 500 on shopping list')
 
 		// The shortfall clause carries the bare amount — the unit is
 		// already stated in the needed clause — and is absent for a
 		// covered product.
-		await expect(rowFor('Butter').locator('.is-short')).toHaveText(', 100 short')
+		await expect(rowFor('Butter').locator('.is-short')).toHaveText(', 50 short')
 		await expect(rowFor('Apple').locator('.is-short')).toHaveCount(0)
 		await expect(rowFor('Waxy potatoes').locator('.is-short')).toHaveCount(0)
 
@@ -267,7 +269,8 @@ test.describe('meal plan screen', () => {
 		await expect(shopRows.first().locator('td').nth(3)).toHaveText('seed:shop bags')
 
 		// Dried mushrooms: a product without lots and without shopping
-		// entries — the empty stock row and the empty shopping row.
+		// entries — the stock and shopping tables (with their titles)
+		// are absent, so the box shows the plan table only.
 		// The recipe position is shown in its display unit: exactly 1,
 		// the singular form — with the recipe's name and servings as
 		// the source.
@@ -280,10 +283,14 @@ test.describe('meal plan screen', () => {
 		await expect(mushroomRow.locator('td').nth(0)).toHaveText(mushrooms.entries[0].day)
 		await expect(mushroomRow.locator('td').nth(1)).toContainText('Oat porridge (2 servings)')
 		await expect(mushroomRow.locator('td').nth(2)).toHaveText('1 cup')
-		await expect(mushroomDetail.locator('table.grocycompanion__mealplan-mini').nth(1).locator('tbody tr'))
-			.toHaveText('No lots in stock.')
-		await expect(mushroomDetail.locator('table.grocycompanion__mealplan-mini').nth(2).locator('tbody tr'))
-			.toHaveText('No entries on the shopping list.')
+		const mushroomTables = mushroomDetail.locator('table.grocycompanion__mealplan-mini')
+		await expect(mushroomTables).toHaveCount(1)
+		await expect(
+			mushroomTables.filter({ has: page.locator('caption', { hasText: 'In stock' }) }),
+		).toHaveCount(0)
+		await expect(
+			mushroomTables.filter({ has: page.locator('caption', { hasText: 'On the shopping list' }) }),
+		).toHaveCount(0)
 
 		// The whole box is the discloser — a click on the need
 		// sentence (not just the name) collapses the row, and a click
@@ -333,11 +340,18 @@ test.describe('meal plan screen', () => {
 			(el) => getComputedStyle(el, '::before').content,
 		)
 		expect(label).toContain('Product')
-		// The cells stack vertically, one per line.
-		const b0 = await cells.nth(0).boundingBox()
-		const b1 = await cells.nth(1).boundingBox()
-		expect(b0 && b1, 'both cells must be laid out').toBeTruthy()
-		expect(b1!.y).toBeGreaterThanOrEqual(b0!.y + b0!.height)
+		// The lines stack vertically, one per line (the value spans
+		// carry the boxes — in narrow the tds are display: contents).
+		const v0 = await cells
+			.nth(0)
+			.locator('.grocycompanion__mealplan-mini-value')
+			.boundingBox()
+		const v1 = await cells
+			.nth(1)
+			.locator('.grocycompanion__mealplan-mini-value')
+			.boundingBox()
+		expect(v0 && v1, 'both values must be laid out').toBeTruthy()
+		expect(v1!.y).toBeGreaterThanOrEqual(v0!.y + v0!.height)
 	})
 
 	test('the sidebar switches between the three screens', async ({ page }) => {

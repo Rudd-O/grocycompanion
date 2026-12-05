@@ -86,10 +86,10 @@ test.describe('overview screen', () => {
 	test('the seeded stack shows one expired product and two chores due', async ({ page }) => {
 		await page.goto('/apps/grocycompanion/', { waitUntil: 'load' })
 		// First metric card = Products; its number is the in-stock count
-		// (the seed stocks Apple, Milk, and the two Waxy potatoes sub
-		// products; Egg, Butter, Dried mushrooms and the Waxy parent
-		// itself have none).
-		await expect(page.locator('.grocycompanion__metric-value').first()).toHaveText('4', {
+		// (the seed stocks Apple, Milk, the Kerrygold Butter sub product
+		// and the two Waxy potatoes sub products; Egg, Butter, Dried
+		// mushrooms and the Waxy parent itself have none).
+		await expect(page.locator('.grocycompanion__metric-value').first()).toHaveText('5', {
 			timeout: 20_000,
 		})
 		// Apple carries an expired lot (seeded 14 days past its best
@@ -139,10 +139,10 @@ test.describe('overview screen', () => {
 	test('the search autocompletes and lists the product lots', async ({ page }) => {
 		await page.goto('/apps/grocycompanion/', { waitUntil: 'load' })
 		// First metric card = Products; its number is the in-stock count
-		// (the seed stocks Apple, Milk, and the two Waxy potatoes sub
-		// products; Egg, Butter, Dried mushrooms and the Waxy parent
-		// itself have none).
-		await expect(page.locator('.grocycompanion__metric-value').first()).toHaveText('4', {
+		// (the seed stocks Apple, Milk, the Kerrygold Butter sub product
+		// and the two Waxy potatoes sub products; Egg, Butter, Dried
+		// mushrooms and the Waxy parent itself have none).
+		await expect(page.locator('.grocycompanion__metric-value').first()).toHaveText('5', {
 			timeout: 20_000,
 		})
 
@@ -192,10 +192,10 @@ test.describe('overview screen', () => {
 	test('the search shows "not in stock" for a product without lots', async ({ page }) => {
 		await page.goto('/apps/grocycompanion/', { waitUntil: 'load' })
 		// First metric card = Products; its number is the in-stock count
-		// (the seed stocks Apple, Milk, and the two Waxy potatoes sub
-		// products; Egg, Butter, Dried mushrooms and the Waxy parent
-		// itself have none).
-		await expect(page.locator('.grocycompanion__metric-value').first()).toHaveText('4', {
+		// (the seed stocks Apple, Milk, the Kerrygold Butter sub product
+		// and the two Waxy potatoes sub products; Egg, Butter, Dried
+		// mushrooms and the Waxy parent itself have none).
+		await expect(page.locator('.grocycompanion__metric-value').first()).toHaveText('5', {
 			timeout: 20_000,
 		})
 
@@ -214,10 +214,10 @@ test.describe('overview screen', () => {
 	test('the search updates immediately as the query changes', async ({ page }) => {
 		await page.goto('/apps/grocycompanion/', { waitUntil: 'load' })
 		// First metric card = Products; its number is the in-stock count
-		// (the seed stocks Apple, Milk, and the two Waxy potatoes sub
-		// products; Egg, Butter, Dried mushrooms and the Waxy parent
-		// itself have none).
-		await expect(page.locator('.grocycompanion__metric-value').first()).toHaveText('4', {
+		// (the seed stocks Apple, Milk, the Kerrygold Butter sub product
+		// and the two Waxy potatoes sub products; Egg, Butter, Dried
+		// mushrooms and the Waxy parent itself have none).
+		await expect(page.locator('.grocycompanion__metric-value').first()).toHaveText('5', {
 			timeout: 20_000,
 		})
 

@@ -585,7 +585,8 @@
 /* The entire box header — the name and the need as one sentence — is
    the discloser: a single button across the whole box (the boxes are
    open by default). The name takes the rest of the line (wrapping
-   there); the need sentence keeps its single line at the right end. */
+   there); the need sentence keeps its single line at the right end;
+   the header sits on the app's grey surface. */
 .grocycompanion__mealplan-toggle {
 	display: flex;
 	align-items: baseline;
@@ -593,7 +594,7 @@
 	width: 100%;
 	padding: 10px 16px;
 	border: 0;
-	background: none;
+	background: var(--color-background-dark);
 	font: inherit;
 	font-size: 14px;
 	text-align: left;
@@ -699,14 +700,11 @@
 	text-align: right;
 }
 
-.grocycompanion__mealplan-mini tr.empty td {
-	color: var(--color-text-maxcontrast);
-}
-
 /* Narrow screens: each box stacks — the name on its own line (the
    chevron pushed to the line's right end, so the name's left margin
    lines up with the sentence below it), the sentence wrapping under
-   it, the detail last; the mini tables keep their table layout. */
+   it, the detail last; the mini tables restack into vertical
+   label / value cards. */
 @media (max-width: 720px) {
 	.grocycompanion__mealplan-list {
 		gap: 12px;
@@ -736,76 +734,69 @@
 		overflow-wrap: anywhere;
 	}
 
-	/* The mini tables are stacked already; a block container keeps
-	   the tables constrained to the card (a grid item's automatic
-	   minimum width would let an unbreakable name stretch the column). */
+	/* The three mini tables restack into vertical cards sharing one
+	   label / value pair of tracks across the whole box: the column
+	   container is the grid, each table has no box of its own, its
+	   caption spans both tracks, and each row subgrids the pair — the
+	   label column takes the widest label's own width (max-content)
+	   and every value, in every card, starts at the same place. The
+	   header row is hidden. */
 	.grocycompanion__mealplan-detail-cols {
-		display: block;
+		display: grid;
+		grid-template-columns: max-content 1fr;
+		/* the wide gap (16px) is between the tables, which have no box
+		   of their own here; 8px is the rhythm between the stacked
+		   items (caption, card, card, ...) */
+		row-gap: 8px;
 	}
 
-	/* The mini tables restack into vertical cards: the header row is
-	   hidden, each row becomes a card, and the cells become label /
-	   value lines (the labels from the data-labels). The table stays a
-	   table (block-ifying it orphans the row group); the fixed layout
-	   pins it to the width, so an unbreakable name can't stretch it
-	   past the card. */
 	.grocycompanion__mealplan-mini {
-		width: 100%;
-		table-layout: fixed;
+		display: contents;
+	}
+
+	.grocycompanion__mealplan-mini caption {
+		grid-column: 1 / -1;
 	}
 
 	.grocycompanion__mealplan-mini thead {
 		display: none;
 	}
 
+	.grocycompanion__mealplan-mini tbody {
+		display: contents;
+	}
+
 	.grocycompanion__mealplan-mini tbody tr {
-		display: block;
-		width: 100%;
-		margin-top: 8px;
+		display: grid;
+		grid-template-columns: subgrid;
+		grid-column: 1 / -1;
+		column-gap: 16px;
+		row-gap: 6px;
 		padding: 8px 12px;
 		border: 1px solid var(--color-border);
 		border-radius: var(--border-radius-large);
 		background: var(--color-main-background);
 	}
 
-	/* The empty-lot line is a plain dim line, not a card. */
-	.grocycompanion__mealplan-mini tbody tr.empty {
-		margin-top: 4px;
-		padding: 0;
-		border: 0;
-		background: none;
+	/* The cells have no box of their own: their label and value are
+	   the card's grid items (the label in the label track, the value
+	   in the rest), so the lines of the rows line up. */
+	.grocycompanion__mealplan-mini tbody td {
+		display: contents;
 	}
 
-	/* The cells are label / value lines: the label floats at the start
-	   of the line, the value text fills in and wraps (a flex row would
-	   not wrap its value on narrow widths). */
-	.grocycompanion__mealplan-mini tbody td {
-		display: block;
-		width: 100%;
-		box-sizing: border-box;
-		padding: 3px 0;
-		border-bottom: 0;
+	/* No column to align against in the stacked rows: the amount
+	   reads left, next to its label (the wide table keeps right). */
+	.grocycompanion__mealplan-mini tbody td.num {
+		text-align: left;
 	}
 
 	.grocycompanion__mealplan-mini tbody td::before {
 		content: attr(data-label);
-		float: left;
-		margin-right: 16px;
 		font-size: 13px;
 		color: var(--color-text-maxcontrast);
 	}
 
-	/* Cells without a label (the empty-lot line) have no label box. */
-	.grocycompanion__mealplan-mini tbody td:not([data-label])::before {
-		content: none;
-	}
-
-	/* The identity cell (the day, the product name) reads as the card
-	   title. */
-	.grocycompanion__mealplan-mini tbody tr > td:first-child {
-		font-weight: 600;
-		color: var(--color-main-text);
-	}
 }
 
 /* --- Import queue grid ---------------------------------------------------- */

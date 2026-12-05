@@ -27,10 +27,10 @@ each plan entry is shown with the amount Grocy itself displays for it
 — a position's display unit, a variable amount as-is. A product's
 stock also counts its sub products' lots — converted into the
 parent's stock unit the way Grocy's own stock check does — listed
-with the sub product's name. Each row shows its plan entries and stock
-lots as two stacked mini tables (a name click hides them); a checkbox
-filters to what needs shopping. On narrow screens the rows and the
-mini tables re-stack vertically.
+with the sub product's name. Each row shows its plan entries, stock
+lots and shopping-list entries as stacked mini tables (a name click
+hides them); a checkbox filters to what needs shopping. On narrow
+screens the rows and the mini tables re-stack vertically.
 
 **Bulk import** — the import surface. It keeps a per-user **import
 queue** — a grid of text boxes you type your rows into — and transfers
@@ -100,7 +100,8 @@ server, autosaved as you type.
   entries require over the window (today through +14): the product
   name, and the need as a single sentence — "200 grams needed" — then,
   while the shopping list counts toward the need, how much is already
-  on it (", 100 grams on the shopping list"), and the shortfall, if
+  on it (", 100 on shopping list" — the bare amount, the unit is
+  already stated), and the shortfall, if
   any, appended in red (", 100 short"); a covered product has no
   shortfall clause. The whole box is one button: clicking anywhere on
   the name or the sentence opens or closes the box (the boxes are open
@@ -116,20 +117,24 @@ server, autosaved as you type.
   includes another recipe) scale the same way further down; positions
   flagged for round-up are rounded up; every amount lands in the
   product's stock unit, with exact decimal arithmetic.
-- **Where the stock is.** Each box is open by default, showing three
-  stacked mini tables (a click anywhere on the box's header collapses
-  it): "Needed from the plan" (one row per entry — day, source: the
+- **Where the stock is.** Each box is open by default, showing up to
+  three stacked mini tables (a click anywhere on the box's header
+  collapses it; the stock and shopping tables are absent while the
+  product has no lots / entries): "Needed from the plan" (one row per entry — day, source: the
   recipe's name and servings, or the meal plan itself — and the amount
   with the unit Grocy displays for it), "In stock" (one row per lot —
-  the sub product's name for a sub product's lot, the amount, the
-  storage location, the lot's note (a dash when it has none), the
-  purchase date and the best-before date — soonest to expire first; a
-  product with no lots shows "No lots in stock.") and "On the
-  shopping list" (one row per counted entry — the sub product's name
-  for a sub product's entry, the amount with the unit Grocy displays
+  the product the lot belongs to (the sub product's name for a sub
+  product's lot, the product's own name for its own lots), the amount,
+  the storage location, the lot's note (a dash when it has none), the
+  purchase date and the best-before date — soonest to expire first;
+  the table is absent for a product with no lots) and "On the
+  shopping list" (one row per counted entry — the product the entry
+  belongs to (the sub product's name for a sub product's entry, the
+  product's own name for its own entries), the amount with the unit
+  Grocy displays
   for it, the shopping list's name (a dash when it has none) and the
-  entry's note (a dash when it has none); a product without entries
-  shows "No entries on the shopping list."). On narrow screens the
+  entry's note (a dash when it has none); the table is absent for a
+  product without entries). On narrow screens the
   mini tables re-stack into vertical cards (each row a card, its
   cells as label / value lines).
 - **Filter.** A checkbox above the list ("Only what needs shopping")

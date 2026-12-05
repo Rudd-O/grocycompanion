@@ -181,6 +181,11 @@ product_id() {
 APPLE_ID="$(product_id Apple g "$FRIDGE_ID")"
 MILK_ID="$(product_id Milk ml "$FRIDGE_ID")"
 BUTTER_ID="$(product_id Butter g "$PANTRY_ID")"
+# Kerrygold Butter: sub product of Butter — the meal plan screen's
+# "In stock" sub product case with the parent's own unit (no
+# conversion needed): its stock counts toward the parent, and the
+# lot is listed under the sub product's name.
+KERRYGOLD_ID="$(product_id "Kerrygold Butter" g "$PANTRY_ID" "$BUTTER_ID")"
 EGG_ID="$(product_id Egg pcs "$FRIDGE_ID")"
 MUSHROOMS_ID="$(product_id "Dried mushrooms" pack "$FRIDGE_ID")"
 # Waxy potatoes and its sub products (meal plan screen: the sub
@@ -273,6 +278,10 @@ add_stock "$MILK_ID"  "$FRIDGE_ID" "750"  +30   # fresh lot (best before 30 days
 # re-seeds on different days.
 add_stock "$RATTES_ID" "$PANTRY_ID" "300" 2027-01-15
 add_stock "$BAGS_ID"  "$PANTRY_ID" "1"   2027-01-05
+# Kerrygold Butter: 50 g in stock (sub product stock counts toward
+# the parent Butter — the meal plan screen lists it as the sub
+# product's lot). Fixed best-before date, stable across re-seeds.
+add_stock "$KERRYGOLD_ID" "$PANTRY_ID" "50" 2027-01-20
 
 # One stock entry carries a note: the meal plan screen's "In stock"
 # table lists the entry's note (the suites assert it). Idempotent: the

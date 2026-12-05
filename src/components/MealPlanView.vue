@@ -200,20 +200,23 @@ function sourceDetail(entry) {
 										</span>
 										<!-- The need as one sentence: the needed
 											amount with its unit, then the
-											shopping-list clause (only while the
-											shopping list counts toward the need),
-											then the shortfall clause (the bare
-											amount — the unit is already stated)
-											in error red, only while short. The
-											spans follow "needed" directly, so
+											shopping-list clause (the bare amount
+											— the unit is already stated; only
+											while the shopping list counts toward
+											the need), then the shortfall clause
+											(the bare amount — the unit is already
+											stated) in error red, only while short.
+											The spans follow "needed" directly, so
 											there is no gap in the sentence. -->
-										<span class="grocycompanion__mealplan-summary">{{ amountLabel(product.needed, product.stock_unit) }} needed<span v-if="product.shopping_available !== '0'">, {{ amountLabel(product.shopping_available, product.stock_unit) }} on the shopping list</span><span v-if="product.short !== '0'" class="is-short">, {{ product.short }} short</span></span>
+										<span class="grocycompanion__mealplan-summary">{{ amountLabel(product.needed, product.stock_unit) }} needed<span v-if="product.shopping_available !== '0'">, {{ product.shopping_available }} on shopping list</span><span v-if="product.short !== '0'" class="is-short">, {{ product.short }} short</span></span>
 									</button>
 
 									<!-- The row's detail (open by default): the
 										plan's entries, the stock lots and the
-										shopping-list entries as three mini
-										tables, stacked vertically. -->
+										shopping-list entries as mini tables,
+										stacked vertically (the stock and
+										shopping tables are absent while the
+										product has no lots / entries). -->
 									<div v-if="isOpen(product)" class="grocycompanion__mealplan-detail">
 										<div class="grocycompanion__mealplan-detail-cols">
 											<table class="grocycompanion__mealplan-mini">
@@ -227,13 +230,13 @@ function sourceDetail(entry) {
 												</thead>
 												<tbody>
 													<tr v-for="(entry, i) in product.entries" :key="i">
-														<td class="day" data-label="Day">{{ entry.day }}</td>
-														<td data-label="Source">{{ sourceDetail(entry) }}</td>
-														<td class="num" data-label="Amount">{{ amountLabel(entry.amount, entry.unit) }}</td>
+														<td class="day" data-label="Day"><span class="grocycompanion__mealplan-mini-value">{{ entry.day }}</span></td>
+														<td data-label="Source"><span class="grocycompanion__mealplan-mini-value">{{ sourceDetail(entry) }}</span></td>
+														<td class="num" data-label="Amount"><span class="grocycompanion__mealplan-mini-value">{{ amountLabel(entry.amount, entry.unit) }}</span></td>
 													</tr>
 												</tbody>
 											</table>
-											<table class="grocycompanion__mealplan-mini">
+											<table v-if="product.lots.length > 0" class="grocycompanion__mealplan-mini">
 												<caption>In stock</caption>
 												<thead>
 													<tr>
@@ -247,19 +250,16 @@ function sourceDetail(entry) {
 												</thead>
 												<tbody>
 													<tr v-for="(lot, i) in product.lots" :key="i">
-														<td data-label="Product">{{ lot.product }}</td>
-														<td class="num" data-label="Amount">{{ amountLabel(lot.amount, lot.unit) }}</td>
-														<td data-label="Location">{{ lot.location || '—' }}</td>
-														<td data-label="Note">{{ lot.note || '—' }}</td>
-														<td data-label="Purchased">{{ lot.purchased_date || '—' }}</td>
-														<td data-label="Expires">{{ lot.best_before_date || '—' }}</td>
-													</tr>
-													<tr v-if="product.lots.length === 0" class="empty">
-														<td colspan="6">No lots in stock.</td>
+														<td data-label="Product"><span class="grocycompanion__mealplan-mini-value">{{ lot.product || product.name }}</span></td>
+														<td class="num" data-label="Amount"><span class="grocycompanion__mealplan-mini-value">{{ amountLabel(lot.amount, lot.unit) }}</span></td>
+														<td data-label="Location"><span class="grocycompanion__mealplan-mini-value">{{ lot.location || '—' }}</span></td>
+														<td data-label="Note"><span class="grocycompanion__mealplan-mini-value">{{ lot.note || '—' }}</span></td>
+														<td data-label="Purchased"><span class="grocycompanion__mealplan-mini-value">{{ lot.purchased_date || '—' }}</span></td>
+														<td data-label="Expires"><span class="grocycompanion__mealplan-mini-value">{{ lot.best_before_date || '—' }}</span></td>
 													</tr>
 												</tbody>
 											</table>
-											<table class="grocycompanion__mealplan-mini">
+											<table v-if="product.shopping.length > 0" class="grocycompanion__mealplan-mini">
 												<caption>On the shopping list</caption>
 												<thead>
 													<tr>
@@ -271,13 +271,10 @@ function sourceDetail(entry) {
 												</thead>
 												<tbody>
 													<tr v-for="(row, i) in product.shopping" :key="i">
-														<td data-label="Product">{{ row.product }}</td>
-														<td class="num" data-label="Amount">{{ amountLabel(row.amount, row.unit) }}</td>
-														<td data-label="List">{{ row.list || '—' }}</td>
-														<td data-label="Note">{{ row.note || '—' }}</td>
-													</tr>
-													<tr v-if="product.shopping.length === 0" class="empty">
-														<td colspan="4">No entries on the shopping list.</td>
+														<td data-label="Product"><span class="grocycompanion__mealplan-mini-value">{{ row.product || product.name }}</span></td>
+														<td class="num" data-label="Amount"><span class="grocycompanion__mealplan-mini-value">{{ amountLabel(row.amount, row.unit) }}</span></td>
+														<td data-label="List"><span class="grocycompanion__mealplan-mini-value">{{ row.list || '—' }}</span></td>
+														<td data-label="Note"><span class="grocycompanion__mealplan-mini-value">{{ row.note || '—' }}</span></td>
 													</tr>
 												</tbody>
 											</table>

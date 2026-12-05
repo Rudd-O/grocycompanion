@@ -582,8 +582,8 @@ the grandparent). Sub product lots carry the sub product's name
   sentence: "<needed> <unit> needed" (the needed amount in the stock
   unit, its unit in the right form — the plural rule above), while
   `shopping_available` is non-zero a shopping-list clause ",
-  <shopping_available> <unit> on the shopping list" (the counted
-  amount in the product's stock unit, its unit in the right form),
+  <shopping_available> on shopping list" (the bare amount — the unit
+  is already stated),
   and, while the product is short, a shortfall clause ", <short>
   short" (the bare amount — the unit is already stated) in error red;
   a covered product has no shortfall clause. The name takes the rest
@@ -596,16 +596,16 @@ the grandparent). Sub product lots carry the sub product's name
   quotes — and the amount with the unit Grocy displays for it; a
   position may show its display unit, and a variable amount carries no
   unit), "In stock" (one row per lot: product — the sub product's name
-  for a sub product's lot, empty for the product's own lots — the
-  amount, the location, the entry's note (a dash when it has none),
-  the purchase date and the best-before date; a product without lots
-  shows "No lots in stock.") and "On the shopping list" (one row per
+  for a sub product's lot, the product's own name for its own lots —
+  the amount, the location, the entry's note (a dash when it has none),
+  the purchase date and the best-before date; the table is absent
+  for a product without lots) and "On the shopping list" (one row per
   counted shopping entry: product — the sub product's name for a sub
-  product's entry, empty for the product's own entries — the amount
+  product's entry, the product's own name for its own entries — the
+  amount
   with the unit Grocy displays for it, the shopping list's name (a
   dash when it has none) and the entry's note (a dash when it has
-  none); a product without entries shows "No entries on the shopping
-  list.");
+  none); the table is absent for a product without entries);
 - **Wrapping** — the name and the mini tables' cell contents
   (product names, locations, notes, sources) wrap to the box width
   instead of stretching it; a name that carries no break
@@ -620,7 +620,10 @@ the grandparent). Sub product lots carry the sub product's name
   re-stack into vertical cards — the column headers are hidden, each
   row becomes a card, and each cell becomes a line with the column
   label at the start and the value after it (the labels from the
-  cells' `data-label`);
+  cells' `data-label`); the three tables share one label column,
+  which takes the box's widest label's own width (max-content), and
+  the values take the rest, so the values of every row start at the
+  same place;
 - a plan with nothing in the window shows an empty-state line naming
   the window (as does the filter, when it leaves nothing).
 
