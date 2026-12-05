@@ -5,6 +5,16 @@ Updated on every release (see `AGENTS.md` → Releasing).
 
 ## Unreleased
 
+The app page's JavaScript bundle went from 2,099 kB to 356 kB
+(115 kB gzipped), and the settings entry's from 2,008 kB to 134 kB
+(51 kB gzipped). The screens import the `@nextcloud/vue` components
+they use through per-component subpath imports instead of the
+package's barrel entry, so each build only contains the components
+its screens render. The build now also writes one stylesheet per
+entry — it previously assumed the two entries shared one stylesheet,
+which was true while the barrel imports made them identical and is no
+longer the case.
+
 Meal plan: each product is now its own box, and the entire box
 (name + need sentence) is the discloser — a click anywhere on it
 opens or closes the box (before, only the product name was the

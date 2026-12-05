@@ -900,7 +900,11 @@ pinned by the tests):
     The `Application` class follows the current IBootstrap contract
     (no-arg constructor, `register()`/`boot()` — the server instantiates
     it with no arguments), navigation lives in `info.xml`, and only the
-    settings registration is performed from PHP.
+    settings registration is performed from PHP. Each entry imports
+    the `@nextcloud/vue` components it renders through per-component
+    subpath imports (not the package's barrel entry), so the build
+    contains only what its screens use — one unhashed file per entry
+    in `js/` and one stylesheet per entry in `css/`.
 8. **Exact JSON decoding (string-aware number quoting before
     `json_decode`)** so Grocy numbers arrive as exact decimal strings —
     the PHP equivalent of the CLI's `parse_float=Decimal`; combined with

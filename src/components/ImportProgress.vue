@@ -1,6 +1,6 @@
 <script setup>
 import { computed } from 'vue'
-import { NcLoadingIcon } from '@nextcloud/vue'
+import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
 
 /**
  * Live per-row progress of the import in flight, fed by the cheap

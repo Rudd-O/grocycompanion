@@ -1,5 +1,9 @@
 <script setup>
-import { NcAppNavigation, NcAppNavigationItem, NcAppNavigationSpacer, NcContent, NcIconSvgWrapper } from '@nextcloud/vue'
+import NcAppNavigation from '@nextcloud/vue/components/NcAppNavigation'
+import NcAppNavigationItem from '@nextcloud/vue/components/NcAppNavigationItem'
+import NcAppNavigationSpacer from '@nextcloud/vue/components/NcAppNavigationSpacer'
+import NcContent from '@nextcloud/vue/components/NcContent'
+import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
 import OverviewView from './OverviewView.vue'
 import MealPlanView from './MealPlanView.vue'
 import ImportView from './ImportView.vue'

@@ -1,5 +1,5 @@
 <script setup>
-import { NcNoteCard } from '@nextcloud/vue'
+import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 
 defineProps({
 	result: { type: Object, default: null },

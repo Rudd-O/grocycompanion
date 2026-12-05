@@ -1,7 +1,7 @@
 # L4 — Playwright E2E across the supported Nextcloud range (30…35).
 # Adapted from the nextcloud/server template .github/workflows/playwright.yml
 # (MIT) — the org's label-gate / sharding / blob-report merge is dropped:
-# this repo runs the whole (15-test) suite on every leg of the matrix.
+# this repo runs the whole (28-test) suite on every leg of the matrix.
 #
 # The stack is identical to phpunit-sqlite.yml: a nextcloud:<nc> service
 # (auto-installed, admin / grocy-test-2026, sqlite) plus a grocy service

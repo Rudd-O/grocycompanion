@@ -41,9 +41,9 @@ What the suites install/use during testing:
 ## Building the front end
 
 The built front end (`js/` — entry bundles + `assets/` locale chunks,
-and `css/` — one shared stylesheet under both stable entry names) is
-**generated** and git-ignored; nothing pre-built is committed. From a
-fresh checkout, build it before installing the app as a folder:
+and `css/` — one stylesheet per entry) is **generated** and
+git-ignored; nothing pre-built is committed. From a fresh checkout,
+build it before installing the app as a folder:
 
 ```sh
 npm ci && npm run build
@@ -54,6 +54,15 @@ The templates load the bundles via `Util::addScript('grocycompanion',
 'grocycompanion-main')` — the server appends `js/` / `css/` and the file
 extension itself (verified against the nextcloud/server v30.0.17 →
 v35.0.3 `CSSResourceLocator`/`JSResourceLocator` sources).
+
+The views import `@nextcloud/vue` components through per-component
+subpath imports (`@nextcloud/vue/components/NcButton`, …) rather than
+the package's barrel entry, so each entry's bundle contains only the
+components its screens render (the app page ships about 356 kB of JS
+and 61 kB of CSS; the barrel import pulled the whole library, about
+2 MB). Each entry's stylesheet therefore ships under its own name,
+and the build's CSS-naming step keeps the two files separate — the
+first entry's build may clear `css/`, the second must not.
 
 ## Packaging and checks
 

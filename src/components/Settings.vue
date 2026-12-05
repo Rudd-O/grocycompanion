@@ -1,6 +1,9 @@
 <script setup>
 import { ref } from 'vue'
-import { NcButton, NcLoadingIcon, NcSettingsSection, NcTextField } from '@nextcloud/vue'
+import NcButton from '@nextcloud/vue/components/NcButton'
+import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
+import NcSettingsSection from '@nextcloud/vue/components/NcSettingsSection'
+import NcTextField from '@nextcloud/vue/components/NcTextField'
 import { api } from '../api.js'
 
 const props = defineProps({

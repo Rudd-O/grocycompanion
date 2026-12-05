@@ -179,7 +179,7 @@ tests/Functional/
 
 ### L4 — Playwright E2E (real browser)
 
-`playwright.config.ts` + `tests/playwright/e2e/` — 22 tests, driven
+`playwright.config.ts` + `tests/playwright/e2e/` — 28 tests, driven
 against the live stack:
 
 ```
@@ -196,7 +196,7 @@ tests/playwright/e2e/
                  #   listing (amount + stock unit, purchase and
                  #   best-before dates); "not in stock"; the result
                  #   updates immediately as the query changes
-  app-page.spec.ts  # (9) grid renders; needs-config block + "Open
+  app-page.spec.ts  # (10) grid renders; needs-config block + "Open
                  #   settings" link; typeahead from 3 chars + ENTER
                  #   commit; exact product auto-fills unit + appends a
                  #   row; autosave + restore on reload; backspacing the
@@ -205,7 +205,15 @@ tests/playwright/e2e/
                  #   third character updates the value AND opens the
                  #   dropdown (per keystroke); fully-empty row deleted
                  #   once focus leaves it
-  import.spec.ts    # (4) preview: plan, masked requests (POST Grocy +
+  meal-plan.spec.ts # (6) metrics + the product boxes; the seeded
+                 #   plan's needs (including the shopping-list counts);
+                 #   the rows open to the plan entries and the stock
+                 #   lots; the whole box header is the discloser (a
+                 #   click anywhere toggles it); the mini tables
+                 #   restack vertically on narrow screens; the sidebar
+                 #   switches between the three screens; needs-config
+                 #   state
+  import.spec.ts    # (3) preview: plan, masked requests (POST Grocy +
                  #   DELETE queue row), writes nothing; import: stock
                  #   lands in Grocy, rows leave the queue; validation
                  #   failure: problems listed, nothing imported

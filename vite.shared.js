@@ -17,31 +17,32 @@ import vue from '@vitejs/plugin-vue'
 // chunks) into each entry.
 //
 // Rollup names the CSS after an internal chunk, so this small plugin
-// rewrites the CSS into css/ under the stable entry names after every
-// build. Both entries import the same stylesheet, so the shared copy
-// is byte-identical regardless of which build wrote it last.
-const ENTRY_CSS = ['grocycompanion-main.css', 'grocycompanion-settings.css']
+// rewrites each entry's CSS into css/ under the stable entry name
+// after that entry's build. Each entry has its own component CSS (the
+// entries import different subsets of @nextcloud/vue), so each entry
+// keeps its own file; only the first build (the one that empties js/)
+// may clear css/, or it would delete the other entry's file.
 
 // Kept in sync with appinfo/info.xml (the Makefile reads it there too).
 const APP_VERSION = (readFileSync(resolve(__dirname, 'appinfo/info.xml'), 'utf8')
 	.match(/<version>(\S+)<\/version>/) ?? [])[1] ?? '0.0.0'
 
-function placeCssAtStableNames() {
+function placeCssAtStableNames(name, { emptyOutDir }) {
 	const outDir = resolve(__dirname, 'js')
 	const cssDir = resolve(__dirname, 'css')
 	return {
 		name: 'grocycompanion-css-names',
 		apply: 'build',
 		buildStart() {
-			// stale css from a previous build must not survive
-			rmSync(cssDir, { recursive: true, force: true })
+			if (emptyOutDir) {
+				// stale css from a previous build must not survive
+				rmSync(cssDir, { recursive: true, force: true })
+			}
 		},
 		writeBundle() {
 			mkdirSync(cssDir, { recursive: true })
 			const cssFiles = readdirSync(outDir).filter(f => f.endsWith('.css'))
-			for (const name of ENTRY_CSS) {
-				copyFileSync(resolve(outDir, cssFiles[0] || ''), resolve(cssDir, name))
-			}
+			copyFileSync(resolve(outDir, cssFiles[0] || ''), resolve(cssDir, `${name}.css`))
 			for (const file of cssFiles) {
 				rmSync(resolve(outDir, file))
 			}
@@ -51,7 +52,7 @@ function placeCssAtStableNames() {
 
 export function entryConfig(name, entryFile, { emptyOutDir }) {
 	return defineConfig({
-		plugins: [vue(), placeCssAtStableNames()],
+		plugins: [vue(), placeCssAtStableNames(name, { emptyOutDir })],
 		// @nextcloud/vue v9 reads the bare identifiers `appName` /
 		// `appVersion` at import time (its utils/appName.ts wraps them in
 		// try/catch and falls back to "missing-app-name" with a console
