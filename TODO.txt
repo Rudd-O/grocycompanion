@@ -1,27 +1,5 @@
 # TO-DO list
 
-## The title and action buttons on the page scroll with the page
-
-They should not.  Look at how the Files app does it — the title and the sidebar button and the action buttons stay at the top.
-
-Correct this on all the app's pages.
-
-## Meal plan: we need data of what is in the shopping list
-
-Currently we show 2000 grams needed, 2000 short.  We don't show data on what is in the shopping list for that product (or subproducts).  We should show both the summary math and a table with entries in the shopping lists.  For the math and the table of shopping list entries, use the same logic whereby any child product in the shopping list counts towards fuliflling the need for the parent product required by the recipe.
-
-## Discloser buttons in the meal plan
-
-Currently, the discloser buttons have the product name, and the summary math is below it / to its right, all in a nice grey (when active) box.
-
-The entire box should be the discloser.  This would save vertical space and align the left margin of the product name with the math (when in narrow mode).
-
-## 2 MB JS file?
-
-The compiled JS file for the project is over 2 MB.
-
-Diagnose why, and slim it down if possible.
-
 ## Product search in overview page
 
 Status: pending.
