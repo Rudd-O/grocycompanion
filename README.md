@@ -99,27 +99,34 @@ server, autosaved as you type.
 - **What the next 15 days need.** One table, one row per product the
   meal plan's entries require over the window (today through +14):
   the product name, and the need as a single sentence — "200 grams
-  needed" — the shortfall, if any, appended in red (", 100 short");
-  a covered product has no shortfall clause. The amounts are in the
-  product's stock unit (the unit in its plural form when the amount
-  is not exactly 1). The two metric cards up top count the products
-  needed in the window and the products that need shopping. On narrow
-  screens each row becomes a card.
+  needed" — then, while the shopping list counts toward the need, how
+  much is already on it (", 100 grams on the shopping list"), and the
+  shortfall, if any, appended in red (", 100 short"); a covered
+  product has no shortfall clause. The amounts are in the product's
+  stock unit (the unit in its plural form when the amount is not
+  exactly 1). The two metric cards up top count the products needed in
+  the window and the products that stock and the shopping list do not
+  cover. On narrow screens each row becomes a card.
 - **Recipe entries expanded.** An entry that references a recipe
   contributes the recipe's positions, scaled by the entry's servings
   against the recipe's base servings; nested recipes (a recipe that
   includes another recipe) scale the same way further down; positions
   flagged for round-up are rounded up; every amount lands in the
   product's stock unit, with exact decimal arithmetic.
-- **Where the stock is.** Each row is open by default, showing two
+- **Where the stock is.** Each row is open by default, showing three
   stacked mini tables (a product's name click collapses it): "Needed
   from the plan" (one row per entry — day, source: the recipe's name
   and servings, or the meal plan itself — and the amount with the unit
-  Grocy displays for it) and "In stock" (one row per lot — the sub
+  Grocy displays for it), "In stock" (one row per lot — the sub
   product's name for a sub product's lot, the amount, the storage
   location, the lot's note (a dash when it has none), the purchase
-  date and the best-before date — soonest to expire first). A product
-  with no lots shows "No lots in stock." On narrow screens the mini
+  date and the best-before date — soonest to expire first; a product
+  with no lots shows "No lots in stock.") and "On the shopping list"
+  (one row per counted entry — the sub product's name for a sub
+  product's entry, the amount with the unit Grocy displays for it,
+  the shopping list's name (a dash when it has none) and the entry's
+  note (a dash when it has none); a product without entries shows
+  "No entries on the shopping list."). On narrow screens the mini
   tables re-stack into vertical cards (each row a card, its cells as
   label / value lines).
 - **Filter.** A checkbox above the table ("Only what needs shopping")
@@ -252,12 +259,14 @@ using the left sidebar links.
 
 ### The meal plan page
 
-1. On **Meal plan**, each row says what the next 15 days need and —
-   in red — what is short, so you can see what to shop for at a
-   glance. The rows show each product's plan entries and stock lots by
+1. On **Meal plan**, each row says what the next 15 days need, what
+   is already on the shopping list (it counts toward the need, as
+   Grocy's own stock check does) and — in red — what is still short,
+   so you can see what to shop for at a glance. The rows show each
+   product's plan entries, stock lots and shopping-list entries by
    default (a name click hides them); tick "Only what needs shopping"
-   to filter. After changing your meal plan in Grocy, press **Refresh**
-   to update the screen.
+   to filter. After changing your meal plan or shopping list in Grocy,
+   press **Refresh** to update the screen.
 
 ### Bulk import
 

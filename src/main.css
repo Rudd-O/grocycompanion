@@ -644,8 +644,9 @@
 	color: var(--color-error-text, var(--color-error));
 }
 
-/* The opened row: the plan's entries and the stock lots as two mini
-   tables, stacked vertically (never side by side). */
+/* The opened row: the plan's entries, the stock lots and the
+   shopping-list entries as three mini tables, stacked vertically
+   (never side by side). */
 .grocycompanion__mealplan-detail > td {
 	padding: 12px 16px 16px;
 }
@@ -753,7 +754,7 @@
 		overflow-wrap: anywhere;
 	}
 
-	/* The two mini tables are stacked already; a block container keeps
+	/* The mini tables are stacked already; a block container keeps
 	   the tables constrained to the card (a grid item's automatic
 	   minimum width would let an unbreakable name stretch the column). */
 	.grocycompanion__mealplan-detail-cols {

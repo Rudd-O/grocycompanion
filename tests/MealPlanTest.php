@@ -8,16 +8,19 @@ declare(strict_types=1);
  * direct product entries and recipe entries expanded to their positions
  * (servings scaling, nested recipes, round-up, Grocy's display rules —
  * the stock-unit amount shown in the position's display unit, variable
- * amounts, the single-unit flag — quantization), and the stock
- * breakdown (lots, available, short).
+ * amounts, the single-unit flag — quantization), the stock breakdown
+ * (lots, available, short) and the shopping-list side (entries and sub
+ * products' entries counting toward the need, the entry's own display
+ * unit, the list names).
  *
  * The fixtures mirror the seeded test stack (ci/seed-grocy.sh) with
  * fixed dates: $today is 2026-12-04, so the results are deterministic.
  *
  * Grocy's storage semantics the fixtures reflect: a recipe position's
- * amount and a meal plan product entry's amount are in the product's
- * STOCK unit — the position's qu_id and the entry's product_qu_id are
- * display units only.
+ * amount, a meal plan product entry's amount and a shopping entry's
+ * amount are in the product's STOCK unit — the position's qu_id, the
+ * entry's product_qu_id and the shopping entry's qu_id are display
+ * units only.
  */
 
 use OCA\GrocyCompanion\Service\MealPlan;
@@ -162,6 +165,27 @@ $GLOBALS['__mp_stock'] = [
     ],
 ];
 
+// The shopping lists and their entries (all lists in one list, the
+// way /api/objects/shopping_list answers). The amounts are in the
+// entry's product's stock unit; qu_id is the display unit only. The
+// last three rows are the exclusions: an unknown product, a zero
+// amount, a product the window does not need — and the inactive sub
+// product's entry (it never counts toward the parent).
+$GLOBALS['__mp_shopping_lists'] = [
+    ['id' => 1, 'name' => 'Shopping list'],
+    ['id' => 2, 'name' => 'Seed list'],
+];
+$GLOBALS['__mp_shopping'] = [
+    ['id' => 1, 'product_id' => 1, 'amount' => 500, 'qu_id' => 4, 'shopping_list_id' => 1, 'done' => 0, 'note' => 'seed:shop apple'],
+    ['id' => 2, 'product_id' => 2, 'amount' => 500, 'qu_id' => 7, 'shopping_list_id' => 1, 'done' => 0, 'note' => 'seed:shop milk'],
+    ['id' => 3, 'product_id' => 8, 'amount' => 1, 'qu_id' => 9, 'shopping_list_id' => 2, 'done' => 0, 'note' => 'seed:shop bags'],
+    ['id' => 4, 'product_id' => 3, 'amount' => 100, 'qu_id' => 4, 'shopping_list_id' => 1, 'done' => 1, 'note' => 'seed:shop butter'],
+    ['id' => 5, 'product_id' => 9, 'amount' => 1, 'qu_id' => 4, 'shopping_list_id' => 1, 'done' => 0, 'note' => 'unknown product'],
+    ['id' => 6, 'product_id' => 2, 'amount' => 0, 'qu_id' => 6, 'shopping_list_id' => 1, 'done' => 0, 'note' => 'zero amount'],
+    ['id' => 7, 'product_id' => 4, 'amount' => 3, 'qu_id' => 8, 'shopping_list_id' => 1, 'done' => 0, 'note' => 'not needed in the window'],
+    ['id' => 8, 'product_id' => 7, 'amount' => 2, 'qu_id' => 4, 'shopping_list_id' => 1, 'done' => 0, 'note' => 'inactive sub'],
+];
+
 function test_meal_plan(): void {
     echo "MealPlan\n";
     $today = $GLOBALS['__mp_today'];
@@ -174,6 +198,8 @@ function test_meal_plan(): void {
     $locations = $GLOBALS['__mp_locations'];
     $conversions = $GLOBALS['__mp_conversions'];
     $stock = $GLOBALS['__mp_stock'];
+    $shopping = $GLOBALS['__mp_shopping'];
+    $shoppingLists = $GLOBALS['__mp_shopping_lists'];
 
     // --- windowEnd() ---
     t_eq('2026-12-18', MealPlan::windowEnd('2026-12-04'), 'window end: today + 14 days');
@@ -490,16 +516,20 @@ function test_meal_plan(): void {
         'product entry: shown in the stock unit',
     );
 
-    // --- attachLots(): the stock side ---
-    $plan = MealPlan::attachLots($summary, $stock, $products, $units, $locations, $conversions, 4);
+    // --- attachLots(): the stock and the shopping side ---
+    $plan = MealPlan::attachLots($summary, $stock, $shopping, $shoppingLists, $products, $units, $locations, $conversions, 4);
     t_eq(4, $plan['products_total'], 'products_total');
-    t_eq(3, $plan['products_with_shortfall'], 'three products need shopping (Milk, Butter, Waxy potatoes)');
+    // The shopping entries count toward the need: Milk (1500 − 750
+    // stock − 500 shopping = 250) and Butter (200 − 0 − 100 = 100)
+    // stay short; Waxy potatoes (900 − 800 − 500) and Apple are
+    // covered by stock + shopping list.
+    t_eq(2, $plan['products_with_shortfall'], 'two products need shopping (Milk, Butter — the shopping entries count)');
     t_eq(['Milk', 'Butter', 'Waxy potatoes', 'Apple'], array_map(static fn (array $p) => $p['name'], $plan['products']), 'shopping order: shortfall first, then name');
     // The units map carries the plural form of every unit name the
-    // document displays (the stock units and the entry units), in
-    // first-appearance order.
+    // document displays (the stock units, the entry units and the
+    // shopping rows' units), in first-appearance order.
     t_eq(
-        ['ml' => 'milliliters', 'l' => 'liters', 'g' => 'grams'],
+        ['ml' => 'milliliters', 'l' => 'liters', 'g' => 'grams', 'pack' => 'packs'],
         $plan['units'],
         'units: plural forms of the displayed unit names (first-appearance order)',
     );
@@ -510,9 +540,18 @@ function test_meal_plan(): void {
     }
 
     // Apple: 3000 g available covers the 250 g need (no shortfall), and the
-    // lots are soonest-to-expire first.
+    // lots are soonest-to-expire first. The 500 g shopping entry counts
+    // toward the need, shown in its own (stock) unit.
     t_eq('3000', $planByName['Apple']['available'], 'Apple: available sums the lots');
+    t_eq('500', $planByName['Apple']['shopping_available'], 'Apple: the shopping entry, counted in the stock unit');
     t_eq('0', $planByName['Apple']['short'], 'Apple: covered');
+    t_eq(
+        [
+            ['amount' => '500', 'unit' => 'g', 'product' => '', 'list' => 'Shopping list', 'note' => 'seed:shop apple'],
+        ],
+        $planByName['Apple']['shopping'],
+        'Apple: the shopping row (own entry, no sub product name)',
+    );
     t_eq(2, count($planByName['Apple']['lots']), 'Apple: two lots');
     t_eq(
         [
@@ -529,9 +568,19 @@ function test_meal_plan(): void {
     );
     t_eq('2027-03-04', $planByName['Apple']['lots'][1]['best_before_date'], 'Apple: the fresh lot second');
 
-    // Milk: 750 ml of the 1500 ml needed → short 750.
+    // Milk: 750 ml of the 1500 ml needed in stock, plus the 500 ml
+    // shopping entry (stored in the stock unit, shown in its display
+    // unit — 0.5 l) → short 250. The zero-amount twin is excluded.
     t_eq('750', $planByName['Milk']['available'], 'Milk: available');
-    t_eq('750', $planByName['Milk']['short'], 'Milk: the shortfall to shop for');
+    t_eq('500', $planByName['Milk']['shopping_available'], 'Milk: the shopping entry, counted in the stock unit');
+    t_eq('250', $planByName['Milk']['short'], 'Milk: the shortfall to shop for (stock + shopping list)');
+    t_eq(
+        [
+            ['amount' => '0.5', 'unit' => 'l', 'product' => '', 'list' => 'Shopping list', 'note' => 'seed:shop milk'],
+        ],
+        $planByName['Milk']['shopping'],
+        'Milk: the shopping row shown in the entry\'s display unit (500 ml → 0.5 l)',
+    );
     t_eq(
         [
             'amount' => '750',
@@ -546,18 +595,40 @@ function test_meal_plan(): void {
         'Milk: the lot with the stock unit name',
     );
 
-    // Butter: no stock at all → the whole need is the shortfall.
+    // Butter: no stock at all; the done (bought) 100 g shopping entry
+    // still counts (Grocy's own fulfillment view counts every entry) →
+    // short 100.
     t_eq('0', $planByName['Butter']['available'], 'Butter: nothing in stock');
-    t_eq('200', $planByName['Butter']['short'], 'Butter: short by the whole need');
+    t_eq('100', $planByName['Butter']['shopping_available'], 'Butter: the done shopping entry still counts');
+    t_eq('100', $planByName['Butter']['short'], 'Butter: the shortfall (stock + shopping list)');
+    t_eq(
+        [
+            ['amount' => '100', 'unit' => 'g', 'product' => '', 'list' => 'Shopping list', 'note' => 'seed:shop butter'],
+        ],
+        $planByName['Butter']['shopping'],
+        'Butter: the done shopping row is listed',
+    );
     t_eq([], $planByName['Butter']['lots'], 'Butter: no lots');
 
     // Waxy potatoes: the sub products' stock counts toward the parent
     // (the endpoint's include_sub_products rows): 300 g in the
     // parent's unit plus 1 pack × 500 g through the sub product's own
     // conversion; the inactive sub product's lot is excluded; sub
-    // product lots carry the sub product's name.
+    // product lots carry the sub product's name. The same rule on the
+    // shopping side: the Potato bags entry (1 pack, in the second list)
+    // counts 500 g toward the parent and is listed with the sub
+    // product's name and the list's name; the inactive sub's shopping
+    // entry does not count → covered by stock + shopping list.
     t_eq('800', $planByName['Waxy potatoes']['available'], 'Waxy potatoes: the sub products\' stock, converted into the parent\'s unit');
-    t_eq('100', $planByName['Waxy potatoes']['short'], 'Waxy potatoes: short 100 g');
+    t_eq('500', $planByName['Waxy potatoes']['shopping_available'], 'Waxy potatoes: the sub product\'s shopping entry, converted (1 pack × 500 g) — the inactive sub\'s entry excluded');
+    t_eq('0', $planByName['Waxy potatoes']['short'], 'Waxy potatoes: covered by stock + shopping list');
+    t_eq(
+        [
+            ['amount' => '1', 'unit' => 'pack', 'product' => 'Potato bags 500g', 'list' => 'Seed list', 'note' => 'seed:shop bags'],
+        ],
+        $planByName['Waxy potatoes']['shopping'],
+        'Waxy potatoes: the sub product\'s shopping row (counted 1 pack, shown in its own unit)',
+    );
     t_eq(2, count($planByName['Waxy potatoes']['lots']), 'Waxy potatoes: the two active sub products\' lots (the inactive sub\'s lot is excluded)');
     t_eq(
         [
@@ -589,6 +660,8 @@ function test_meal_plan(): void {
             4,
         ),
         $stock,
+        [],
+        [],
         $products,
         $units,
         $locations,
@@ -612,6 +685,8 @@ function test_meal_plan(): void {
             4,
         ),
         ['3' => [['id' => 1, 'product_id' => 3, 'amount' => 0, 'location_id' => 1, 'purchased_date' => '2026-11-01', 'best_before_date' => '2026-12-01']]],
+        [],
+        [],
         $products,
         $units,
         $locations,
@@ -641,6 +716,8 @@ function test_meal_plan(): void {
                 ['id' => 1, 'product_id' => 1, 'amount' => 5, 'location_id' => 1, 'purchased_date' => '2026-10-01', 'best_before_date' => '2026-11-04'],
             ],
         ],
+        [],
+        [],
         $products,
         $units,
         $locations,
@@ -675,6 +752,8 @@ function test_meal_plan(): void {
             4,
         ),
         ['50' => [['id' => 1, 'product_id' => 51, 'amount' => 2, 'location_id' => 1, 'purchased_date' => '2026-11-01', 'best_before_date' => '2026-12-01']]],
+        [['id' => 1, 'product_id' => 51, 'amount' => 2, 'qu_id' => 9, 'shopping_list_id' => 1, 'done' => 0, 'note' => '']],
+        [['id' => 1, 'name' => 'Shopping list']],
         $noConvProducts,
         $noConvUnits,
         $locations,
@@ -682,8 +761,68 @@ function test_meal_plan(): void {
         4,
     );
     t_eq('2', $noConv['products'][0]['available'], 'sub without conversion: counted at factor 1');
-    t_eq('8', $noConv['products'][0]['short'], 'sub without conversion: the rest is the shortfall');
+    t_eq('2', $noConv['products'][0]['shopping_available'], 'sub without conversion: the shopping entry counted at factor 1 too');
+    t_eq('6', $noConv['products'][0]['short'], 'sub without conversion: the rest is the shortfall (stock + shopping)');
     t_eq('2', $noConv['products'][0]['lots'][0]['amount'], 'sub without conversion: the raw amount');
     t_eq('g', $noConv['products'][0]['lots'][0]['unit'], 'sub without conversion: the lot in the parent\'s unit');
     t_eq('Bagged sub', $noConv['products'][0]['lots'][0]['product'], 'sub without conversion: the sub product\'s name');
+    t_eq(
+        [
+            ['amount' => '2', 'unit' => 'pack', 'product' => 'Bagged sub', 'list' => 'Shopping list', 'note' => ''],
+        ],
+        $noConv['products'][0]['shopping'],
+        'sub without conversion: the shopping row in its own unit, listed with the sub product\'s name',
+    );
+
+    // No shopping entries at all: the stock-only shortfall (the
+    // pre-shopping numbers), empty shopping sides everywhere.
+    $noShopping = MealPlan::attachLots($summary, $stock, [], [], $products, $units, $locations, $conversions, 4);
+    $noShoppingByName = [];
+    foreach ($noShopping['products'] as $product) {
+        $noShoppingByName[$product['name']] = $product;
+    }
+    t_eq(3, $noShopping['products_with_shortfall'], 'no shopping entries: the stock-only shortfall (Milk, Butter, Waxy potatoes)');
+    t_eq('750', $noShoppingByName['Milk']['short'], 'no shopping entries: Milk short 750 again');
+    t_eq('100', $noShoppingByName['Waxy potatoes']['short'], 'no shopping entries: Waxy potatoes short 100 again');
+    t_eq('0', $noShoppingByName['Apple']['shopping_available'], 'no shopping entries: shopping_available zero');
+    t_eq([], $noShoppingByName['Apple']['shopping'], 'no shopping entries: no shopping rows');
+    t_eq(
+        ['ml' => 'milliliters', 'l' => 'liters', 'g' => 'grams'],
+        $noShopping['units'],
+        'no shopping entries: no shopping units in the map',
+    );
+
+    // A shopping entry whose display unit has no conversion from the
+    // entry product's stock unit: counted in the stock unit, shown in
+    // the display unit — the same rule as the recipe positions.
+    $shopNoConv = MealPlan::attachLots(
+        MealPlan::summarize(
+            [['id' => 1, 'day' => $today, 'type' => 'product', 'product_id' => 3, 'product_amount' => 10, 'recipe_id' => '', 'recipe_servings' => '', 'done' => 0, 'note' => '']],
+            $recipes,
+            $positions,
+            $nestings,
+            $products,
+            $units,
+            $conversions,
+            $today,
+            4,
+        ),
+        [],
+        [['id' => 1, 'product_id' => 3, 'amount' => 10, 'qu_id' => 8, 'shopping_list_id' => 1, 'done' => 0, 'note' => '']],
+        [['id' => 1, 'name' => 'Shopping list']],
+        $products,
+        $units,
+        $locations,
+        $conversions,
+        4,
+    );
+    t_eq('10', $shopNoConv['products'][0]['shopping_available'], 'shopping, no conversion to the display unit: still counted in the stock unit');
+    t_eq('0', $shopNoConv['products'][0]['short'], 'shopping, no conversion to the display unit: the need is covered');
+    t_eq(
+        [
+            ['amount' => '10', 'unit' => 'pcs', 'product' => '', 'list' => 'Shopping list', 'note' => ''],
+        ],
+        $shopNoConv['products'][0]['shopping'],
+        'shopping, no conversion to the display unit: the raw amount in the display unit',
+    );
 }

@@ -534,6 +534,14 @@ class GrocyController extends Controller {
             if (!is_array($locations)) {
                 throw new SetupException('Grocy: /objects/locations did not return a list');
             }
+            $shopping = $grocy->get('objects/shopping_list', 'Grocy');
+            if (!is_array($shopping)) {
+                throw new SetupException('Grocy: /objects/shopping_list did not return a list');
+            }
+            $shoppingLists = $grocy->get('objects/shopping_lists', 'Grocy');
+            if (!is_array($shoppingLists)) {
+                throw new SetupException('Grocy: /objects/shopping_lists did not return a list');
+            }
             try {
                 $conversions = $grocy->get('objects/quantity_unit_conversions_resolved', 'Grocy');
             } catch (SetupException $e) {
@@ -584,7 +592,9 @@ class GrocyController extends Controller {
             // needs (the same per-product endpoint the product search
             // uses, with the sub products' lots included — the
             // screen's "have" counts them toward the parent's stock,
-            // as Grocy's own stock check does).
+            // as Grocy's own stock check does). The shopping side is
+            // the instance's whole shopping list (all lists), fetched
+            // once.
             $entries = [];
             foreach (array_unique(array_column($plan['products'], 'id')) as $productId) {
                 $lots = $grocy->get("stock/products/$productId/entries?include_sub_products=true", 'Grocy');
@@ -597,6 +607,8 @@ class GrocyController extends Controller {
             $plan = MealPlan::attachLots(
                 $plan,
                 $entries,
+                $shopping,
+                $shoppingLists,
                 $products,
                 $quantityUnits,
                 $locations,

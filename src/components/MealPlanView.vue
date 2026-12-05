@@ -19,9 +19,10 @@ const config = ref({
 })
 
 // The meal plan payload (null until fetched): per-product needs of the
-// next 15 days (the server's meal_plan document — products[].{needed,
-// available, short, entries, lots}, plus the units map that picks the
-// singular / plural form of a unit per displayed amount).
+// next 15 days (the server's meal_plan document —
+// products[].{needed, available, shopping_available, short, entries,
+// lots, shopping}, plus the units map that picks the singular / plural
+// form of a unit per displayed amount).
 const data = ref(null)
 const loading = ref(false)
 const error = ref('')
@@ -154,7 +155,7 @@ function sourceDetail(entry) {
 							<div class="grocycompanion__metric">
 								<span class="grocycompanion__metric-value">{{ data.meal_plan.products_with_shortfall }}</span>
 								<span class="grocycompanion__metric-label">To shop for</span>
-								<span class="grocycompanion__metric-sub">stock does not cover the need</span>
+								<span class="grocycompanion__metric-sub">stock and the shopping list do not cover the need</span>
 							</div>
 						</div>
 
@@ -195,16 +196,20 @@ function sourceDetail(entry) {
 											</td>
 											<!-- The need as one sentence: the needed
 												amount with its unit, then the
-												shortfall clause (the bare amount —
-												the unit is already stated) in error
-												red, only while short. The span
-												follows "needed" directly, so there
-												is no gap in the sentence. -->
-											<td class="grocycompanion__mealplan-summary">{{ amountLabel(product.needed, product.stock_unit) }} needed<span v-if="product.short !== '0'" class="is-short">, {{ product.short }} short</span></td>
+												shopping-list clause (only while the
+												shopping list counts toward the
+												need), then the shortfall clause
+												(the bare amount — the unit is
+												already stated) in error red, only
+												while short. The spans follow
+												"needed" directly, so there is no
+												gap in the sentence. -->
+											<td class="grocycompanion__mealplan-summary">{{ amountLabel(product.needed, product.stock_unit) }} needed<span v-if="product.shopping_available !== '0'">, {{ amountLabel(product.shopping_available, product.stock_unit) }} on the shopping list</span><span v-if="product.short !== '0'" class="is-short">, {{ product.short }} short</span></td>
 										</tr>
 
 										<!-- The row's detail (open by default): the
-											plan's entries and the stock lots as two mini
+											plan's entries, the stock lots and the
+											shopping-list entries as three mini
 											tables, stacked vertically. -->
 										<tr v-if="isOpen(product)" class="grocycompanion__mealplan-detail">
 											<td colspan="2">
@@ -249,6 +254,28 @@ function sourceDetail(entry) {
 															</tr>
 															<tr v-if="product.lots.length === 0" class="empty">
 																<td colspan="6">No lots in stock.</td>
+															</tr>
+														</tbody>
+													</table>
+													<table class="grocycompanion__mealplan-mini">
+														<caption>On the shopping list</caption>
+														<thead>
+															<tr>
+																<th>Product</th>
+																<th class="num">Amount</th>
+																<th>List</th>
+																<th>Note</th>
+															</tr>
+														</thead>
+														<tbody>
+															<tr v-for="(row, i) in product.shopping" :key="i">
+																<td data-label="Product">{{ row.product }}</td>
+																<td class="num" data-label="Amount">{{ amountLabel(row.amount, row.unit) }}</td>
+																<td data-label="List">{{ row.list || '—' }}</td>
+																<td data-label="Note">{{ row.note || '—' }}</td>
+															</tr>
+															<tr v-if="product.shopping.length === 0" class="empty">
+																<td colspan="4">No entries on the shopping list.</td>
 															</tr>
 														</tbody>
 													</table>

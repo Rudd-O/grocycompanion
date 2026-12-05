@@ -2,11 +2,12 @@
  * The Meal plan screen: the metric cards (products needed in the
  * 15-day window, products to shop for), the table (no header row, one
  * row per product: the name and the need as one sentence — "X <unit>
- * needed", then ", Y short" in error red while short), the rows (open
- * by default, collapsing on a name click; the plan's entries and the
- * stock lots as two stacked mini tables), the "only what needs
- * shopping" filter, the sidebar navigation, and the "configuration
- * needed" state.
+ * needed", then ", Y <unit> on the shopping list" while the shopping
+ * list counts, then ", Z short" in error red while short), the rows
+ * (open by default, collapsing on a name click; the plan's entries,
+ * the stock lots and the shopping-list entries as three stacked mini
+ * tables), the "only what needs shopping" filter, the sidebar
+ * navigation, and the "configuration needed" state.
  */
 import { test, expect, type Page } from '@playwright/test'
 import {
@@ -40,14 +41,19 @@ function amountLabel(amount: string, unit: string, units: Record<string, string>
 	return form === '' ? amount : `${amount} ${form}`
 }
 
-/** The row's summary sentence: "X <unit> needed", plus ", Y short"
- * (the short amount bare — the unit is already stated) while short. */
+/** The row's summary sentence: "X <unit> needed", plus
+ * ", Y <unit> on the shopping list" while the shopping list counts
+ * toward the need, plus ", Z short" (the short amount bare — the unit
+ * is already stated) while short. */
 function summaryText(product: any, units: Record<string, string> = {}): string {
-	const needed = amountLabel(product.needed, product.stock_unit, units)
-	if (product.short === '0') {
-		return `${needed} needed`
+	let text = `${amountLabel(product.needed, product.stock_unit, units)} needed`
+	if (product.shopping_available !== '0') {
+		text += `, ${amountLabel(product.shopping_available, product.stock_unit, units)} on the shopping list`
 	}
-	return `${needed} needed, ${product.short} short`
+	if (product.short !== '0') {
+		text += `, ${product.short} short`
+	}
+	return text
 }
 
 test.describe('meal plan screen', () => {
@@ -114,9 +120,13 @@ test.describe('meal plan screen', () => {
 		// 1 pack (shown as 1 cup in the position's display unit) via
 		// the recipe, and Waxy potatoes 900 g on day +1 (no own stock,
 		// but its sub products are — the sub products' stock counts
-		// toward the parent). Egg is planned on day +15 — outside the
+		// toward the parent). The seed also puts entries on the
+		// shopping list: Apple 500 g, Milk 500 ml (stored in the stock
+		// unit, displayed in its display unit), Butter 100 g (done —
+		// still counted) and Potato bags 1 pack for the parent (in the
+		// seed's second list). Egg is planned on day +15 — outside the
 		// window. (Earlier import tests only add stock, so the needs
-		// are the stable parts.)
+		// and the shopping-list clauses are the stable parts.)
 		const rows = page.locator('.grocycompanion__mealplan-row')
 		await expect(rows).toHaveCount(5, { timeout: 20_000 })
 		const rowFor = (name: string) =>
@@ -128,24 +138,35 @@ test.describe('meal plan screen', () => {
 
 		// The needs — as one sentence each, with the unit in the right
 		// form (Dried mushrooms' need is exactly 1: the singular form),
-		// and the shortfall clause only while short.
+		// the shopping-list clause while the list counts, and the
+		// shortfall clause only while short.
 		await expect(rowFor('Apple').locator('.grocycompanion__mealplan-summary'))
-			.toHaveText('250 grams needed')
-		await expect(rowFor('Milk').locator('.grocycompanion__mealplan-summary'))
-			.toHaveText('1500 milliliters needed')
+			.toHaveText('250 grams needed, 500 grams on the shopping list')
+		// Milk: the seed's milk lot is dated +30 from the seed day, so
+		// re-seeding on another day adds a lot and the available total
+		// (hence the shortfall) varies — the stable clauses are the
+		// need and the shopping list; the short clause, if any, comes
+		// from the payload.
+		const milk = data.meal_plan.products.find((p: any) => p.name === 'Milk')
+		await expect(rowFor('Milk').locator('.grocycompanion__mealplan-summary')).toHaveText(
+			`1500 milliliters needed, 500 milliliters on the shopping list` +
+				(milk.short === '0' ? '' : `, ${milk.short} short`),
+		)
 		await expect(rowFor('Butter').locator('.grocycompanion__mealplan-summary'))
-			.toHaveText('200 grams needed, 200 short')
+			.toHaveText('200 grams needed, 100 grams on the shopping list, 100 short')
 		await expect(rowFor('Dried mushrooms').locator('.grocycompanion__mealplan-summary'))
 			.toHaveText('1 pack needed, 1 short')
+		// Waxy potatoes: the sub product's shopping entry counts like
+		// its stock — stock (800 g) + list (500 g) cover the need.
 		await expect(rowFor('Waxy potatoes').locator('.grocycompanion__mealplan-summary'))
-			.toHaveText('900 grams needed, 100 short')
+			.toHaveText('900 grams needed, 500 grams on the shopping list')
 
 		// The shortfall clause carries the bare amount — the unit is
 		// already stated in the needed clause — and is absent for a
 		// covered product.
-		await expect(rowFor('Butter').locator('.is-short')).toHaveText(', 200 short')
-		await expect(rowFor('Waxy potatoes').locator('.is-short')).toHaveText(', 100 short')
+		await expect(rowFor('Butter').locator('.is-short')).toHaveText(', 100 short')
 		await expect(rowFor('Apple').locator('.is-short')).toHaveCount(0)
+		await expect(rowFor('Waxy potatoes').locator('.is-short')).toHaveCount(0)
 
 		// The filter: only the products with a shortfall (the seed
 		// stack's Apple is the one without).
@@ -190,6 +211,7 @@ test.describe('meal plan screen', () => {
 			})
 		await expect(mini('Needed from the plan')).toBeVisible()
 		await expect(mini('In stock')).toBeVisible()
+		await expect(mini('On the shopping list')).toBeVisible()
 
 		// The plan's entry: the day, the source with its note in
 		// quotes, the amount in the plural form.
@@ -216,10 +238,29 @@ test.describe('meal plan screen', () => {
 			await expect(cells.nth(5)).toHaveText(lot.best_before_date)
 		}
 
-		// Dried mushrooms: a product without lots — the empty stock
-		// row. The recipe position is shown in its display unit:
-		// exactly 1, the singular form — with the recipe's name and
-		// servings as the source.
+		// The shopping-list entries: the sub product's entry counts
+		// like its stock — listed with the sub product's name, in the
+		// entry's own display unit, with the list's name and the
+		// entry's note.
+		const shopRows = mini('On the shopping list').locator('tbody tr')
+		await expect(shopRows).toHaveCount(waxy.shopping.length)
+		for (const [i, row] of waxy.shopping.entries()) {
+			const cells = shopRows.nth(i).locator('td')
+			await expect(cells.nth(0)).toHaveText(row.product)
+			await expect(cells.nth(1)).toHaveText(amountLabel(row.amount, row.unit, units))
+			await expect(cells.nth(2)).toHaveText(row.list || '—')
+			await expect(cells.nth(3)).toHaveText(row.note || '—')
+		}
+		await expect(shopRows.first().locator('td').nth(0)).toHaveText('Potato bags 500g')
+		await expect(shopRows.first().locator('td').nth(1)).toHaveText('1 pack')
+		await expect(shopRows.first().locator('td').nth(2)).toHaveText('Seed list')
+		await expect(shopRows.first().locator('td').nth(3)).toHaveText('seed:shop bags')
+
+		// Dried mushrooms: a product without lots and without shopping
+		// entries — the empty stock row and the empty shopping row.
+		// The recipe position is shown in its display unit: exactly 1,
+		// the singular form — with the recipe's name and servings as
+		// the source.
 		const mushrooms = products.find((p: any) => p.name === 'Dried mushrooms')
 		const mushroomDetail = detailFor('Dried mushrooms')
 		const mushroomRow = mushroomDetail
@@ -231,6 +272,8 @@ test.describe('meal plan screen', () => {
 		await expect(mushroomRow.locator('td').nth(2)).toHaveText('1 cup')
 		await expect(mushroomDetail.locator('table.grocycompanion__mealplan-mini').nth(1).locator('tbody tr'))
 			.toHaveText('No lots in stock.')
+		await expect(mushroomDetail.locator('table.grocycompanion__mealplan-mini').nth(2).locator('tbody tr'))
+			.toHaveText('No entries on the shopping list.')
 
 		// The rows collapse and reopen on a name click.
 		const mushroomButton = rowFor('Dried mushrooms').getByRole('button')

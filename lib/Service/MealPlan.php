@@ -58,6 +58,20 @@ namespace OCA\GrocyCompanion\Service;
  *    pipeline uses). Meaningless trailing zeros are stripped, so
  *    500.0000 arrives as "500".
  *
+ * The shopping side (attachLots): a shopping entry's amount is stored
+ * in the entry's product's STOCK unit (Grocy re-scales stored entries
+ * when a product's stock unit changes) — the entry's qu_id is a
+ * display unit only (Grocy defaults it to the product's purchase
+ * unit). The entries of all shopping lists count toward the product's
+ * need the same way the sub products' stock does: the product's own
+ * entries as-is, its active direct sub products' entries converted
+ * through the sub product's resolved stock-unit → parent-stock-unit
+ * conversion (factor 1 when none exists). Grocy's own fulfillment
+ * view counts every entry — done (bought) entries included — so no
+ * entry is skipped for its state; rows of unknown products and rows
+ * with no amount never qualify. `short` is `needed − (available +
+ * shopping_available)`, floored at 0.
+ *
  * Grocy 4.x API shapes used here:
  *  - /api/objects/meal_plan  → rows with day (Y-m-d), type, product_id,
  *    product_amount (in the product's stock unit), product_qu_id
@@ -77,6 +91,10 @@ namespace OCA\GrocyCompanion\Service;
  *  - /api/stock/products/{id}/entries?include_sub_products=true → the
  *    product's remaining lots plus its sub products' lots (product_id,
  *    amount, location_id, purchased_date, best_before_date)
+ *  - /api/objects/shopping_list → the entries of all shopping lists
+ *    (id, product_id, amount (in the product's stock unit), qu_id
+ *    (display unit only), shopping_list_id, done, note)
+ *  - /api/objects/shopping_lists → id, name
  */
 final class MealPlan {
     /** How many days the screen covers (today through +14). */
@@ -224,11 +242,12 @@ final class MealPlan {
     }
 
     /**
-     * Add the stock side: per product, its remaining lots (same rule and
-     * order as the Overview product search), the available total, and
-     * the shortfall (needed − available, floored at 0). Products are
-     * re-sorted for shopping: shortfall first, then the larger need,
-     * then the name.
+     * Add the stock and the shopping side: per product, its remaining
+     * lots (same rule and order as the Overview product search), its
+     * shopping-list entries (see the class docblock), the available
+     * totals, and the shortfall (needed − available −
+     * shopping_available, floored at 0). Products are re-sorted for
+     * shopping: shortfall first, then the larger need, then the name.
      *
      * A product's stock rows carry its own lots plus its sub
      * products' lots (fetched through the endpoint's
@@ -241,25 +260,37 @@ final class MealPlan {
      * is active — direct sub products only, as Grocy's
      * products_resolved. Sub product lots are listed with the sub
      * product's name (lots[].product; empty for the product's own
-     * lots).
+     * lots). The shopping rows use the same sub product rule (and the
+     * same factor-1 fallback): the product's own entries plus its
+     * active direct sub products' entries, converted into the parent's
+     * stock unit; each row carries the amount Grocy's shopping list
+     * displays (the entry's own amount in its display unit, the raw
+     * amount in that unit when no conversion to it exists), the list
+     * name and the entry's note (shopping[].product: empty for the
+     * product's own entries, the sub product's name otherwise).
      *
      * The document also carries a `units` map (singular → plural) for
-     * the unit names it displays — the stock units and the entry
-     * display units — so the client can pick the form per displayed
-     * amount (exactly "1" singular, everything else plural).
+     * the unit names it displays — the stock units, the entry display
+     * units and the shopping rows' units — so the client can pick the
+     * form per displayed amount (exactly "1" singular, everything else
+     * plural).
      *
      * @param array $summary       the summarize() result
      * @param array<string, array<int, array<string, mixed>>> $entries product id → /api/stock/products/{id}/entries?include_sub_products=true
+     * @param array<int, array<string, mixed>> $shopping      /api/objects/shopping_list (all lists)
+     * @param array<int, array<string, mixed>> $shoppingLists /api/objects/shopping_lists
      * @param array<int, array<string, mixed>> $products      /api/objects/products
      * @param array<int, array<string, mixed>> $quantityUnits /api/objects/quantity_units
      * @param array<int, array<string, mixed>> $locations     /api/objects/locations
      * @param array<int, array<string, mixed>> $conversions   /api/objects/quantity_unit_conversions_resolved
      * @param int $amountDecimals  the instance's stock_decimal_places_amounts
-     * @return array{window_days: int, window_end: string, products_total: int, products_with_shortfall: int, products: list<array{id: string, name: string, stock_unit: string, needed: string, available: string, short: string, entries: list<array{day: string, source: string, note: string, amount: string, unit: string}>, lots: list<array{amount: string, unit: string, product: string, location: string, note: string, purchased_date: string, best_before_date: string}>}, units: array<string, string>}>}
+     * @return array{window_days: int, window_end: string, products_total: int, products_with_shortfall: int, products: list<array{id: string, name: string, stock_unit: string, needed: string, available: string, shopping_available: string, short: string, entries: list<array{day: string, source: string, note: string, amount: string, unit: string}>, lots: list<array{amount: string, unit: string, product: string, location: string, note: string, purchased_date: string, best_before_date: string}>, shopping: list<array{amount: string, unit: string, product: string, list: string, note: string}>}, units: array<string, string>}>}
      */
     public static function attachLots(
         array $summary,
         array $entries,
+        array $shopping,
+        array $shoppingLists,
         array $products,
         array $quantityUnits,
         array $locations,
@@ -268,6 +299,7 @@ final class MealPlan {
     ): array {
         $unitNames = self::idToName($quantityUnits);
         $locationNames = self::idToName($locations);
+        $listNames = self::idToName($shoppingLists);
         $productsById = self::indexById($products);
         $subsByParent = self::subsByParent($products, $productsById);
         $factors = self::conversionFactors($conversions);
@@ -284,8 +316,28 @@ final class MealPlan {
             foreach ($lots as $lot) {
                 $available = bcadd($available, $lot['amount'], 20);
             }
-            $short = bccomp($product['needed'], $available, 20) > 0
-                ? bcsub($product['needed'], $available, 20)
+            $shoppingRows = self::shoppingRows(
+                $shopping,
+                $product,
+                $productsById,
+                $subsByParent,
+                $factors,
+                $unitNames,
+                $listNames,
+                $amountDecimals,
+            );
+            $shoppingAvailable = '0';
+            $shoppingOut = [];
+            foreach ($shoppingRows as $row) {
+                $shoppingAvailable = bcadd($shoppingAvailable, $row['counted'], 20);
+                // The internal sort keys (the entry id, the counted
+                // amount) never reach the payload.
+                unset($row['id'], $row['counted']);
+                $shoppingOut[] = $row;
+            }
+            $covered = bcadd($available, $shoppingAvailable, 20);
+            $short = bccomp($product['needed'], $covered, 20) > 0
+                ? bcsub($product['needed'], $covered, 20)
                 : '0';
             if (bccomp($short, '0', 20) > 0) {
                 $withShortfall++;
@@ -296,9 +348,11 @@ final class MealPlan {
                 'stock_unit' => $product['stock_unit'],
                 'needed' => $product['needed'],
                 'available' => self::trimZeros($available),
+                'shopping_available' => self::trimZeros($shoppingAvailable),
                 'short' => self::trimZeros($short),
                 'entries' => $product['entries'],
                 'lots' => $lots,
+                'shopping' => $shoppingOut,
             ];
         }
 
@@ -307,13 +361,17 @@ final class MealPlan {
             ?: bccomp($b['needed'], $a['needed'], 20)
             ?: strcasecmp($a['name'], $b['name']) ?: strcmp($a['name'], $b['name']));
 
-        // The unit names the document displays: the stock units and the
-        // entry display units (the lots carry the parent's stock unit).
+        // The unit names the document displays: the stock units, the
+        // entry display units and the shopping rows' units (the lots
+        // carry the parent's stock unit).
         $unitNames = [];
         foreach ($products as $product) {
             $unitNames[] = $product['stock_unit'];
             foreach ($product['entries'] as $entry) {
                 $unitNames[] = $entry['unit'];
+            }
+            foreach ($product['shopping'] as $row) {
+                $unitNames[] = $row['unit'];
             }
         }
 
@@ -688,6 +746,94 @@ final class MealPlan {
             $entry['product'] = trim((string)($productsById[$rowProductId]['name'] ?? ''));
             $rows[] = $entry;
         }
+        return $rows;
+    }
+
+    /**
+     * A product's shopping-list rows (its own entries plus its active
+     * direct sub products' entries, the same sub product rule as the
+     * stock side) counted in the product's stock unit: a sub product's
+     * entry is converted through that sub product's resolved
+     * stock-unit → parent-stock-unit conversion (factor 1 when no
+     * conversion exists, as Grocy's stock_current) and quantized to
+     * the instance's decimal places. Grocy's own fulfillment view
+     * counts every entry — done (bought) entries included — so no
+     * entry is skipped for its state; rows of unknown products and
+     * rows without an amount never qualify. Each row is tagged with
+     * the product it comes from (empty for the product's own entries)
+     * and carries the amount Grocy's shopping list displays: the
+     * entry's own amount (in the entry product's stock unit)
+     * converted into the entry's display unit (the entry's qu_id —
+     * display only, Grocy defaults it to the product's purchase unit)
+     * through the resolved conversion, the raw amount in that unit
+     * when no conversion to it exists (an empty qu_id falls back to
+     * the entry product's stock unit). Sorted by the product name
+     * (the product's own entries first), then the list name, then the
+     * note, then the larger counted amount, then the entry id (the
+     * internal sort keys are dropped by the caller).
+     *
+     * @param array<int, array<string, mixed>> $shopping  /api/objects/shopping_list (all lists)
+     * @param array<string, mixed> $product       the product document from the summary
+     * @param array<string, array<string, mixed>> $productsById
+     * @param array<string, array<string, true>> $subsByParent
+     * @param array<string, array<string, string>> $factors
+     * @param array<string, string> $unitNames     unit id → name
+     * @param array<string, string> $listNames     list id → list name
+     * @return array<int, array{amount: string, unit: string, product: string, list: string, note: string, counted: string}>
+     */
+    private static function shoppingRows(
+        array $shopping,
+        array $product,
+        array $productsById,
+        array $subsByParent,
+        array $factors,
+        array $unitNames,
+        array $listNames,
+        int $amountDecimals,
+    ): array {
+        $productId = $product['id'];
+        $parentStockQu = (string)($productsById[$productId]['qu_id_stock'] ?? '');
+        $rows = [];
+        foreach ($shopping as $entry) {
+            $rowProductId = (string)($entry['product_id'] ?? '');
+            $amount = Decimal::parseQuantity($entry['amount'] ?? null);
+            if ($rowProductId === '' || $amount === null || bccomp($amount, '0', 20) <= 0) {
+                continue; // no amount (or a malformed row)
+            }
+            if ($rowProductId === $productId) {
+                $counted = self::quantize($amount, $amountDecimals);
+                $productLabel = '';
+            } elseif (isset($subsByParent[$productId][$rowProductId])) {
+                $factor = self::factorFor($factors, $rowProductId, (string)($productsById[$rowProductId]['qu_id_stock'] ?? ''), $parentStockQu);
+                $counted = self::quantize(Decimal::mul($amount, $factor === null ? '1' : $factor), $amountDecimals);
+                $productLabel = trim((string)($productsById[$rowProductId]['name'] ?? ''));
+            } else {
+                continue; // not the product's own entry nor an active sub product's
+            }
+            $quId = $entry['qu_id'] ?? null;
+            $quId = $quId === null ? '' : (string)$quId;
+            $rowStockQu = (string)($productsById[$rowProductId]['qu_id_stock'] ?? '');
+            $unitName = $unitNames[$quId] ?? $unitNames[$rowStockQu] ?? '';
+            $factor = $quId !== '' ? self::factorFor($factors, $rowProductId, $rowStockQu, $quId) : null;
+            $rows[] = [
+                'id' => (string)($entry['id'] ?? ''),
+                'amount' => $factor === null
+                    ? self::quantize($amount, $amountDecimals)
+                    : self::quantize(Decimal::mul($amount, $factor), $amountDecimals),
+                'unit' => $unitName,
+                'product' => $productLabel,
+                'list' => $listNames[(string)($entry['shopping_list_id'] ?? '')] ?? '',
+                'note' => trim((string)($entry['note'] ?? '')),
+                'counted' => $counted,
+            ];
+        }
+
+        usort($rows, static fn (array $a, array $b): int =>
+            strcasecmp($a['product'], $b['product']) ?: strcmp($a['product'], $b['product'])
+            ?: strcasecmp($a['list'], $b['list']) ?: strcmp($a['list'], $b['list'])
+            ?: strcasecmp($a['note'], $b['note']) ?: strcmp($a['note'], $b['note'])
+            ?: bccomp($b['counted'], $a['counted'], 20)
+            ?: strcmp($a['id'], $b['id']));
         return $rows;
     }
 

@@ -398,6 +398,43 @@ add_mp_entry "$(date_offset -1)"  product "$BUTTER_ID" 100 "" "" 0 "seed:mp butt
 add_mp_entry "$(date_offset 0)"   product "$APPLE_ID" 500 "" "" 1 "seed:mp apple done" "${UNIT_ID[g]}"        # done (consumed)
 add_mp_entry "$(date_offset 0)"   note    "" "" "" "" 0 "seed:mp note today" ""                 # note entry: no product
 
+# -- shopping list (meal plan screen: the entries count toward the need) ---
+# Grocy stores a shopping entry's amount in the entry's product's stock
+# unit (the entry's qu_id is a display unit only, defaulted to the
+# product's purchase unit). The entries count toward the meal plan's
+# needs the same way the sub products' stock does — done (bought)
+# entries included, as in Grocy's own fulfillment view. Idempotent by
+# note marker: pre-existing "seed:shop" entries are removed first.
+SHOP_LISTS_JSON="$(rest GET /api/objects/shopping_lists)"
+SEED_SHOP_LIST_ID="$(jq -r --arg n "Seed list" '.[] | select(.name == $n) | .id' <<<"$SHOP_LISTS_JSON")"
+if [ -z "$SEED_SHOP_LIST_ID" ]; then
+	SEED_SHOP_LIST_ID="$(rest POST /api/objects/shopping_lists '{"name":"Seed list"}' | jq -r '.created_object_id')"
+	echo "  created shopping list Seed list (id $SEED_SHOP_LIST_ID)"
+fi
+
+SHOP_JSON="$(rest GET /api/objects/shopping_list)"
+SEED_SHOP_IDS="$(jq -r '[.[] | select((.note // "") | startswith("seed:shop")) | .id] | .[]' <<<"$SHOP_JSON")"
+if [ -n "$SEED_SHOP_IDS" ]; then
+	while IFS= read -r id; do
+		rest DELETE "/api/objects/shopping_list/$id" >/dev/null
+	done <<<"$SEED_SHOP_IDS"
+	echo "  removed $(printf '%s' "$SEED_SHOP_IDS" | wc -l) pre-existing seed shopping list entries"
+fi
+
+add_shop_entry() {
+	# product, amount (in the product's stock unit), display unit, list,
+	# done, note.
+	local product="$1" amount="$2" qu="$3" list="$4" done="$5" note="$6"
+	rest POST /api/objects/shopping_list \
+		"{\"product_id\":$product,\"amount\":$amount,\"qu_id\":$qu,\"shopping_list_id\":$list,\"done\":$done,\"note\":\"$note\"}" >/dev/null
+	echo "  created shopping entry: $product $amount $note (list $list, done $done)"
+}
+add_shop_entry "$APPLE_ID" 500 "${UNIT_ID[g]}" 1 0 "seed:shop apple"
+add_shop_entry "$MILK_ID" 500 "${UNIT_ID[l]}" 1 0 "seed:shop milk"
+add_shop_entry "$BAGS_ID" 1 "${UNIT_ID[pack]}" "$SEED_SHOP_LIST_ID" 0 "seed:shop bags"
+add_shop_entry "$BUTTER_ID" 100 "${UNIT_ID[g]}" 1 1 "seed:shop butter"
+add_shop_entry "$EGG_ID" 3 "${UNIT_ID[pcs]}" 1 0 "seed:shop egg"
+
 # --- verification summary -------------------------------------------------------------
 echo "seed-grocy: seed complete — final state at $GROCY_HOST:"
 jq -r '.[] | "  unit       \(.id)\t\(.name) (plural: \(.name_plural // "<none>"))"' <<<"$(rest GET /api/objects/quantity_units)" | sort
@@ -415,4 +452,8 @@ jq -r '.[] | select(.id > 0) | "  recipe     \(.id)\t\(.name) (\(.base_servings)
 	<<<"$(rest GET /api/objects/recipes)" | sort
 jq -r '.[] | "  meal plan  \(.id)\t\(.day)\t\(.type) (done: \(.done), note: \(.note // "<none>"))"' \
 	<<<"$(rest GET /api/objects/meal_plan)" | sort
+jq -r '.[] | "  shopping   product \(.product_id)\t\(.amount) (qu \(.qu_id), list \(.shopping_list_id), done: \(.done), note: \(.note // "<none>"))"' \
+	<<<"$(rest GET /api/objects/shopping_list)" | sort
+jq -r '.[] | "  shopping l \(.id)\t\(.name)"' \
+	<<<"$(rest GET /api/objects/shopping_lists)" | sort
 echo "seed-grocy: done (API key: $GROCY_SEED_KEY)"

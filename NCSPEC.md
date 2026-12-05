@@ -30,7 +30,9 @@ The app has three screens, reached from the app's sidebar:
 - **Meal plan** (route `/meal-plan`): a read-only shopping view over
   Grocy's meal plan — every product required by the meal plan's entries
   in the next 15 days (today through +14), with each product's
-  remaining stock lots and the shortfall to shop for (§4.4);
+  remaining stock lots, its shopping-list entries, and the shortfall to
+  shop for (stock and the shopping list both count toward the need)
+  (§4.4);
 - **Bulk import** (route `/bulk-import`): the import surface — the app
   keeps a per-user **import queue**, a grid of rows with five columns
   (`Product`, `Quantity`, `Unit`, `Location`, `Note`), and transfers
@@ -423,7 +425,8 @@ Grocy but writes nothing), in the shape:
                          "g": "grams"},
                "products": [{
                  "id": "2", "name": "Milk", "stock_unit": "ml",
-                 "needed": "1500", "available": "750", "short": "750",
+                 "needed": "1500", "available": "750",
+                 "shopping_available": "500", "short": "250",
                  "entries": [{"day": "YYYY-MM-DD",
                               "source": "Oat porridge (2 servings)",
                               "note": "…", "amount": "1", "unit": "l"}],
@@ -432,12 +435,16 @@ Grocy but writes nothing), in the shape:
                            "location": "Fridge",
                            "note": "",
                            "purchased_date": "YYYY-MM-DD",
-                           "best_before_date": "YYYY-MM-DD"}]}]}}
+                           "best_before_date": "YYYY-MM-DD"}],
+                 "shopping": [{"amount": "0.5", "unit": "l",
+                               "product": "",
+                               "list": "Shopping list",
+                               "note": "\u2026"}]}]}}
 ```
 
 The `units` map carries the plural form of every unit name the
-document displays (the products' stock units and the entries' units),
-in first-appearance order. **Unit plural rule** — every "amount +
+document displays (the products' stock units, the entries' units and
+the shopping rows' units), in first-appearance order. **Unit plural rule** — every "amount +
 unit" display (the needed amounts, the entry amounts, the lot
 amounts, and the Overview's lot rows and expired lines) uses the
 unit's singular name when the displayed amount is exactly `"1"` and
@@ -449,9 +456,11 @@ bare amount — the unit is already stated in the needed clause).
 **The window** — the entries whose `day` is today through today + 14
 (15 days, both ends inclusive) contribute; plain `Y-m-d` comparison.
 
-**Storage semantics** — Grocy stores a recipe position's amount and a
-meal plan product entry's amount in the product's **stock unit**; the
-position's `qu_id` and the entry's `product_qu_id` are display units
+**Storage semantics** — Grocy stores a recipe position's amount, a
+meal plan product entry's amount and a shopping entry's amount in the
+product's **stock unit** (Grocy re-scales stored shopping entries when
+a product's stock unit changes); the position's `qu_id`, the entry's
+`product_qu_id` and the shopping entry's `qu_id` are display units
 only (Grocy's own forms convert the typed display value into the stock
 unit before saving, and its stock check compares the stock against the
 raw amount). The screen matches Grocy: every contributing entry counts
@@ -504,20 +513,47 @@ amount Grocy displays for that entry):
   is not used — Grocy's calendar card shows the raw amount with the
   stock unit name).
 
-`needed`, `available`, `short` and the lots are always in the
-product's stock unit.
+`needed`, `available`, `shopping_available` and `short` are always in
+the product's stock unit.
 
 Each product's document carries: the per-entry contributions
 (`entries`, each with `day`, `source` — "Meal plan" for direct entries,
 the recipe name plus the entry's servings for recipe entries — `note`,
 and `amount` + `unit` — the amount and unit Grocy displays for that
 entry — sorted by day, then source, then note, then the larger counted
-amount), and the stock side (`lots`: the product's
+amount), the stock side (`lots`: the product's
 remaining lots in its stock unit, soonest to expire first, the same rule
-and order as the Overview product search; `available`: their sum;
-`short`: `needed − available`, floored at 0 — the amount to shop for).
-Products are sorted for shopping: the larger shortfall first, then the
-larger need, then the name.
+and order as the Overview product search; `available`: their sum), and
+the shopping side (`shopping`: the product's shopping-list entries as
+rows — see below; `shopping_available`: their counted sum in the
+product's stock unit). The shortfall counts both sides:
+`short = needed − (available + shopping_available)`, floored at 0 —
+the amount still to shop for. Products are sorted for shopping: the
+larger shortfall first, then the larger need, then the name.
+
+**Shopping-list entries** — the screen fetches the instance's whole
+shopping list (all lists, `objects/shopping_list` + the list names from
+`objects/shopping_lists`) and, per product, lists the entries that
+count toward its need, the same way the sub products' stock does: the
+product's own entries as-is, plus its active direct sub products'
+entries converted into the parent's stock unit through the sub
+product's resolved stock-unit → parent-stock-unit conversion (factor 1
+when none exists — the same rule and fallback as the stock side; a sub
+product counts only while it and its parent are active, direct sub
+products only). Grocy's own fulfillment view counts every entry —
+done (bought) entries included — so no entry is skipped for its state;
+rows of unknown products and rows with an unparseable or non-positive
+amount never qualify. Each row carries `amount` + `unit` — the amount
+Grocy's shopping list displays: the entry's own amount (in the entry
+product's stock unit) converted into the entry's display unit
+(`qu_id`, display only — Grocy defaults it to the product's purchase
+unit) through the resolved conversion, the raw amount in that unit
+when no conversion to it exists (an empty `qu_id` falls back to the
+entry product's stock unit) — plus `product` (empty for the product's
+own entries, the sub product's name otherwise), `list` (the shopping
+list's name) and `note`. The rows are sorted by the product name (the
+product's own entries first), then the list name, then the note, then
+the larger counted amount, then the entry id.
 
 **Sub products** — the stock side is fetched through the per-product
 endpoint's `include_sub_products=true` parameter (Grocy ≥ 2.6; the app
@@ -536,28 +572,38 @@ the grandparent). Sub product lots carry the sub product's name
 **The screen** renders:
 
 - **Metric cards** — the number of products needed in the next 15
-  days (`products_total`) and the number that stock does not cover
-  (`products_with_shortfall` — the "to shop for" count);
+  days (`products_total`) and the number that stock and the shopping
+  list do not cover (`products_with_shortfall` — the "to shop for"
+  count, with that sub-text);
 - **One table** — no header row, one row per needed product: the
   name as plain cell text (a button that collapses the row — the rows
   are open by default) and the need as a single sentence: "<needed>
   <unit> needed" (the needed amount in the stock unit, its unit in
-  the right form — the plural rule above) and, while the product is
+  the right form — the plural rule above), while `shopping_available`
+  is non-zero a shopping-list clause ", <shopping_available>
+  <unit> on the shopping list" (the counted amount in the product's
+  stock unit, its unit in the right form), and, while the product is
   short, a shortfall clause ", <short> short" (the bare amount — the
   unit is already stated) in error red; a covered product has no
   shortfall clause. The name column takes the rest of the table's
   width: the sentence keeps its single line (it sizes its own
   column) and the name wraps to the remaining width;
 - **Row details** — each row carries a detail row below it (the name
-  button toggles it; the rows are open by default) holding two mini
+  button toggles it; the rows are open by default) holding three mini
   tables, stacked vertically: "Needed from the plan" (one row per
   entry: day, source — the note in quotes — and the amount with the
   unit Grocy displays for it; a position may show its display unit, and
-  a variable amount carries no unit) and "In stock" (one row per lot:
+  a variable amount carries no unit), "In stock" (one row per lot:
   product — the sub product's name for a sub product's lot, empty for
   the product's own lots — the amount, the location, the entry's note
   (a dash when it has none), the purchase date and the best-before
-  date; a product without lots shows "No lots in stock.");
+  date; a product without lots shows "No lots in stock.") and
+  "On the shopping list" (one row per counted shopping entry: product
+  — the sub product's name for a sub product's entry, empty for the
+  product's own entries — the amount with the unit Grocy displays for
+  it, the shopping list's name (a dash when it has none) and the
+  entry's note (a dash when it has none); a product without entries
+  shows "No entries on the shopping list.");
 - **Wrapping** — cell contents (product names, locations, notes,
   sources) wrap to the table width instead of stretching it; a name
   that carries no break opportunities breaks mid-name;

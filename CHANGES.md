@@ -5,6 +5,15 @@ Updated on every release (see `AGENTS.md` → Releasing).
 
 ## Unreleased
 
+The Meal plan screen now shows what is already on Grocy's shopping
+list: each product's row carries its shopping-list entries (its own,
+plus its sub products' — the same counting rule as the sub products'
+stock), and their amount counts toward the need, so the shortfall is
+what stock and the list together do not cover (done entries count
+too, as in Grocy's own fulfillment view). The need sentence gains a
+", N <unit> on the shopping list" clause while the list counts, and
+each opened row gains a third mini table, "On the shopping list".
+
 The page's top row (title + actions) no longer scrolls away. Each
 screen now renders its own `NcAppContent` with the screen name as
 `page-heading` (driving the document title, as in the Files app),
