@@ -20,6 +20,7 @@ use OCA\GrocyCompanion\Service\ImportState;
 use OCA\GrocyCompanion\Service\Importer;
 use OCA\GrocyCompanion\Service\QueueService;
 use OCA\GrocyCompanion\Service\RowPipeline;
+use OCA\GrocyCompanion\Service\Units;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http\DataResponse;
 use OCP\IRequest;
@@ -375,16 +376,21 @@ class GrocyController extends Controller {
             }
 
             $today = date('Y-m-d');
+            $overview = GrocyOverview::summarize(
+                $products,
+                $stock,
+                $chores,
+                $quantityUnits,
+                $today,
+            );
             return new DataResponse([
                 'status' => 'ok',
                 'today' => $today,
-                'overview' => GrocyOverview::summarize(
-                    $products,
-                    $stock,
-                    $chores,
+                'units' => Units::forms(
                     $quantityUnits,
-                    $today,
+                    array_column($overview['expired_products']['items'], 'unit')
                 ),
+                'overview' => $overview,
             ]);
         } catch (SetupException $e) {
             return new DataResponse(['status' => 'setup_error', 'message' => $e->getMessage()]);
@@ -440,7 +446,7 @@ class GrocyController extends Controller {
                 }
             }
             if ($productId === null) {
-                return new DataResponse(['status' => 'ok', 'product' => null]);
+                return new DataResponse(['status' => 'ok', 'units' => [], 'product' => null]);
             }
 
             // /stock/products/{id}/entries: the product's lots (the
@@ -458,9 +464,11 @@ class GrocyController extends Controller {
                 throw new SetupException('Grocy: /objects/locations did not return a list');
             }
 
+            $product = GrocyOverview::productLots($products, $entries, $quantityUnits, $locations, $name);
             return new DataResponse([
                 'status' => 'ok',
-                'product' => GrocyOverview::productLots($products, $entries, $quantityUnits, $locations, $name),
+                'units' => Units::forms($quantityUnits, $product === null ? [] : [$product['stock_unit']]),
+                'product' => $product,
             ]);
         } catch (SetupException $e) {
             return new DataResponse(['status' => 'setup_error', 'message' => $e->getMessage()]);
@@ -574,17 +582,27 @@ class GrocyController extends Controller {
 
             // The stock side, only for the products the window actually
             // needs (the same per-product endpoint the product search
-            // uses).
+            // uses, with the sub products' lots included — the
+            // screen's "have" counts them toward the parent's stock,
+            // as Grocy's own stock check does).
             $entries = [];
             foreach (array_unique(array_column($plan['products'], 'id')) as $productId) {
-                $lots = $grocy->get("stock/products/$productId/entries", 'Grocy');
+                $lots = $grocy->get("stock/products/$productId/entries?include_sub_products=true", 'Grocy');
                 if (!is_array($lots)) {
                     throw new SetupException('Grocy: /stock/products/' . $productId . '/entries did not return a list');
                 }
                 $entries[$productId] = $lots;
             }
 
-            $plan = MealPlan::attachLots($plan, $entries, $quantityUnits, $locations);
+            $plan = MealPlan::attachLots(
+                $plan,
+                $entries,
+                $products,
+                $quantityUnits,
+                $locations,
+                $conversions,
+                $amountDecimals,
+            );
             return new DataResponse([
                 'status' => 'ok',
                 'today' => $today,

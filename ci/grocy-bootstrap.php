@@ -37,7 +37,7 @@ function gi_find_datapath(): string
 
 function gi_find_app_root(): string
 {
-    foreach (['/app/www', '/grocy', '/usr/share/grocy'] as $candidate) {
+    foreach (['/app/www', '/grocy', '/usr/share/grocy', '/opt/grocy'] as $candidate) {
         if (file_exists($candidate . '/config-dist.php')) {
             return $candidate;
         }

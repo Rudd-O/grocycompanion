@@ -90,6 +90,13 @@ final class OverviewHttpTest extends FunctionalTestCase {
             $this->assertSame($unitNames[(string)($product['qu_id_stock'] ?? '')] ?? '', $item['unit']);
         }
 
+        // The units map carries the plural form of every unit name the
+        // document displays (here: the expired items' units).
+        $this->assertIsArray($json['units']);
+        foreach ($json['overview']['expired_products']['items'] as $item) {
+            $this->assertArrayHasKey($item['unit'], $json['units'], "units map covers the expired item's unit: {$item['unit']}");
+        }
+
         // --- chores due ---
         [$status, $chores] = $this->grocy('GET', 'chores');
         $this->assertSame(200, $status);
@@ -133,6 +140,7 @@ final class OverviewHttpTest extends FunctionalTestCase {
         $this->assertSame('g', $json['product']['stock_unit']);
         $this->assertTrue($json['product']['in_stock']);
         $this->assertNotEmpty($json['product']['lots']);
+        $this->assertSame(['g' => 'grams'], $json['units'], 'the units map carries the plural form of the product\'s stock unit');
 
         // Every lot carries the exact amount, the unit name, the
         // location, and the two dates.
@@ -181,6 +189,7 @@ final class OverviewHttpTest extends FunctionalTestCase {
         $this->assertSame('Egg', $json['product']['name']);
         $this->assertFalse($json['product']['in_stock']);
         $this->assertSame([], $json['product']['lots']);
+        $this->assertSame(['pcs' => 'pieces'], $json['units']);
     }
 
     public function test_product_unknown_name_returns_null(): void {
@@ -191,6 +200,7 @@ final class OverviewHttpTest extends FunctionalTestCase {
         $this->assertSame(200, $resp['status']);
         $this->assertSame('ok', $resp['json']['status']);
         $this->assertNull($resp['json']['product']);
+        $this->assertSame([], $resp['json']['units']);
     }
 
     public function test_product_requires_a_name(): void {

@@ -2,24 +2,37 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later */
 
 .grocycompanion {
-	padding: 16px 24px 24px;
+	padding: 8px 24px 24px;
 	max-width: 1100px;
 	margin: 0 auto;
 }
 
+/* The top row, laid out like the Files app's: the sidebar toggle
+   (rendered by the app navigation, positioned at the top-left of the
+   content) gets the first 50 px, then the page heading, then the
+   right-aligned actions on the row. */
 .grocycompanion__header {
 	display: flex;
-	align-items: flex-end;
+	align-items: center;
 	justify-content: space-between;
 	gap: 16px;
-	flex-wrap: wrap;
-	margin-bottom: 16px;
+	padding-left: 26px; /* 24 px (container) + 26 = 50 px from the content edge */
+	margin-bottom: 8px;
+}
+
+/* The heading sits on the row itself (the Files "All files" crumb):
+   one line, medium weight, body size, centered on the row's 34 px
+   buttons. Descriptive copy (the subtitle) is body copy below the
+   row, not part of the heading. */
+.grocycompanion__header h2 {
+	margin: 0;
+	font-size: 15px;
+	font-weight: 500;
 }
 
 .grocycompanion__subtitle {
-	margin: 4px 0 0;
+	margin: 0 0 16px;
 	color: var(--color-text-maxcontrast);
-	opacity: 0.7;
 }
 
 .grocycompanion__actions {
@@ -52,16 +65,12 @@
 	margin: 4px 0;
 }
 
-.grocycompanion__needs-config-fallback {
-	opacity: 0.75;
-}
-
 .grocycompanion__import-in-progress {
 	margin-bottom: 16px;
 	padding: 12px 16px;
 	max-width: 640px;
 	background: var(--color-background-dark);
-	border-inline-start: 3px solid var(--color-warning, #ee2a76);
+	border-inline-start: 3px solid var(--color-element-warning, var(--color-warning, #ee2a76));
 	border-radius: var(--border-radius-large);
 }
 
@@ -80,7 +89,7 @@
 }
 
 .grocycompanion__progress-bar--failed .grocycompanion__progress-bar-fill {
-	background: var(--color-error);
+	background: var(--color-element-error, var(--color-error));
 }
 
 .grocycompanion__progress-rows {
@@ -113,12 +122,12 @@
 
 .grocycompanion__progress-row--imported .grocycompanion__progress-state,
 .grocycompanion__progress-row--deleted .grocycompanion__progress-state {
-	color: var(--color-success);
+	color: var(--color-success-text, var(--color-success));
 }
 
 .grocycompanion__progress-row--import_failed .grocycompanion__progress-state,
 .grocycompanion__progress-row--delete_failed .grocycompanion__progress-state {
-	color: var(--color-error);
+	color: var(--color-error-text, var(--color-error));
 }
 
 .grocycompanion__progress-line {
@@ -133,25 +142,22 @@
 	flex: 0 0 auto;
 	white-space: nowrap;
 	font-size: 0.9em;
-	opacity: 0.75;
 }
 
 .grocycompanion__progress-row--imported .grocycompanion__progress-status,
 .grocycompanion__progress-row--deleted .grocycompanion__progress-status {
-	color: var(--color-success);
-	opacity: 1;
+	color: var(--color-success-text, var(--color-success));
 }
 
 .grocycompanion__progress-row--import_failed .grocycompanion__progress-status,
 .grocycompanion__progress-row--delete_failed .grocycompanion__progress-status {
-	color: var(--color-error);
-	opacity: 1;
+	color: var(--color-error-text, var(--color-error));
 }
 
 .grocycompanion__progress-error {
 	flex-basis: 100%;
 	margin-top: 2px;
-	color: var(--color-error);
+	color: var(--color-error-text, var(--color-error));
 	font-size: 0.9em;
 }
 
@@ -196,19 +202,14 @@
 .grocycompanion__settings-help-note {
 	margin-top: 8px;
 	color: var(--color-text-maxcontrast);
-	opacity: 0.75;
 }
 
 .grocycompanion__config-ok {
-	color: var(--color-success);
+	color: var(--color-success-text, var(--color-success));
 }
 
 .grocycompanion__config-error {
-	color: var(--color-error);
-}
-
-.grocycompanion__spinner {
-	margin-right: 8px;
+	color: var(--color-error-text, var(--color-error));
 }
 
 .grocycompanion__requests-toggle {
@@ -255,7 +256,6 @@
 
 .grocycompanion__request-note {
 	color: var(--color-text-maxcontrast);
-	opacity: 0.7;
 	font-family: inherit;
 	white-space: normal;
 }
@@ -334,7 +334,6 @@
 .grocycompanion__metric-sub {
 	font-size: 13px;
 	color: var(--color-text-maxcontrast);
-	opacity: 0.7;
 }
 
 .grocycompanion__overview-list {
@@ -364,7 +363,6 @@
 .grocycompanion__overview-detail {
 	font-size: 13px;
 	color: var(--color-text-maxcontrast);
-	opacity: 0.75;
 	white-space: nowrap;
 }
 
@@ -375,7 +373,6 @@
 	background: var(--color-background-dark);
 	border-radius: var(--border-radius-large);
 	color: var(--color-text-maxcontrast);
-	opacity: 0.75;
 }
 
 .grocycompanion__banner {
@@ -448,7 +445,6 @@
 	max-width: 720px;
 	font-size: 13px;
 	color: var(--color-text-maxcontrast);
-	opacity: 0.7;
 }
 
 .grocycompanion__product-result {
@@ -464,7 +460,6 @@
 	font-size: 13px;
 	font-weight: 400;
 	color: var(--color-text-maxcontrast);
-	opacity: 0.7;
 }
 
 .grocycompanion__product-notinstock {
@@ -473,7 +468,6 @@
 	background: var(--color-background-dark);
 	border-radius: var(--border-radius-large);
 	color: var(--color-text-maxcontrast);
-	opacity: 0.75;
 }
 
 /* Product search result: the lot list in the Nextcloud Files table
@@ -541,161 +535,276 @@
 
 /* --- Meal plan screen ------------------------------------------------------ */
 
-.grocycompanion__mealplan-product {
-	margin-top: 16px;
-	padding: 16px;
+/* --- Meal plan table ---------------------------------------------------- */
+
+/* The filter above the table: a plain checkbox, secondary text. */
+.grocycompanion__mealplan-filter {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	margin-top: 12px;
+	font-size: 14px;
+	color: var(--color-text-maxcontrast);
+	cursor: pointer;
+}
+
+/* One table carries the whole screen: no header row, one row per
+   product — the name, and the need as a single sentence. The name
+   column (auto layout, width: 100% on its cell) takes whatever the
+   need sentence leaves on one line; white-space: normal overrides
+   the core table rule (nowrap) so long product names wrap. */
+.grocycompanion__mealplan-table {
+	width: 100%;
 	max-width: 900px;
+	margin-top: 12px;
+	border-collapse: separate;
+	border-spacing: 0;
 	background: var(--color-main-background);
 	border: 1px solid var(--color-border);
 	border-radius: var(--border-radius-large);
-}
-
-.grocycompanion__mealplan-head {
-	display: flex;
-	align-items: baseline;
-	justify-content: space-between;
-	gap: 16px;
-	flex-wrap: wrap;
-}
-
-.grocycompanion__mealplan-name {
-	margin: 0;
-}
-
-.grocycompanion__mealplan-numbers {
-	display: flex;
-	gap: 4px;
-	font-size: 15px;
-	white-space: nowrap;
-}
-
-.grocycompanion__mealplan-needed {
-	font-weight: 600;
-}
-
-.grocycompanion__mealplan-available {
-	color: var(--color-text-maxcontrast);
-	opacity: 0.75;
-}
-
-/* The shortfall (the amount to shop for) is the one number that earns
-   a highlight. */
-.grocycompanion__mealplan-short {
-	font-weight: 600;
-	color: var(--color-error);
-}
-
-/* Fluid track minimums: both columns must be able to shrink with the
-   card (fixed 240px/320px minimums overflowed it between ~720px and
-   ~1100px viewports, the entries column spilling into the lots column). */
-.grocycompanion__mealplan-cols {
-	display: grid;
-	grid-template-columns: minmax(140px, 1fr) minmax(180px, 1.2fr);
-	gap: 24px;
-	margin-top: 12px;
-}
-
-@media (max-width: 720px) {
-	.grocycompanion__mealplan-cols {
-		grid-template-columns: 1fr;
-	}
-}
-
-.grocycompanion__mealplan-cols h4 {
-	margin: 0 0 4px;
-	font-size: 14px;
-	color: var(--color-text-maxcontrast);
-	opacity: 0.85;
-}
-
-.grocycompanion__mealplan-entries {
-	margin: 0;
-	padding: 0;
-	list-style: none;
-	display: flex;
-	flex-direction: column;
-	gap: 2px;
-}
-
-.grocycompanion__mealplan-entries li {
-	padding: 4px 0;
-	border-bottom: 1px solid var(--color-border);
-}
-
-.grocycompanion__mealplan-entry-row {
-	display: flex;
-	align-items: baseline;
-	justify-content: space-between;
-	gap: 16px;
-	flex-wrap: wrap;
-}
-
-/* Informational line under an entry whose amount has no conversion
-   into the stock unit (not counted in the need). */
-.grocycompanion__mealplan-entry-flag {
-	margin: 2px 0 0;
-	font-size: 13px;
-	color: var(--color-warning);
-}
-
-.grocycompanion__mealplan-entries li:last-child {
-	border-bottom: 0;
-}
-
-.grocycompanion__mealplan-entry-amount {
-	white-space: nowrap;
-}
-
-/* The entry detail wraps inside its column (the shared
-   overview-detail style is single-line; as a flex item it refused to
-   shrink and pushed the amount out of the column). */
-.grocycompanion__mealplan-entries .grocycompanion__overview-detail {
-	min-width: 0;
+	overflow: hidden;
 	white-space: normal;
 }
 
-/* The stock breakdown: one multi-line row per lot — the amount and
-   where it sits, then the purchase and best-before dates. */
-.grocycompanion__mealplan-lots {
+/* The name column takes the rest of the table; the need sentence
+   keeps its line and sizes its own column. */
+.grocycompanion__mealplan-table > tbody > tr > td:first-child {
+	width: 100%;
+}
+
+/* The main table's own cells (scoped: the nested mini tables style
+   themselves). */
+.grocycompanion__mealplan-table > tbody > tr > td {
+	padding: 10px 16px;
+	border-bottom: 1px solid var(--color-border);
+	font-size: 14px;
+	text-align: left;
+}
+
+/* The need cell never wraps in the table (the name column gives it
+   the line it needs); it wraps again in the card layout below. */
+.grocycompanion__mealplan-summary {
+	white-space: nowrap;
+}
+
+.grocycompanion__mealplan-row:hover {
+	background: var(--color-background-hover, var(--color-background-dark));
+}
+
+/* The product name is a plain text button (it opens the row) — no
+   heading: the table, not the document flow, carries the structure. */
+.grocycompanion__mealplan-name {
+	display: inline-block;
 	margin: 0;
 	padding: 0;
-	list-style: none;
-	display: flex;
-	flex-direction: column;
-	gap: 2px;
+	border: 0;
+	background: none;
+	font: inherit;
+	font-weight: 600;
+	color: var(--color-main-text);
+	cursor: pointer;
+	text-align: left;
+	overflow-wrap: anywhere;
+	max-width: 100%;
 }
 
-.grocycompanion__mealplan-lots li {
+.grocycompanion__mealplan-name-chevron {
+	display: inline-block;
+	margin-right: 8px;
+	font-weight: 400;
+	color: var(--color-text-maxcontrast);
+}
+
+.grocycompanion__mealplan-row.is-open .grocycompanion__mealplan-name-chevron {
+	transform: rotate(90deg);
+}
+
+/* The shortfall clause (" , X short") is the one number that earns a
+   highlight; it is only present while the product is short. */
+.grocycompanion__mealplan-row .is-short {
+	font-weight: 600;
+	color: var(--color-error-text, var(--color-error));
+}
+
+/* The opened row: the plan's entries and the stock lots as two mini
+   tables, stacked vertically (never side by side). */
+.grocycompanion__mealplan-detail > td {
+	padding: 12px 16px 16px;
+}
+
+.grocycompanion__mealplan-detail-cols {
+	display: grid;
+	grid-template-columns: 1fr;
+	gap: 16px;
+}
+
+.grocycompanion__mealplan-mini {
+	width: auto;
+	max-width: 100%;
+	border-collapse: collapse;
+	/* as a grid item, an unbreakable name in a cell would otherwise
+	   stretch the column past the available width */
+	min-width: 0;
+	/* the core table rule (white-space: nowrap) would apply to this
+	   table itself and stop the cells from wrapping long names */
+	white-space: normal;
+}
+
+.grocycompanion__mealplan-mini caption {
+	caption-side: top;
+	text-align: left;
 	padding: 4px 0;
-	border-bottom: 1px solid var(--color-border);
+	font-size: 13px;
+	font-weight: 600;
+	color: var(--color-text-maxcontrast);
 }
 
-.grocycompanion__mealplan-lots li:last-child {
+.grocycompanion__mealplan-mini th,
+.grocycompanion__mealplan-mini td {
+	padding: 6px 8px;
+	border-bottom: 1px solid var(--color-border);
+	font-size: 13px;
+	text-align: left;
+	/* product and location names are arbitrary strings (long in real
+	   data): let them wrap instead of stretching the table */
+	overflow-wrap: anywhere;
+}
+
+.grocycompanion__mealplan-mini th,
+.grocycompanion__mealplan-mini .day {
+	color: var(--color-text-maxcontrast);
+}
+
+.grocycompanion__mealplan-mini tbody tr:last-child td {
 	border-bottom: 0;
 }
 
-.grocycompanion__mealplan-lot-line {
-	display: flex;
-	align-items: baseline;
-	gap: 8px;
-	flex-wrap: wrap;
+.grocycompanion__mealplan-mini .num {
+	text-align: right;
 }
 
-.grocycompanion__mealplan-lot-amount {
-	font-size: 14px;
-}
-
-.grocycompanion__mealplan-lot-location,
-.grocycompanion__mealplan-lot-dates {
-	font-size: 13px;
+.grocycompanion__mealplan-mini tr.empty td {
 	color: var(--color-text-maxcontrast);
-	opacity: 0.75;
 }
 
-.grocycompanion__mealplan-lot-dates {
-	display: flex;
-	gap: 8px;
-	flex-wrap: wrap;
+/* Narrow screens: the table stacks — each product becomes a card (the
+   name on its own line, the need sentence below it, the detail last);
+   the mini tables keep their table layout. */
+@media (max-width: 720px) {
+	.grocycompanion__mealplan-table {
+		border: 0;
+		border-radius: 0;
+		background: none;
+		overflow: visible;
+	}
+
+	.grocycompanion__mealplan-table,
+	.grocycompanion__mealplan-table > tbody,
+	.grocycompanion__mealplan-table > tbody > tr {
+		display: block;
+		width: 100%;
+	}
+
+	.grocycompanion__mealplan-row {
+		margin-top: 12px;
+		padding: 12px 16px;
+		border: 1px solid var(--color-border);
+		border-radius: var(--border-radius-large);
+		background: var(--color-main-background);
+	}
+
+	.grocycompanion__mealplan-row:hover {
+		background: var(--color-main-background);
+	}
+
+	.grocycompanion__mealplan-table > tbody > tr > td {
+		display: block;
+		width: 100%;
+		padding: 4px 0;
+		border-bottom: 0;
+	}
+
+	.grocycompanion__mealplan-detail > td {
+		padding: 4px 0 12px;
+	}
+
+	/* In the card the sentence can wrap again (the line it keeps in
+	   the table is the desktop width's, not the card's). */
+	.grocycompanion__mealplan-summary {
+		white-space: normal;
+		overflow-wrap: anywhere;
+	}
+
+	/* The two mini tables are stacked already; a block container keeps
+	   the tables constrained to the card (a grid item's automatic
+	   minimum width would let an unbreakable name stretch the column). */
+	.grocycompanion__mealplan-detail-cols {
+		display: block;
+	}
+
+	/* The mini tables restack into vertical cards: the header row is
+	   hidden, each row becomes a card, and the cells become label /
+	   value lines (the labels from the data-labels). The table stays a
+	   table (block-ifying it orphans the row group); the fixed layout
+	   pins it to the width, so an unbreakable name can't stretch it
+	   past the card. */
+	.grocycompanion__mealplan-mini {
+		width: 100%;
+		table-layout: fixed;
+	}
+
+	.grocycompanion__mealplan-mini thead {
+		display: none;
+	}
+
+	.grocycompanion__mealplan-mini tbody tr {
+		display: block;
+		width: 100%;
+		margin-top: 8px;
+		padding: 8px 12px;
+		border: 1px solid var(--color-border);
+		border-radius: var(--border-radius-large);
+		background: var(--color-main-background);
+	}
+
+	/* The empty-lot line is a plain dim line, not a card. */
+	.grocycompanion__mealplan-mini tbody tr.empty {
+		margin-top: 4px;
+		padding: 0;
+		border: 0;
+		background: none;
+	}
+
+	/* The cells are label / value lines: the label floats at the start
+	   of the line, the value text fills in and wraps (a flex row would
+	   not wrap its value on narrow widths). */
+	.grocycompanion__mealplan-mini tbody td {
+		display: block;
+		width: 100%;
+		box-sizing: border-box;
+		padding: 3px 0;
+		border-bottom: 0;
+	}
+
+	.grocycompanion__mealplan-mini tbody td::before {
+		content: attr(data-label);
+		float: left;
+		margin-right: 16px;
+		font-size: 13px;
+		color: var(--color-text-maxcontrast);
+	}
+
+	/* Cells without a label (the empty-lot line) have no label box. */
+	.grocycompanion__mealplan-mini tbody td:not([data-label])::before {
+		content: none;
+	}
+
+	/* The identity cell (the day, the product name) reads as the card
+	   title. */
+	.grocycompanion__mealplan-mini tbody tr > td:first-child {
+		font-weight: 600;
+		color: var(--color-main-text);
+	}
 }
 
 /* --- Import queue grid ---------------------------------------------------- */
@@ -713,12 +822,10 @@
 .grocycompanion__save-state {
 	font-size: 13px;
 	color: var(--color-text-maxcontrast);
-	opacity: 0.7;
 }
 
 .grocycompanion__save-state--error {
-	color: var(--color-error);
-	opacity: 1;
+	color: var(--color-error-text, var(--color-error));
 }
 
 .grocycompanion__reference-error,
@@ -726,7 +833,6 @@
 	margin: 8px 0 0;
 	font-size: 13px;
 	color: var(--color-text-maxcontrast);
-	opacity: 0.7;
 }
 
 .grocycompanion__grid {
@@ -746,7 +852,6 @@
 	font-size: 12px;
 	font-weight: 600;
 	color: var(--color-text-maxcontrast);
-	opacity: 0.7;
 	padding: 2px 8px 0;
 }
 

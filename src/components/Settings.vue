@@ -54,9 +54,10 @@ async function save() {
 				helper-text="Create a key in Grocy under Settings → Manage API keys with Grocy REST API access. It is stored on the server only and never shown to you again."
 				:disabled="saving" />
 			<div class="grocycompanion__settings-actions">
-				<NcButton type="primary" :disabled="saving" @click="save">
-					<NcLoadingIcon v-if="saving" :size="20" class="grocycompanion__spinner" />
-					{{ saving ? 'Saving…' : 'Save settings' }}
+				<NcButton variant="primary" :disabled="saving" @click="save">
+					<template #icon>
+						<NcLoadingIcon v-if="saving" :size="20" />
+					</template>{{ saving ? 'Saving…' : 'Save settings' }}
 				</NcButton>
 				<span v-if="feedback === 'ok'" class="grocycompanion__config-ok">Saved.</span>
 				<span v-else-if="feedback" class="grocycompanion__config-error">{{ feedback }}</span>

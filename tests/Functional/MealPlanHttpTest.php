@@ -22,6 +22,7 @@ use OCA\GrocyCompanion\Service\MealPlan;
 require_once __DIR__ . '/../../lib/Exception/SetupException.php';
 require_once __DIR__ . '/../../lib/Service/Decimal.php';
 require_once __DIR__ . '/../../lib/Service/MealPlan.php';
+require_once __DIR__ . '/../../lib/Service/Units.php';
 
 final class MealPlanHttpTest extends FunctionalTestCase {
     public function test_meal_plan_requires_configuration(): void {
@@ -87,11 +88,11 @@ final class MealPlanHttpTest extends FunctionalTestCase {
         );
         $stock = [];
         foreach (array_unique(array_column($summary['products'], 'id')) as $productId) {
-            [$status, $entries] = $this->grocy('GET', "stock/products/$productId/entries");
+            [$status, $entries] = $this->grocy('GET', "stock/products/$productId/entries?include_sub_products=true");
             $this->assertSame(200, $status);
             $stock[$productId] = $entries;
         }
-        $expected = MealPlan::attachLots($summary, $stock, $units, $locations);
+        $expected = MealPlan::attachLots($summary, $stock, $products, $units, $locations, $conversions, $amountDecimals);
         $this->assertSame($expected, $json['meal_plan'], 'the meal plan document matches the host-side recompute');
 
         // Structural checks (clearer failure messages than the whole-array
@@ -109,7 +110,9 @@ final class MealPlanHttpTest extends FunctionalTestCase {
             foreach ($product['lots'] as $lot) {
                 $this->assertIsString($lot['amount']);
                 $this->assertIsString($lot['unit']);
+                $this->assertIsString($lot['product']);
                 $this->assertIsString($lot['location']);
+                $this->assertIsString($lot['note']);
                 $sum = bcadd($sum, $lot['amount'], 20);
             }
             $this->assertSame(0, bccomp($sum, $product['available'], 20), "lots sum to the available total ({$product['name']})");
@@ -117,7 +120,6 @@ final class MealPlanHttpTest extends FunctionalTestCase {
                 foreach (['day', 'source', 'note', 'amount', 'unit'] as $field) {
                     $this->assertIsString($entry[$field]);
                 }
-                $this->assertIsBool($entry['converted']);
                 $this->assertMatchesRegularExpression('/^\d+(\.\d+)?$/', $entry['amount']);
             }
         }
@@ -128,13 +130,52 @@ final class MealPlanHttpTest extends FunctionalTestCase {
         // 15 days are echoed.
         $this->assertSame(15, $json['meal_plan']['window_days']);
         $names = array_map(static fn (array $p) => $p['name'], $json['meal_plan']['products']);
-        foreach (['Apple', 'Milk', 'Butter', 'Dried mushrooms'] as $seedName) {
+        foreach (['Apple', 'Milk', 'Butter', 'Dried mushrooms', 'Waxy potatoes'] as $seedName) {
             $this->assertContains($seedName, $names, "seeded needed product missing: $seedName");
         }
 
-        // The seed's Dried mushrooms position (1 cup, a unit without a
-        // conversion into the product's stock unit pack) is reported
-        // informationally: listed, flagged, not counted in the need.
+        // The units map covers every unit name the document displays
+        // (the stock units and the entry display units), in
+        // first-appearance order — the client picks the singular / plural
+        // form per displayed amount from it.
+        $shownUnits = [];
+        foreach ($json['meal_plan']['products'] as $product) {
+            $shownUnits[$product['stock_unit']] = true;
+            foreach ($product['entries'] as $entry) {
+                $shownUnits[$entry['unit']] = true;
+            }
+        }
+        $this->assertEquals(array_keys($shownUnits), array_keys($json['meal_plan']['units']), 'units: covers the displayed unit names, first-appearance order');
+        foreach ($json['meal_plan']['units'] as $plural) {
+            $this->assertIsString($plural);
+            $this->assertNotSame('', $plural);
+        }
+
+        // The seed's Waxy potatoes: no own stock, but two active sub
+        // products are stocked — 300 g in the parent's unit and 1 pack ×
+        // 500 g through the sub product's own conversion — so the
+        // sub products' stock counts toward the parent (as in Grocy's
+        // stock_current), and the sub product's lots carry the sub
+        // product's name.
+        $potatoes = null;
+        foreach ($json['meal_plan']['products'] as $product) {
+            if ($product['name'] === 'Waxy potatoes') {
+                $potatoes = $product;
+            }
+        }
+        $this->assertNotNull($potatoes, 'the seeded Waxy potatoes product is listed');
+        $this->assertSame('900', $potatoes['needed']);
+        $this->assertSame('800', $potatoes['available'], "the sub products' stock, converted into the parent's unit");
+        $this->assertSame('100', $potatoes['short']);
+        $this->assertCount(2, $potatoes['lots'], "the two active sub products' lots");
+        $lotNames = array_map(static fn (array $lot) => $lot['product'], $potatoes['lots']);
+        $this->assertContains('Ratte potatoes', $lotNames, "the sub product's name on its lot");
+        $this->assertContains('Potato bags 500g', $lotNames, "the converted sub product's name on its lot");
+
+        // The seed's Dried mushrooms position: 1 pack (the product's
+        // stock unit) per 2 base servings, display unit cup (no
+        // pack→cup conversion): counted in the need, shown as "1 cup" —
+        // the way Grocy's recipe page shows it.
         $mushrooms = null;
         foreach ($json['meal_plan']['products'] as $product) {
             if ($product['name'] === 'Dried mushrooms') {
@@ -143,10 +184,11 @@ final class MealPlanHttpTest extends FunctionalTestCase {
         }
         $this->assertNotNull($mushrooms, 'the seeded Dried mushrooms product is listed');
         $this->assertSame('pack', $mushrooms['stock_unit']);
-        $this->assertSame('0', $mushrooms['needed'], 'the unconvertible amount is not counted in the need');
+        $this->assertSame('1', $mushrooms['needed'], 'the position is counted in the stock unit');
+        $this->assertSame('1', $mushrooms['short'], 'no stock for the mushrooms: the whole need is the shortfall');
         $this->assertNotEmpty($mushrooms['entries']);
         foreach ($mushrooms['entries'] as $entry) {
-            $this->assertFalse($entry['converted']);
+            $this->assertSame('1', $entry['amount']);
             $this->assertSame('cup', $entry['unit']);
         }
     }

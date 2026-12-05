@@ -25,6 +25,12 @@ async function overview(page: Page): Promise<any> {
 	return body
 }
 
+/** The unit form the payload's units map picks for an amount (exactly
+ * "1" is singular, everything else the plural form). */
+function unitForm(amount: string, unit: string, units: Record<string, string> = {}): string {
+	return amount === '1' ? unit : (units[unit] ?? unit)
+}
+
 test.describe('overview screen', () => {
 	test.beforeEach(async ({ page }) => {
 		await requireStack()
@@ -36,7 +42,7 @@ test.describe('overview screen', () => {
 		const data = await overview(page)
 		await page.goto('/apps/grocycompanion/', { waitUntil: 'load' })
 
-		await expect(page.locator('.grocycompanion__title h2')).toHaveText('Overview')
+		await expect(page.locator('.grocycompanion__header h2')).toHaveText('Overview')
 
 		// The metric cards show the API's numbers (the label is matched
 		// exactly — 'Products' must not pick up 'Expired products').
@@ -55,11 +61,20 @@ test.describe('overview screen', () => {
 		await expect(metric('Expired products')).toHaveText(String(data.overview.expired_products.total))
 		await expect(metric('Chores due')).toHaveText(String(data.overview.due_chores.total))
 
-		// The detail lists carry the API's items (names).
+		// The detail lists carry the API's items (names). The expired
+		// item's detail shows the remaining amount with its unit in
+		// the plural form (from the payload's units map).
 		for (const item of data.overview.expired_products.items) {
-			await expect(
-				page.locator('.grocycompanion__overview-list').first().filter({ hasText: item.name }),
-			).toBeVisible()
+			const li = page
+				.locator('.grocycompanion__overview-list')
+				.first()
+				.filter({ hasText: item.name })
+			await expect(li).toBeVisible()
+			if (item.unit !== '') {
+				await expect(li).toContainText(
+					`· ${item.amount} ${unitForm(item.amount, item.unit, data.units ?? {})} left`,
+				)
+			}
 		}
 		for (const item of data.overview.due_chores.items) {
 			await expect(
@@ -71,9 +86,10 @@ test.describe('overview screen', () => {
 	test('the seeded stack shows one expired product and two chores due', async ({ page }) => {
 		await page.goto('/apps/grocycompanion/', { waitUntil: 'load' })
 		// First metric card = Products; its number is the in-stock count
-		// (the seed stocks Apple and Milk only; Egg, Butter and Dried
-		// mushrooms have none).
-		await expect(page.locator('.grocycompanion__metric-value').first()).toHaveText('2', {
+		// (the seed stocks Apple, Milk, and the two Waxy potatoes sub
+		// products; Egg, Butter, Dried mushrooms and the Waxy parent
+		// itself have none).
+		await expect(page.locator('.grocycompanion__metric-value').first()).toHaveText('4', {
 			timeout: 20_000,
 		})
 		// Apple carries an expired lot (seeded 14 days past its best
@@ -94,15 +110,15 @@ test.describe('overview screen', () => {
 
 	test('the sidebar switches between the two screens', async ({ page }) => {
 		await page.goto('/apps/grocycompanion/', { waitUntil: 'load' })
-		await expect(page.locator('.grocycompanion__title h2')).toHaveText('Overview')
+		await expect(page.locator('.grocycompanion__header h2')).toHaveText('Overview')
 
 		await page.getByRole('link', { name: 'Bulk import' }).click()
 		await page.waitForURL(/bulk-import/)
-		await expect(page.locator('.grocycompanion__title h2')).toHaveText('Bulk import')
+		await expect(page.locator('.grocycompanion__header h2')).toHaveText('Bulk import')
 
 		await page.getByRole('link', { name: 'Overview' }).click()
 		await page.waitForURL(/\/apps\/grocycompanion\/$/)
-		await expect(page.locator('.grocycompanion__title h2')).toHaveText('Overview')
+		await expect(page.locator('.grocycompanion__header h2')).toHaveText('Overview')
 	})
 
 	test('shows the needs-config state without a Grocy URL', async ({ page }) => {
@@ -123,9 +139,10 @@ test.describe('overview screen', () => {
 	test('the search autocompletes and lists the product lots', async ({ page }) => {
 		await page.goto('/apps/grocycompanion/', { waitUntil: 'load' })
 		// First metric card = Products; its number is the in-stock count
-		// (the seed stocks Apple and Milk only; Egg, Butter and Dried
-		// mushrooms have none).
-		await expect(page.locator('.grocycompanion__metric-value').first()).toHaveText('2', {
+		// (the seed stocks Apple, Milk, and the two Waxy potatoes sub
+		// products; Egg, Butter, Dried mushrooms and the Waxy parent
+		// itself have none).
+		await expect(page.locator('.grocycompanion__metric-value').first()).toHaveText('4', {
 			timeout: 20_000,
 		})
 
@@ -133,7 +150,8 @@ test.describe('overview screen', () => {
 		// import specs may have added Apple lots on this stack.
 		const res = await page.request.get(`${BASE_URL}/apps/grocycompanion/product?name=Apple`)
 		expect(res.status()).toBe(200)
-		const product = (await res.json()).product
+		const body = (await res.json())
+		const product = body.product
 
 		const input = page.locator('.grocycompanion__search-input')
 		await input.fill('App')
@@ -158,7 +176,11 @@ test.describe('overview screen', () => {
 		const lots = result.locator('.grocycompanion__overview-list li')
 		await expect(lots).toHaveCount(product.lots.length)
 		const first = lots.first()
-		await expect(first).toContainText(`${product.lots[0].amount} ${product.lots[0].unit}`)
+		// The amount with its unit in the right form (from the
+		// response's units map — exactly "1" is singular).
+		await expect(first.locator('.grocycompanion__lot-name')).toHaveText(
+			`${product.lots[0].amount} ${unitForm(product.lots[0].amount, product.lots[0].unit, body.units ?? {})}`,
+		)
 		// The row carries the lot's dates, and its location (when set).
 		await expect(first).toContainText(product.lots[0].purchased_date)
 		await expect(first).toContainText(product.lots[0].best_before_date)
@@ -170,9 +192,10 @@ test.describe('overview screen', () => {
 	test('the search shows "not in stock" for a product without lots', async ({ page }) => {
 		await page.goto('/apps/grocycompanion/', { waitUntil: 'load' })
 		// First metric card = Products; its number is the in-stock count
-		// (the seed stocks Apple and Milk only; Egg, Butter and Dried
-		// mushrooms have none).
-		await expect(page.locator('.grocycompanion__metric-value').first()).toHaveText('2', {
+		// (the seed stocks Apple, Milk, and the two Waxy potatoes sub
+		// products; Egg, Butter, Dried mushrooms and the Waxy parent
+		// itself have none).
+		await expect(page.locator('.grocycompanion__metric-value').first()).toHaveText('4', {
 			timeout: 20_000,
 		})
 
@@ -191,9 +214,10 @@ test.describe('overview screen', () => {
 	test('the search updates immediately as the query changes', async ({ page }) => {
 		await page.goto('/apps/grocycompanion/', { waitUntil: 'load' })
 		// First metric card = Products; its number is the in-stock count
-		// (the seed stocks Apple and Milk only; Egg, Butter and Dried
-		// mushrooms have none).
-		await expect(page.locator('.grocycompanion__metric-value').first()).toHaveText('2', {
+		// (the seed stocks Apple, Milk, and the two Waxy potatoes sub
+		// products; Egg, Butter, Dried mushrooms and the Waxy parent
+		// itself have none).
+		await expect(page.locator('.grocycompanion__metric-value').first()).toHaveText('4', {
 			timeout: 20_000,
 		})
 

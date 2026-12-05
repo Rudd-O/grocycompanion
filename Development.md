@@ -26,9 +26,14 @@ What the suites install/use during testing:
 
 - `npm ci` → `node_modules/` (Vite, `@nextcloud/vue`, `@playwright/test`);
 - `composer install` → `vendor/` (PHPUnit, `nextcloud/ocp`);
-- podman pulls two images for the stack: `docker.io/nextcloud:34` and
-  `lscr.io/linuxserver/grocy:latest` (Grocy publishes no official Docker
-  Hub image);
+- podman pulls `docker.io/nextcloud:34` for the stack; the Grocy image
+  `grocy-deb:4.7.1` is **built locally** from `ci/grocy-deb/`
+  (`make grocy-image`, which copies the unmodified Grocy code —
+  including `vendor/` — from `lscr.io/linuxserver/grocy:latest`; Grocy
+  publishes no official Docker Hub image). Why: the Alpine-based grocy
+  images ship `sqlite-libs 3.53.4`, in which the CTE queries against
+  `recipes_pos_resolved` take ~30 s per recipe; on Debian's SQLite 3.46.1
+  the same queries run in ~0.06 s (measured on the same database).
 - Playwright either downloads its own browser (`npx playwright
   install`) or launches a system Chromium via
   `GI_E2E_CHROMIUM=/path/to/chromium`.
@@ -85,6 +90,7 @@ Playwright) — see `NCTESTS.md` §5 and `.github/workflows/`.
 
 ```sh
 make nc-up        # Nextcloud 34 (sqlite) on grocy-net, http://localhost:8080 — admin / grocy-test-2026
+make grocy-image  # build the local grocy-deb:4.7.1 image (ci/grocy-deb/; no-op if present)
 make grocy-up     # Grocy on grocy-net, http://localhost:8090 (fresh DB: first login admin / admin)
 ci/seed-grocy.sh  # seed Grocy deterministically (units, locations, products,
                   # conversions, stock lots, chores; the suites' expected data)
@@ -120,6 +126,14 @@ Pitfalls found the hard way (documented so they are not rediscovered):
 - **GNU date in the seed script**: `date -d "-14"` fails; the script's
   `date_offset` helper uses `date -d "N days ago"` /
   `date -d "today + N days"` (BSD `date` has none of these forms).
+- **Grocy image / slow recipe queries**: the Alpine-based grocy images
+  (linuxserver, bbx0) ship `sqlite-libs 3.53.4`, in which the CTE queries
+  against `recipes_pos_resolved` take ~30 s per recipe. Debian's SQLite
+  3.46.1 runs the same query in ~0.06 s on the same database. The stack
+  therefore uses a local `grocy-deb` image (`ci/grocy-deb/`, Debian
+  trixie / official `php:8.5-fpm`) that wraps the **unmodified** Grocy
+  code copied from the linuxserver image. If the upstream fix changes,
+  rebuild with `make grocy-image-force`.
 
 `make nc-down` stops both containers (data kept in the volumes);
 `make nc-down-hard` removes the containers, both volumes and the

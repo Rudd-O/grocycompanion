@@ -155,12 +155,19 @@ outputs no static markup) and its root component is
 Nextcloud apps use. `NcContent` renders the standard `#content-vue`
 white, rounded panel; `NcAppNavigation` renders the sidebar column;
 `NcAppContent` renders the scrollable `main#app-content-vue` content
-area. All routes render the same `main` template and the same bundle;
-the server's initial state says which screen the route is (`view`:
-`overview`, `meal_plan` or `import`) and carries the three sidebar
-link URLs (`navUrls`). The panel/scroll styles ship inside the app's
-own CSS (bundled from `@nextcloud/vue`), so the look is identical on
-any supported server.
+area. Every screen opens with a top row laid out like the Files
+app's: the sidebar toggle (rendered by `NcAppNavigation` at the
+top-left of the content, the first 50 px), then the page heading on
+the row (one line, body size, medium weight), then the right-aligned
+actions — a symbolic **Refresh** icon button on Overview and Meal
+plan, the primary "Preview requests" on Bulk import. Where a screen
+has descriptive copy, it is body copy below the row, not part of the
+heading. All routes render the same `main` template and the same
+bundle; the server's initial state says which screen the route is
+(`view`: `overview`, `meal_plan` or `import`) and carries the three
+sidebar link URLs (`navUrls`). The panel/scroll styles ship inside
+the app's own CSS (bundled from `@nextcloud/vue`), so the look is
+identical on any supported server.
 
 ### 4.1 The Overview screen
 
@@ -170,10 +177,16 @@ nothing), in the shape:
 
 ```json
 {"status": "ok", "today": "YYYY-MM-DD",
+ "units": {"g": "grams"},
  "overview": {"products": {"total": 4, "in_stock": 3},
               "expired_products": {"total": 1, "items": […]},
               "due_chores": {"total": 2, "items": […]}}}
 ```
+
+The `units` map carries the plural form of every unit name the
+summary displays (here: the expired items' units) — singular →
+plural, built from Grocy's quantity units (`name` / `name_plural`);
+see the Meal plan screen's unit plural rule below.
 
 The screen renders:
 
@@ -184,7 +197,9 @@ The screen renders:
   highlighting);
 - **Expired products** — one line per product whose stock carries a
   best-before date that is today or in the past: name, the date, and
-  the remaining amount in the product's stock unit;
+  the remaining amount in the product's stock unit (the unit in its
+  plural form when the amount is not exactly 1 — see the unit plural
+  rule below);
 - **Chores due** — one line per chore whose next due time (the value
   Grocy itself computes — schedule, last tracked time and reschedules,
   served by Grocy's `/api/chores`) is today or in the past: name, the
@@ -206,7 +221,8 @@ the box immediately:
   lot's location underneath (gray), then the purchase date and the
   best-before date, right-aligned under the **Purchased** and
   **Expires** column headers — soonest to expire first (lots without a
-  best-before date last);
+  best-before date last); the amount's unit is in its plural form when
+  the amount is not exactly 1 (per the response's `units` map);
 - a product with no lots shows the message "<product> is not in
   stock.";
 - anything that is not a full product name hides the result; a product
@@ -215,15 +231,18 @@ the box immediately:
 
 The listing comes from `GET /product?name=…` (NoCSRF, read-only), which
 resolves the name against *active* products and reads that product's
-lots from Grocy's `/api/stock/products/{id}/entries`. Results are cached
+lots from Grocy's `/api/stock/products/{id}/entries`. The response
+carries the product document plus a `units` map (singular → plural)
+for the product's stock unit — `[]` when the product is not found.
+Results are cached
 per product in the page, so re-typing a name shows its listing
 instantly.
 
 **Configuration needed** — while a Grocy value (base URL / API key) is
 missing, the screen shows which value(s) are still missing and links to
-the settings page ("Open settings", same-tab navigation). A **Refresh**
-button re-fetches the summary; the header carries the fetch time and
-the server's reference date.
+the settings page ("Open settings", same-tab navigation). The **Refresh**
+icon button re-fetches the summary; the body copy below the heading
+carries the fetch time and the server's reference date.
 
 ### 4.2 The queue grid
 
@@ -390,49 +409,64 @@ Grocy but writes nothing), in the shape:
 {"status": "ok", "today": "YYYY-MM-DD", "window_end": "YYYY-MM-DD",
  "meal_plan": {"window_days": 15, "window_end": "YYYY-MM-DD",
                "products_total": 3, "products_with_shortfall": 2,
+               "units": {"ml": "milliliters", "l": "liters",
+                         "g": "grams"},
                "products": [{
                  "id": "2", "name": "Milk", "stock_unit": "ml",
                  "needed": "1500", "available": "750", "short": "750",
                  "entries": [{"day": "YYYY-MM-DD",
                               "source": "Oat porridge (2 servings)",
-                              "note": "…", "amount": "1000",
-                               "unit": "ml", "converted": true}],
+                              "note": "…", "amount": "1", "unit": "l"}],
                  "lots": [{"amount": "750", "unit": "ml",
+                           "product": "",
                            "location": "Fridge",
+                           "note": "",
                            "purchased_date": "YYYY-MM-DD",
                            "best_before_date": "YYYY-MM-DD"}]}]}}
 ```
 
+The `units` map carries the plural form of every unit name the
+document displays (the products' stock units and the entries' units),
+in first-appearance order. **Unit plural rule** — every "amount +
+unit" display (the needed amounts, the entry amounts, the lot
+amounts, and the Overview's lot rows and expired lines) uses the
+unit's singular name when the displayed amount is exactly `"1"` and
+its plural form (Grocy's `name_plural`) otherwise — `"0"` and
+`"1.5"` are plural, and a unit without a plural form falls back to its
+singular name. The screen's shortfall clause carries no unit (the
+bare amount — the unit is already stated in the needed clause).
+
 **The window** — the entries whose `day` is today through today + 14
 (15 days, both ends inclusive) contribute; plain `Y-m-d` comparison.
+
+**Storage semantics** — Grocy stores a recipe position's amount and a
+meal plan product entry's amount in the product's **stock unit**; the
+position's `qu_id` and the entry's `product_qu_id` are display units
+only (Grocy's own forms convert the typed display value into the stock
+unit before saving, and its stock check compares the stock against the
+raw amount). The screen matches Grocy: every contributing entry counts
+in the stock unit, and each entry is shown with the amount Grocy
+itself displays.
 
 **The per-product needs** (pure PHP, `lib/Service/MealPlan.php`,
 covered by the L1 scenario suite):
 
-- a `product` entry contributes its `product_amount`, which is in the
-  entry's own unit (`product_qu_id`; a null unit means the stock unit)
-  and is converted into the product's stock unit through the same
-  resolved-conversions view as the recipe positions;
+- a `product` entry contributes its `product_amount` as-is (already in
+  the stock unit) and shows it in the stock unit — the way Grocy's
+  calendar card shows it;
 - a `recipe` entry expands the recipe's positions: each position's
-  amount (in the position's own unit) is scaled by
+  amount (already in the stock unit) is scaled by
   `recipe_servings / base_servings` (the recipe's `base_servings`,
   non-positive values degrade to 1), nested recipes (`recipes_nestings`)
   contribute their positions scaled by
   `nesting servings / child base_servings` (recursion with a cycle
-  guard), positions with `round_up` are ceiled, then every entry amount
-  is converted into the product's stock unit through the
-  resolved-conversions view and quantized half-up to the instance's
-  `stock_decimal_places_amounts` (the same preference the import
-  pipeline reads); amounts are exact decimals (bcmath) — the same
-  guarantee as the import pipeline;
-- a recipe position or a product entry whose unit has no conversion
-  into the product's stock unit is not an error (such positions exist
-  in real data — a conversion removed after the position was created,
-  or data predating Grocy's conversion check): its entry
-  keeps the amount in its own unit, carries
-  `converted: false`, is not counted in the product's `needed` (and so
-  not in its `short`), and the screen shows it as an informational line
-  naming the product and the missing conversion;
+  guard), positions with `round_up` are ceiled; every counted amount is
+  quantized half-up to the instance's `stock_decimal_places_amounts`
+  (the same preference the import pipeline reads); amounts are exact
+  decimals (bcmath) — the same guarantee as the import pipeline;
+- a position flagged `not_check_stock_fulfillment` is skipped (Grocy
+  marks such positions fulfilled and never counts them toward the
+  need);
 - entries marked `done` (the meal was consumed) are skipped; `note`
   entries carry no product; entries that reference an unknown product,
   an unknown recipe, or a zero/missing amount are skipped; Grocy's
@@ -445,43 +479,94 @@ covered by the L1 scenario suite):
   update) and reports amounts in the position's unit, so it cannot
   answer "what does this entry need at *these* servings".
 
+**The entry display** (`entries[].amount` + `entries[].unit` — the
+amount Grocy displays for that entry):
+
+- for a position, the counted amount converted into the position's
+  display unit through the resolved `stock unit → display unit`
+  conversion — the raw amount in that unit when the position is
+  flagged `only_check_single_unit_in_stock` (Grocy skips the factor)
+  or when no conversion to the display unit exists (such positions
+  exist in real data — a conversion removed after the position was
+  created, or data predating Grocy's conversion check); a non-empty
+  `variable_amount` replaces the amount (the `unit` is empty);
+- for a product entry, the amount in the stock unit (`product_qu_id`
+  is not used — Grocy's calendar card shows the raw amount with the
+  stock unit name).
+
+`needed`, `available`, `short` and the lots are always in the
+product's stock unit.
+
 Each product's document carries: the per-entry contributions
 (`entries`, each with `day`, `source` — "Meal plan" for direct entries,
 the recipe name plus the entry's servings for recipe entries — `note`,
-`amount`, the unit the amount is expressed in (`unit` — the stock unit
-when `converted` is true, the position's own unit otherwise) and
-`converted` (false for an unconvertible position, which is not counted
-in `needed`) — sorted by day), and the stock side (`lots`: the product's
+and `amount` + `unit` — the amount and unit Grocy displays for that
+entry — sorted by day, then source, then note, then the larger counted
+amount), and the stock side (`lots`: the product's
 remaining lots in its stock unit, soonest to expire first, the same rule
 and order as the Overview product search; `available`: their sum;
 `short`: `needed − available`, floored at 0 — the amount to shop for).
 Products are sorted for shopping: the larger shortfall first, then the
 larger need, then the name.
 
+**Sub products** — the stock side is fetched through the per-product
+endpoint's `include_sub_products=true` parameter (Grocy ≥ 2.6; the app
+requires 4.0): it answers the product's own lots plus the lots of its
+active direct sub products, each row carrying its own `product_id`.
+A sub product's lots count toward the parent the way Grocy's
+`stock_current` view aggregates them (`amount_aggregated`): the amount
+is converted into the parent's stock unit through the sub product's
+resolved stock-unit → parent-stock-unit conversion (factor 1 when no
+conversion to the parent's unit exists), and a sub product counts only
+while it and its parent are active — direct sub products only, as
+Grocy's `products_resolved` (it does not roll grandchildren up into
+the grandparent). Sub product lots carry the sub product's name
+(`lots[].product`; empty for the product's own lots).
+
 **The screen** renders:
 
-- **Metric cards** — the number of products needed in the window
-  (`products_total`) and the number that stock does not cover
+- **Metric cards** — the number of products needed in the next 15
+  days (`products_total`) and the number that stock does not cover
   (`products_with_shortfall` — the "to shop for" count);
-- **One section per needed product** — the name, the numbers in one
-  line (need / have / short, each with the stock unit, the shortfall
-  highlighted), then two columns: "Needed from the plan" (one line per
-  entry: day, source, note, amount with its unit — the stock unit when
-  the entry is converted, the entry's own unit otherwise; an
-  unconverted entry carries the informational line under it) and
-  "In stock"
-  (one multi-line row per lot — the amount and its storage location on
-  the first line, the purchase and best-before dates on the second —
-  or "not in stock"). The columns stack vertically on narrow screens;
-  the entry text wraps instead of overflowing its column;
+- **One table** — no header row, one row per needed product: the
+  name as plain cell text (a button that collapses the row — the rows
+  are open by default) and the need as a single sentence: "<needed>
+  <unit> needed" (the needed amount in the stock unit, its unit in
+  the right form — the plural rule above) and, while the product is
+  short, a shortfall clause ", <short> short" (the bare amount — the
+  unit is already stated) in error red; a covered product has no
+  shortfall clause. The name column takes the rest of the table's
+  width: the sentence keeps its single line (it sizes its own
+  column) and the name wraps to the remaining width;
+- **Row details** — each row carries a detail row below it (the name
+  button toggles it; the rows are open by default) holding two mini
+  tables, stacked vertically: "Needed from the plan" (one row per
+  entry: day, source — the note in quotes — and the amount with the
+  unit Grocy displays for it; a position may show its display unit, and
+  a variable amount carries no unit) and "In stock" (one row per lot:
+  product — the sub product's name for a sub product's lot, empty for
+  the product's own lots — the amount, the location, the entry's note
+  (a dash when it has none), the purchase date and the best-before
+  date; a product without lots shows "No lots in stock.");
+- **Wrapping** — cell contents (product names, locations, notes,
+  sources) wrap to the table width instead of stretching it; a name
+  that carries no break opportunities breaks mid-name;
+- **Filter** — a checkbox above the table ("Only what needs shopping")
+  shows only the products with a non-zero shortfall (it appears only
+  while such products exist);
+- **Narrow screens** — below 720 px the table re-stacks: each row
+  becomes a card (the name on its own line, the need sentence below
+  it), and the mini tables re-stack into vertical cards — the column
+  headers are hidden, each row becomes a card, and each cell becomes a
+  line with the column label at the start and the value after it (the
+  labels from the cells' `data-label`);
 - a plan with nothing in the window shows an empty-state line naming
-  the window.
+  the window (as does the filter, when it leaves nothing).
 
 **Configuration needed** — while a Grocy value (base URL / API key) is
 missing, the screen shows which value(s) are still missing and links
-to the settings page ("Open settings", same-tab navigation). A
-**Refresh** button re-fetches the document; the header carries the
-fetch time and the window (today through `window_end`).
+to the settings page ("Open settings", same-tab navigation). The
+**Refresh** icon button re-fetches the document.
 
 ## 5. Input: the queue rows
 

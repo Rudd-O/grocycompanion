@@ -1,5 +1,21 @@
 # TO-DO list
 
+## Subproducts not counted towards product stock in meal plan page
+
+There is another bug.
+
+For example, Waxy potatoes is not in stock, but subproducts are in stock.
+
+List subproducts and count them towards stock.
+
+I believe Grocy has API surface to deal with this issue.
+
+## 2 MB JS file?
+
+The compiled JS file for the project is over 2 MB.
+
+Diagnose why, and slim it down if possible.
+
 ## New page / route: meal plan assistant
 
 Status: done (app 1.3.0).

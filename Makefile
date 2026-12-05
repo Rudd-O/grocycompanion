@@ -18,7 +18,7 @@ PKG      := $(DIST_DIR)/$(APP_ID)-$(VERSION).tar.gz
 RUNTIME_DIRS := appinfo img js css lib templates
 
 .PHONY: all build test lint package verify check install clean help
-.PHONY: nc-up nc-down nc-down-hard nc-deploy grocy-up nc-test-integration nc-test-functional
+.PHONY: nc-up nc-down nc-down-hard nc-deploy grocy-image grocy-image-force grocy-up nc-test-integration nc-test-functional
 
 all: package
 
@@ -86,7 +86,8 @@ clean:
 # reaches Grocy by container name (http://grocy):
 #
 #   make nc-up        start Nextcloud on grocy-net
-#   make grocy-up     start real Grocy (lscr.io/linuxserver/grocy) on grocy-net
+#   make grocy-image  build the local grocy-deb image (Debian base; see ci/grocy-deb/)
+#   make grocy-up     start real Grocy (grocy-deb) on grocy-net
 #   make nc-deploy    ship the current package into the container, re-enable
 #   make nc-down      stop the stack (data kept in the grocy-nc-data / grocy-data volumes)
 #   make nc-down-hard stop + remove containers, volumes and the network
@@ -113,10 +114,15 @@ NC_ADMIN  ?= admin
 NC_PASS   ?= grocy-test-2026
 NC_DATA   ?= grocy-nc-data
 
-GROCY_IMAGE ?= lscr.io/linuxserver/grocy:latest
-GROCY_NAME  ?= grocy
-GROCY_PORT  ?= 8090
-GROCY_DATA  ?= grocy-data
+# Local image: unmodified Grocy on a Debian base (see ci/grocy-deb/ and the
+# rationale in Development.md — the Alpine images' SQLite 3.53.4 makes the
+# recipe CTE queries ~30 s slow). Its app code is copied from GROCY_SRC.
+GROCY_IMAGE    ?= grocy-deb:4.7.1
+GROCY_SRC      ?= lscr.io/linuxserver/grocy:latest
+GROCY_DEB_DIR  ?= ci/grocy-deb
+GROCY_NAME     ?= grocy
+GROCY_PORT     ?= 8090
+GROCY_DATA     ?= grocy-data
 
 # Shared network so the NC container can reach Grocy by container name.
 NC_NET ?= grocy-net
@@ -159,16 +165,35 @@ nc-up:
 nc-deploy: package
 	podman cp $(PKG) $(NC_NAME):/tmp/g.tar.gz
 	podman exec $(NC_NAME) sh -c "rm -rf /var/www/html/apps/$(APP_ID) && tar -xzf /tmp/g.tar.gz -C /var/www/html/apps/ && rm /tmp/g.tar.gz"
+	# The reproducible package stamps file mtimes to 1970; without real
+	# mtimes Apache serves a constant ETag and browsers holding a
+	# same-version cache (?v= is unchanged) never revalidate.
+	podman exec $(NC_NAME) sh -c "find /var/www/html/apps/$(APP_ID)/js /var/www/html/apps/$(APP_ID)/css -type f -exec touch {} +"
 	-podman exec $(NC_NAME) php occ app:disable $(APP_ID)
 	podman exec $(NC_NAME) php occ app:enable $(APP_ID)
 	@echo "deployed $(APP_ID) $(VERSION) — open http://localhost:$(NC_PORT)/apps/$(APP_ID)/"
+
+## grocy-image: build the local Grocy image if it is missing
+# The unmodified Grocy code (including vendor/) comes from GROCY_SRC; the
+# image adds a Debian-based runtime (fast SQLite) around it. Use
+# grocy-image-force to rebuild it.
+grocy-image:
+	@if ! podman image exists $(GROCY_IMAGE) >/dev/null 2>&1; then \
+		podman build -t $(GROCY_IMAGE) --build-arg GROCY_SRC=$(GROCY_SRC) $(GROCY_DEB_DIR); \
+	else \
+		echo "$(GROCY_IMAGE) present"; \
+	fi
+
+## grocy-image-force: rebuild the local Grocy image
+grocy-image-force:
+	podman build -t $(GROCY_IMAGE) --build-arg GROCY_SRC=$(GROCY_SRC) $(GROCY_DEB_DIR)
 
 ## grocy-up: start a real Grocy container on the shared dev network
 # Fresh DB: first login is admin / admin. After that, create an API key
 # (Grocy → Settings → "Manage API keys") — the app needs the key and the
 # in-network base URL http://grocy (NOT http://localhost:8090, which only
 # resolves on the host).
-grocy-up:
+grocy-up: grocy-image
 	@if ! podman network exists $(NC_NET); then \
 		podman network create $(NC_NET); \
 	fi

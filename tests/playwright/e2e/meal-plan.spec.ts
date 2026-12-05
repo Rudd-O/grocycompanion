@@ -1,9 +1,12 @@
 /**
- * The Meal plan screen: the metric cards (products needed in the 15-day
- * window, products to shop for), the per-product sections (the plan's
- * entries per product, the stock lots, the shortfall), the sidebar
- * navigation to the other screens, and the "configuration needed"
- * state.
+ * The Meal plan screen: the metric cards (products needed in the
+ * 15-day window, products to shop for), the table (no header row, one
+ * row per product: the name and the need as one sentence — "X <unit>
+ * needed", then ", Y short" in error red while short), the rows (open
+ * by default, collapsing on a name click; the plan's entries and the
+ * stock lots as two stacked mini tables), the "only what needs
+ * shopping" filter, the sidebar navigation, and the "configuration
+ * needed" state.
  */
 import { test, expect, type Page } from '@playwright/test'
 import {
@@ -25,6 +28,28 @@ async function mealPlan(page: Page): Promise<any> {
 	return body
 }
 
+/** The unit form the payload's units map picks for an amount (exactly
+ * "1" is singular, everything else the plural form). */
+function unitForm(amount: string, unit: string, units: Record<string, string> = {}): string {
+	return amount === '1' ? unit : (units[unit] ?? unit)
+}
+
+/** The DOM text of an amount with its unit in the right form. */
+function amountLabel(amount: string, unit: string, units: Record<string, string> = {}): string {
+	const form = unitForm(amount, unit, units)
+	return form === '' ? amount : `${amount} ${form}`
+}
+
+/** The row's summary sentence: "X <unit> needed", plus ", Y short"
+ * (the short amount bare — the unit is already stated) while short. */
+function summaryText(product: any, units: Record<string, string> = {}): string {
+	const needed = amountLabel(product.needed, product.stock_unit, units)
+	if (product.short === '0') {
+		return `${needed} needed`
+	}
+	return `${needed} needed, ${product.short} short`
+}
+
 test.describe('meal plan screen', () => {
 	test.beforeEach(async ({ page }) => {
 		await requireStack()
@@ -32,11 +57,11 @@ test.describe('meal plan screen', () => {
 		await resetUserState(page)
 	})
 
-	test('shows the metrics and the per-product sections', async ({ page }) => {
+	test('shows the metrics and the table rows', async ({ page }) => {
 		const data = await mealPlan(page)
 		await page.goto('/apps/grocycompanion/meal-plan', { waitUntil: 'load' })
 
-		await expect(page.locator('.grocycompanion__title h2')).toHaveText('Meal plan')
+		await expect(page.locator('.grocycompanion__header h2')).toHaveText('Meal plan')
 
 		// The metric cards show the API's numbers (the label is matched
 		// exactly).
@@ -53,112 +78,219 @@ test.describe('meal plan screen', () => {
 		})
 		await expect(metric('To shop for')).toHaveText(String(data.meal_plan.products_with_shortfall))
 
-		// One section per needed product, carrying the API's numbers.
+		// No header row: the amounts live in each row's sentence.
+		await expect(page.locator('.grocycompanion__mealplan-table > thead')).toHaveCount(0)
+
+		// One row per needed product: the need as one sentence — the
+		// needed amount with its unit in the right form (picked from the
+		// payload's units map), then the shortfall clause in error red,
+		// only while short.
+		const units = data.meal_plan.units
 		const products = data.meal_plan.products
-		await expect(page.locator('.grocycompanion__mealplan-product')).toHaveCount(products.length)
+		const rows = page.locator('.grocycompanion__mealplan-row')
+		await expect(rows).toHaveCount(products.length)
 		for (const product of products) {
-			const section = page
-				.locator('.grocycompanion__mealplan-product')
-				.filter({ hasText: product.name })
-			await expect(section.locator('.grocycompanion__mealplan-name')).toContainText(product.name)
-			await expect(section.locator('.grocycompanion__mealplan-needed')).toHaveText(`need ${product.needed} ${product.stock_unit}`)
-			await expect(section.locator('.grocycompanion__mealplan-available')).toHaveText(`· have ${product.available} ${product.stock_unit}`)
-			if (product.short !== '0') {
-				await expect(section.locator('.grocycompanion__mealplan-short')).toHaveText(`· short ${product.short} ${product.stock_unit}`)
+			const row = rows.filter({
+				has: page.getByRole('button', { name: product.name, exact: true }),
+			})
+			await expect(row).toHaveCount(1)
+			const summary = row.locator('.grocycompanion__mealplan-summary')
+			await expect(summary).toHaveText(summaryText(product, units))
+			if (product.short === '0') {
+				await expect(summary.locator('.is-short')).toHaveCount(0)
 			} else {
-				await expect(section.locator('.grocycompanion__mealplan-short')).toHaveCount(0)
-			}
-			// The "In stock" column lists the product's lots, one multi-line
-			// row per lot (amount + storage location, then the dates).
-			const lots = section.locator('.grocycompanion__mealplan-lots')
-			if (product.lots.length === 0) {
-				await expect(lots).toHaveCount(0)
-				await expect(section.locator('.grocycompanion__product-notinstock')).toContainText(
-					`${product.name} is not in stock.`,
-				)
-			} else {
-				await expect(lots.locator('li')).toHaveCount(product.lots.length)
+				await expect(summary.locator('.is-short')).toHaveText(`, ${product.short} short`)
 			}
 		}
 	})
 
 	test('the seeded plan shows what to shop for', async ({ page }) => {
+		const data = await mealPlan(page)
 		await page.goto('/apps/grocycompanion/meal-plan', { waitUntil: 'load' })
 
 		// The seed (seed day = today): Apple 250 g today, Milk 1500 ml
-		// (the recipe's 1 l plus the direct 500 ml), Butter 200 g via
-		// the recipe, and Dried mushrooms 1 cup via the recipe in a unit
-		// without a conversion into the product's stock unit (the
-		// informational line — not counted in the need). Egg is planned
-		// on day +15 — outside the window.
-		// (Earlier import tests only add Apple lots, so the Apple need
-		// and the whole-need shortfalls are the stable parts.)
-		// (toContainText asserts on exactly one element, so each product's
-		// heading is checked through a filter.)
-		const names = page.locator('.grocycompanion__mealplan-name')
-		await expect(names.filter({ hasText: 'Apple' })).toHaveCount(1, { timeout: 20_000 })
-		await expect(names.filter({ hasText: 'Milk' })).toHaveCount(1)
-		await expect(names.filter({ hasText: 'Butter' })).toHaveCount(1)
-		await expect(names.filter({ hasText: 'Dried mushrooms' })).toHaveCount(1)
-		await expect(names.filter({ hasText: 'Egg' })).toHaveCount(0)
+		// (the recipe's 1000 ml — shown as 1 l — plus the direct
+		// 500 ml), Butter 200 g via the recipe, Dried mushrooms
+		// 1 pack (shown as 1 cup in the position's display unit) via
+		// the recipe, and Waxy potatoes 900 g on day +1 (no own stock,
+		// but its sub products are — the sub products' stock counts
+		// toward the parent). Egg is planned on day +15 — outside the
+		// window. (Earlier import tests only add stock, so the needs
+		// are the stable parts.)
+		const rows = page.locator('.grocycompanion__mealplan-row')
+		await expect(rows).toHaveCount(5, { timeout: 20_000 })
+		const rowFor = (name: string) =>
+			rows.filter({ has: page.getByRole('button', { name, exact: true }) })
+		for (const name of ['Apple', 'Milk', 'Butter', 'Dried mushrooms', 'Waxy potatoes']) {
+			await expect(rowFor(name)).toHaveCount(1)
+		}
+		await expect(rowFor('Egg')).toHaveCount(0)
 
-		// Four products are needed in the window.
-		await expect(page.locator('.grocycompanion__metric-value').first()).toHaveText('4')
+		// The needs — as one sentence each, with the unit in the right
+		// form (Dried mushrooms' need is exactly 1: the singular form),
+		// and the shortfall clause only while short.
+		await expect(rowFor('Apple').locator('.grocycompanion__mealplan-summary'))
+			.toHaveText('250 grams needed')
+		await expect(rowFor('Milk').locator('.grocycompanion__mealplan-summary'))
+			.toHaveText('1500 milliliters needed')
+		await expect(rowFor('Butter').locator('.grocycompanion__mealplan-summary'))
+			.toHaveText('200 grams needed, 200 short')
+		await expect(rowFor('Dried mushrooms').locator('.grocycompanion__mealplan-summary'))
+			.toHaveText('1 pack needed, 1 short')
+		await expect(rowFor('Waxy potatoes').locator('.grocycompanion__mealplan-summary'))
+			.toHaveText('900 grams needed, 100 short')
 
-		// The needs (stable: the seed's meal plan entries are
-		// recreated on the seed day).
-		await expect(page.locator('.grocycompanion__mealplan-product').filter({ hasText: 'Apple' }))
-			.toContainText('need 250')
-		await expect(page.locator('.grocycompanion__mealplan-product').filter({ hasText: 'Milk' }))
-			.toContainText('need 1500')
-		await expect(page.locator('.grocycompanion__mealplan-product').filter({ hasText: 'Butter' }))
-			.toContainText('need 200')
+		// The shortfall clause carries the bare amount — the unit is
+		// already stated in the needed clause — and is absent for a
+		// covered product.
+		await expect(rowFor('Butter').locator('.is-short')).toHaveText(', 200 short')
+		await expect(rowFor('Waxy potatoes').locator('.is-short')).toHaveText(', 100 short')
+		await expect(rowFor('Apple').locator('.is-short')).toHaveCount(0)
 
-		// Butter has no stock: the whole need is the shortfall.
-		await expect(page.locator('.grocycompanion__mealplan-product').filter({ hasText: 'Butter' }))
-			.toContainText('short 200')
-		// Apple's need is covered by the seeded lots: no shortfall.
-		await expect(
-			page.locator('.grocycompanion__mealplan-product').filter({ hasText: 'Apple' }).locator('.grocycompanion__mealplan-short'),
-		).toHaveCount(0)
+		// The filter: only the products with a shortfall (the seed
+		// stack's Apple is the one without).
+		const filter = page.locator('.grocycompanion__mealplan-filter')
+		await expect(filter).toBeVisible()
+		await filter.locator('input[type="checkbox"]').check()
+		await expect(rows).toHaveCount(
+			data.meal_plan.products.filter((p: any) => p.short !== '0').length,
+		)
+		await expect(rowFor('Apple')).toHaveCount(0)
+		await filter.locator('input[type="checkbox"]').uncheck()
+		await expect(rows).toHaveCount(5)
+	})
 
-		// Dried mushrooms: the unconvertible position is shown in its own
-		// unit, not counted in the need, with the informational line
-		// naming the missing conversion.
-		const mushrooms = page.locator('.grocycompanion__mealplan-product').filter({ hasText: 'Dried mushrooms' })
-		await expect(mushrooms).toContainText('need 0')
-		await expect(mushrooms.locator('.grocycompanion__mealplan-short')).toHaveCount(0)
-		await expect(mushrooms.locator('.grocycompanion__mealplan-entry-amount')).toContainText('1 cup')
-		await expect(mushrooms.locator('.grocycompanion__mealplan-entry-flag')).toHaveCount(1)
-		await expect(mushrooms.locator('.grocycompanion__mealplan-entry-flag'))
-			.toHaveText('Dried mushrooms: no conversion from cup to pack available — not counted in the need')
+	test('the rows open to the plan entries and the stock lots', async ({ page }) => {
+		const data = await mealPlan(page)
+		await page.goto('/apps/grocycompanion/meal-plan', { waitUntil: 'load' })
 
-		// The recipe's contribution is listed as a plan entry, labeled by
-		// the recipe name and its servings.
-		await expect(
+		const units = data.meal_plan.units
+		const products = data.meal_plan.products
+		const rowFor = (name: string) =>
 			page
-				.locator('.grocycompanion__mealplan-product')
-				.filter({ hasText: 'Milk' })
-				.locator('.grocycompanion__mealplan-entries li')
-				.filter({ hasText: 'Oat porridge (2 servings)' }),
-		).toBeVisible()
+				.locator('.grocycompanion__mealplan-row')
+				.filter({ has: page.getByRole('button', { name, exact: true }) })
+		const details = page.locator('.grocycompanion__mealplan-detail')
+		// The table sits in the server's order, so the detail rows sit
+		// in the payload's order.
+		const detailFor = (name: string) =>
+			details.nth(products.findIndex((p: any) => p.name === name))
+
+		// The rows are open by default: one detail row per product.
+		await expect(details).toHaveCount(products.length, { timeout: 20_000 })
+
+		// Waxy potatoes: 900 g from the plan's direct entry; the stock
+		// is its two sub products' lots, converted into the parent's
+		// stock unit and listed with the sub product's name.
+		const waxy = products.find((p: any) => p.name === 'Waxy potatoes')
+		const detail = detailFor('Waxy potatoes')
+		const mini = (caption: string) =>
+			detail.locator('table.grocycompanion__mealplan-mini').filter({
+				has: page.locator('caption', { hasText: caption }),
+			})
+		await expect(mini('Needed from the plan')).toBeVisible()
+		await expect(mini('In stock')).toBeVisible()
+
+		// The plan's entry: the day, the source with its note in
+		// quotes, the amount in the plural form.
+		await expect(mini('Needed from the plan').locator('tbody tr')).toHaveCount(waxy.entries.length)
+		const entry = waxy.entries[0]
+		const planRow = mini('Needed from the plan').locator('tbody tr').first()
+		await expect(planRow.locator('td').nth(0)).toHaveText(entry.day)
+		await expect(planRow.locator('td').nth(1)).toHaveText(`Meal plan · “${entry.note}”`)
+		await expect(planRow.locator('td').nth(2)).toHaveText(amountLabel(entry.amount, entry.unit, units))
+
+		// The stock lots: soonest to expire first (the converted Potato
+		// bags lot, then the Ratte potatoes lot), each with its sub
+		// product's name in its own Product column, then the location,
+		// the note (a dash when the entry has none) and the two dates.
+		const stockRows = mini('In stock').locator('tbody tr')
+		await expect(stockRows).toHaveCount(waxy.lots.length)
+		for (const [i, lot] of waxy.lots.entries()) {
+			const cells = stockRows.nth(i).locator('td')
+			await expect(cells.nth(0)).toHaveText(lot.product)
+			await expect(cells.nth(1)).toHaveText(amountLabel(lot.amount, lot.unit, units))
+			await expect(cells.nth(2)).toHaveText(lot.location || '—')
+			await expect(cells.nth(3)).toHaveText(lot.note || '—')
+			await expect(cells.nth(4)).toHaveText(lot.purchased_date)
+			await expect(cells.nth(5)).toHaveText(lot.best_before_date)
+		}
+
+		// Dried mushrooms: a product without lots — the empty stock
+		// row. The recipe position is shown in its display unit:
+		// exactly 1, the singular form — with the recipe's name and
+		// servings as the source.
+		const mushrooms = products.find((p: any) => p.name === 'Dried mushrooms')
+		const mushroomDetail = detailFor('Dried mushrooms')
+		const mushroomRow = mushroomDetail
+			.locator('table.grocycompanion__mealplan-mini')
+			.first()
+			.locator('tbody tr')
+		await expect(mushroomRow.locator('td').nth(0)).toHaveText(mushrooms.entries[0].day)
+		await expect(mushroomRow.locator('td').nth(1)).toContainText('Oat porridge (2 servings)')
+		await expect(mushroomRow.locator('td').nth(2)).toHaveText('1 cup')
+		await expect(mushroomDetail.locator('table.grocycompanion__mealplan-mini').nth(1).locator('tbody tr'))
+			.toHaveText('No lots in stock.')
+
+		// The rows collapse and reopen on a name click.
+		const mushroomButton = rowFor('Dried mushrooms').getByRole('button')
+		await expect(mushroomButton).toHaveAttribute('aria-expanded', 'true')
+		await mushroomButton.click()
+		await expect(details).toHaveCount(products.length - 1)
+		await expect(mushroomButton).toHaveAttribute('aria-expanded', 'false')
+		await mushroomButton.click()
+		await expect(details).toHaveCount(products.length)
+		await expect(mushroomButton).toHaveAttribute('aria-expanded', 'true')
+	})
+
+	test('the mini tables restack vertically on narrow screens', async ({ page }) => {
+		const data = await mealPlan(page)
+		await page.setViewportSize({ width: 500, height: 900 })
+		await page.goto('/apps/grocycompanion/meal-plan', { waitUntil: 'load' })
+
+		const waxy = data.meal_plan.products.find((p: any) => p.name === 'Waxy potatoes')
+		const detail = page
+			.locator('.grocycompanion__mealplan-detail')
+			.filter({ hasText: 'Potato bags' })
+		const stock = detail
+			.locator('table.grocycompanion__mealplan-mini')
+			.filter({ has: page.locator('caption', { hasText: 'In stock' }) })
+
+		// The column headers are hidden, and each lot is a vertical
+		// card: the cells become label / value lines (the labels from
+		// the data-labels). (tbody > tr: the thead row also matches
+		// "tbody tr", via the outer table's tbody ancestor.)
+		await expect(stock.locator('thead')).toBeHidden()
+		const cards = stock.locator('tbody > tr')
+		await expect(cards).toHaveCount(waxy.lots.length, { timeout: 20_000 })
+		const cells = cards.first().locator('td')
+		await expect(cells.nth(0)).toHaveText(waxy.lots[0].product)
+		const label = await cells.nth(0).evaluate(
+			(el) => getComputedStyle(el, '::before').content,
+		)
+		expect(label).toContain('Product')
+		// The cells stack vertically, one per line.
+		const b0 = await cells.nth(0).boundingBox()
+		const b1 = await cells.nth(1).boundingBox()
+		expect(b0 && b1, 'both cells must be laid out').toBeTruthy()
+		expect(b1!.y).toBeGreaterThanOrEqual(b0!.y + b0!.height)
 	})
 
 	test('the sidebar switches between the three screens', async ({ page }) => {
 		await page.goto('/apps/grocycompanion/meal-plan', { waitUntil: 'load' })
-		await expect(page.locator('.grocycompanion__title h2')).toHaveText('Meal plan')
+		await expect(page.locator('.grocycompanion__header h2')).toHaveText('Meal plan')
 
 		await page.getByRole('link', { name: 'Overview' }).click()
 		await page.waitForURL(/\/apps\/grocycompanion\/$/)
-		await expect(page.locator('.grocycompanion__title h2')).toHaveText('Overview')
+		await expect(page.locator('.grocycompanion__header h2')).toHaveText('Overview')
 
 		await page.getByRole('link', { name: 'Bulk import' }).click()
 		await page.waitForURL(/bulk-import/)
-		await expect(page.locator('.grocycompanion__title h2')).toHaveText('Bulk import')
+		await expect(page.locator('.grocycompanion__header h2')).toHaveText('Bulk import')
 
 		await page.getByRole('link', { name: 'Meal plan' }).click()
 		await page.waitForURL(/meal-plan/)
-		await expect(page.locator('.grocycompanion__title h2')).toHaveText('Meal plan')
+		await expect(page.locator('.grocycompanion__header h2')).toHaveText('Meal plan')
 	})
 
 	test('shows the needs-config state without a Grocy URL', async ({ page }) => {

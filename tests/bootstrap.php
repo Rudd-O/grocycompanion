@@ -25,6 +25,7 @@ require_once __DIR__ . '/../lib/Service/RowPipeline.php';
 require_once __DIR__ . '/../lib/Service/ImportProgress.php';
 require_once __DIR__ . '/../lib/Service/Importer.php';
 require_once __DIR__ . '/../lib/Service/QueueService.php';
+require_once __DIR__ . '/../lib/Service/Units.php';
 
 $GLOBALS['__t_pass'] = 0;
 $GLOBALS['__t_fail'] = 0;

@@ -1,7 +1,12 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue'
-import { NcButton, NcLoadingIcon, NcNoteCard } from '@nextcloud/vue'
+import { NcButton, NcIconSvgWrapper, NcLoadingIcon, NcNoteCard } from '@nextcloud/vue'
 import { api } from '../api.js'
+import { unitForm } from '../units.js'
+
+// The material-design refresh arrow (NcIconSvgWrapper renders a 24×24
+// fill path, scaled to the icon slot's 20 px).
+const REFRESH_ICON = 'M17.65 6.35C16.2 4.9 14.21 4 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08c-.82 2.33-3.04 4-5.65 4-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z'
 
 const props = defineProps({
 	initialConfig: { type: Object, default: () => ({}) },
@@ -15,11 +20,16 @@ const config = ref({
 
 // The meal plan payload (null until fetched): per-product needs of the
 // next 15 days (the server's meal_plan document — products[].{needed,
-// available, short, entries, lots}).
+// available, short, entries, lots}, plus the units map that picks the
+// singular / plural form of a unit per displayed amount).
 const data = ref(null)
 const loading = ref(false)
 const error = ref('')
-const fetchedAt = ref(null)
+
+// The collapsed product rows (product id → true) — the rows are open by
+// default, and the "only what needs shopping" filter.
+const collapsed = ref({})
+const onlyShort = ref(false)
 
 const hasConfig = computed(() =>
 	config.value.grocy_base_url !== '' && config.value.has_api_key === true)
@@ -31,7 +41,6 @@ async function fetchMealPlan() {
 		const result = await api.mealPlan()
 		if (result.status === 'ok') {
 			data.value = result
-			fetchedAt.value = new Date()
 		} else {
 			error.value = result.message
 		}
@@ -52,47 +61,59 @@ function products() {
 	return data.value?.meal_plan?.products ?? []
 }
 
-function entryDetail(entry) {
-	const parts = [entry.day, entry.source]
+/** The rows the table shows: the server's order (short desc, needed
+ * desc, name), filtered by the "only what needs shopping" check. */
+function rows() {
+	let list = products()
+	if (onlyShort.value) {
+		list = list.filter((p) => p.short !== '0')
+	}
+	return list
+}
+
+function units() {
+	return data.value?.meal_plan?.units ?? {}
+}
+
+/** "1900 grams" — the amount with its unit in the right form (the unit
+ * part omitted when it is empty). */
+function amountLabel(amount, unit) {
+	const form = unitForm(amount, unit, units())
+	return form === '' ? amount : `${amount} ${form}`
+}
+
+function isOpen(product) {
+	return !collapsed.value[product.id]
+}
+
+function toggle(product) {
+	collapsed.value[product.id] = !collapsed.value[product.id]
+}
+
+/** An entry's source cell: the source, plus its note in quotes. */
+function sourceDetail(entry) {
+	const parts = [entry.source]
 	if (entry.note !== '') {
 		parts.push(`“${entry.note}”`)
 	}
 	return parts.join(' · ')
-}
-
-// The unit label for a product's need/have/short amounts (all in the
-// stock unit); empty when the product carries no stock unit.
-function stockUnit(product) {
-	return product.stock_unit !== '' ? ` ${product.stock_unit}` : ''
-}
-
-function fetchedLabel() {
-	if (fetchedAt.value === null) {
-		return ''
-	}
-	return fetchedAt.value.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
 }
 </script>
 
 <template>
 	<div class="grocycompanion">
 		<div class="grocycompanion__header">
-			<div class="grocycompanion__title">
-				<h2>Meal plan</h2>
-				<p class="grocycompanion__subtitle">
-					What the next 15 days need, and what is already in stock.
-					<template v-if="fetchedAt">
-						Updated at {{ fetchedLabel() }}
-						({{ data?.today }} – {{ data?.window_end }}).
-					</template>
-				</p>
-			</div>
+			<h2>Meal plan</h2>
 			<div class="grocycompanion__actions">
 				<NcButton v-if="hasConfig"
+					variant="tertiary"
+					:aria-label="loading ? 'Refreshing…' : 'Refresh'"
 					:disabled="loading"
 					@click="fetchMealPlan">
-					<NcLoadingIcon v-if="loading" :size="20" class="grocycompanion__spinner" />
-					{{ loading ? 'Refreshing…' : 'Refresh' }}
+					<template #icon>
+						<NcLoadingIcon v-if="loading" :size="20" />
+						<NcIconSvgWrapper v-else :path="REFRESH_ICON" />
+					</template>
 				</NcButton>
 			</div>
 		</div>
@@ -126,7 +147,7 @@ function fetchedLabel() {
 					<div class="grocycompanion__metric">
 						<span class="grocycompanion__metric-value">{{ data.meal_plan.products_total }}</span>
 						<span class="grocycompanion__metric-label">Products</span>
-						<span class="grocycompanion__metric-sub">needed in the window</span>
+						<span class="grocycompanion__metric-sub">needed in the next 15 days</span>
 					</div>
 					<div class="grocycompanion__metric">
 						<span class="grocycompanion__metric-value">{{ data.meal_plan.products_with_shortfall }}</span>
@@ -139,75 +160,103 @@ function fetchedLabel() {
 					Nothing is planned for {{ data.today }} – {{ data.window_end }}.
 				</p>
 
-				<section v-for="product in products()"
-					:key="product.id"
-					class="grocycompanion__mealplan-product">
-					<div class="grocycompanion__mealplan-head">
-						<h3 class="grocycompanion__mealplan-name">
-							{{ product.name }}
-						</h3>
-						<div class="grocycompanion__mealplan-numbers">
-							<span class="grocycompanion__mealplan-needed">
-								need {{ product.needed }}{{ stockUnit(product) }}
-							</span>
-							<span class="grocycompanion__mealplan-available">
-								· have {{ product.available }}{{ stockUnit(product) }}
-							</span>
-							<span v-if="product.short !== '0'"
-								class="grocycompanion__mealplan-short">
-								· short {{ product.short }}{{ stockUnit(product) }}
-							</span>
-						</div>
-					</div>
+				<div v-else class="grocycompanion__mealplan">
+					<label v-if="data.meal_plan.products_with_shortfall > 0"
+						class="grocycompanion__mealplan-filter">
+						<input type="checkbox" v-model="onlyShort">
+						<span>Only what needs shopping</span>
+					</label>
 
-					<div class="grocycompanion__mealplan-cols">
-						<div>
-							<h4>Needed from the plan</h4>
-							<ul class="grocycompanion__mealplan-entries">
-								<li v-for="(entry, i) in product.entries" :key="i">
-									<div class="grocycompanion__mealplan-entry-row">
-										<span class="grocycompanion__overview-detail">{{ entryDetail(entry) }}</span>
-										<span class="grocycompanion__mealplan-entry-amount">
-											{{ entry.amount }} {{ entry.converted ? product.stock_unit : entry.unit }}
-										</span>
-									</div>
-									<!-- Informational line: a position whose unit has
-										no conversion into the stock unit is shown in its
-										own unit and not counted in the need. -->
-									<p v-if="!entry.converted" class="grocycompanion__mealplan-entry-flag">
-										{{ product.name }}: no conversion from {{ entry.unit }} to {{ product.stock_unit }} available — not counted in the need
-									</p>
-								</li>
-							</ul>
-						</div>
+					<p v-if="rows().length === 0" class="grocycompanion__overview-empty">
+						Everything needed is in stock — nothing to shop for.
+					</p>
 
-						<div>
-							<h4>In stock</h4>
-							<p v-if="product.lots.length === 0" class="grocycompanion__product-notinstock">
-								{{ product.name }} is not in stock.
-							</p>
-							<!-- One multi-line row per lot: the amount and where
-								it sits, then the dates. (No column grid — it
-								overflowed the card on narrow screens.) -->
-							<ul v-else class="grocycompanion__mealplan-lots">
-								<li v-for="(lot, i) in product.lots" :key="i">
-									<div class="grocycompanion__mealplan-lot-line">
-										<span class="grocycompanion__mealplan-lot-amount">
-											{{ lot.amount }} {{ lot.unit }}
-										</span>
-										<span v-if="lot.location !== ''" class="grocycompanion__mealplan-lot-location">
-											— {{ lot.location }}
-										</span>
-									</div>
-									<div class="grocycompanion__mealplan-lot-dates">
-										<span>Purchased {{ lot.purchased_date || '—' }}</span>
-										<span v-if="lot.best_before_date !== ''">· Expires {{ lot.best_before_date }}</span>
-									</div>
-								</li>
-							</ul>
-						</div>
-					</div>
-				</section>
+					<table v-else class="grocycompanion__mealplan-table">
+						<tbody>
+							<template v-for="product in rows()" :key="product.id">
+								<!-- One row per product: the name (a button that
+									collapses the row — the rows are open by
+									default) and the need as one sentence — the
+									needed amount with its unit, then the
+									shortfall, if any, in error red. -->
+								<tr class="grocycompanion__mealplan-row"
+									:class="{ 'is-open': isOpen(product) }">
+									<td>
+										<button type="button"
+											class="grocycompanion__mealplan-name"
+											:aria-expanded="isOpen(product) ? 'true' : 'false'"
+											@click="toggle(product)">
+											<span class="grocycompanion__mealplan-name-chevron"
+												aria-hidden="true">▸</span>
+											{{ product.name }}
+										</button>
+									</td>
+									<!-- The need as one sentence: the needed
+										amount with its unit, then the
+										shortfall clause (the bare amount —
+										the unit is already stated) in error
+										red, only while short. The span
+										follows "needed" directly, so there
+										is no gap in the sentence. -->
+									<td class="grocycompanion__mealplan-summary">{{ amountLabel(product.needed, product.stock_unit) }} needed<span v-if="product.short !== '0'" class="is-short">, {{ product.short }} short</span></td>
+								</tr>
+
+								<!-- The row's detail (open by default): the
+									plan's entries and the stock lots as two mini
+									tables, stacked vertically. -->
+								<tr v-if="isOpen(product)" class="grocycompanion__mealplan-detail">
+									<td colspan="2">
+										<div class="grocycompanion__mealplan-detail-cols">
+											<table class="grocycompanion__mealplan-mini">
+												<caption>Needed from the plan</caption>
+												<thead>
+													<tr>
+														<th>Day</th>
+														<th>Source</th>
+														<th class="num">Amount</th>
+													</tr>
+												</thead>
+												<tbody>
+													<tr v-for="(entry, i) in product.entries" :key="i">
+														<td class="day" data-label="Day">{{ entry.day }}</td>
+														<td data-label="Source">{{ sourceDetail(entry) }}</td>
+														<td class="num" data-label="Amount">{{ amountLabel(entry.amount, entry.unit) }}</td>
+													</tr>
+												</tbody>
+											</table>
+											<table class="grocycompanion__mealplan-mini">
+												<caption>In stock</caption>
+												<thead>
+													<tr>
+														<th>Product</th>
+														<th class="num">Amount</th>
+														<th>Location</th>
+														<th>Note</th>
+														<th>Purchased</th>
+														<th>Expires</th>
+													</tr>
+												</thead>
+												<tbody>
+													<tr v-for="(lot, i) in product.lots" :key="i">
+														<td data-label="Product">{{ lot.product }}</td>
+														<td class="num" data-label="Amount">{{ amountLabel(lot.amount, lot.unit) }}</td>
+														<td data-label="Location">{{ lot.location || '—' }}</td>
+														<td data-label="Note">{{ lot.note || '—' }}</td>
+														<td data-label="Purchased">{{ lot.purchased_date || '—' }}</td>
+														<td data-label="Expires">{{ lot.best_before_date || '—' }}</td>
+													</tr>
+													<tr v-if="product.lots.length === 0" class="empty">
+														<td colspan="6">No lots in stock.</td>
+													</tr>
+												</tbody>
+											</table>
+										</div>
+									</td>
+								</tr>
+							</template>
+						</tbody>
+					</table>
+				</div>
 			</template>
 		</template>
 	</div>

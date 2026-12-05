@@ -5,25 +5,81 @@ Updated on every release (see `AGENTS.md` → Releasing).
 
 ## 1.3.2 (app) — 2026-12-04
 
-Meal plan: a recipe position or a product entry whose unit has no
-conversion into the product's stock unit no longer aborts the screen
-with a setup error — such positions exist in real data (a conversion
-removed after the position was created, or data predating Grocy's
-conversion check). The entry is now shown in its own unit with an
-informational line naming the product and the missing conversion, and
-is not counted in the needed amount (or its shortfall).
+Meal plan: the amounts Grocy stores (a recipe position's amount, a
+meal plan product entry's amount) are in the product's stock unit —
+the position's `qu_id` and the entry's `product_qu_id` are display
+units only. Every entry is now counted in the stock unit (before, a
+product entry's amount was read in the entry's own unit, which
+undercounted entries created in a non-stock unit — e.g. 2 kg of a
+gram-stocked product read as 2 g), and each entry shows the amount
+Grocy itself displays for it: a position's amount converted into
+its display unit (a `variable_amount` as-is; the raw amount in the
+display unit when the position is flagged
+`only_check_single_unit_in_stock` or has no conversion into it —
+such positions used to abort the screen with a setup error), a
+product entry's amount in the stock unit. Positions flagged
+`not_check_stock_fulfillment` are skipped, like Grocy's stock check.
 
-Meal plan: a product entry's amount is in the entry's own unit
-(`product_qu_id`, null meaning the stock unit) and is now converted
-into the product's stock unit like a recipe position — it was used
-as-is before, which undercounted entries created in a non-stock unit
-(e.g. 2 kg of a gram-stocked product read as 2 g).
+Meal plan: a product's stock now counts its sub products' lots, the way
+Grocy's own stock check does (its `stock_current` aggregation,
+`amount_aggregated`). The stock side is fetched through the per-product
+endpoint's `include_sub_products=true` parameter (Grocy ≥ 2.6): the
+product's own lots plus its active direct sub products' lots, each
+converted into the parent's stock unit through the sub product's
+resolved stock-unit → parent-stock-unit conversion (factor 1 when no
+conversion to the parent's unit exists). Direct sub products only, as
+Grocy's `products_resolved` (grandchildren are not rolled up). Sub
+product lots are listed with the sub product's name.
 
-Meal plan screen: the stock unit moves from the grey "(stock unit: …)"
-next to the product name to the need / have / short amounts.
+Meal plan screen: the per-product rows become a Files-style table —
+no header row; each row says the product name and its need as one
+sentence ("200 grams needed"), the shortfall, if any, appended in
+red (", 100 short") — a covered product carries no shortfall clause.
+The rows are open by default (a name click collapses them) and each
+expands into two mini tables, stacked vertically — the plan's
+entries (Day | Source | Amount) and the stock lots (Product | Amount
+| Location | Note | Purchased | Expires; the lot's note, a dash when
+it has none). A checkbox filters to the products with a shortfall
+("Only what needs shopping"); the order is the server's (shortfall
+first, then the larger need, then the name). On narrow screens the
+rows become cards and the mini tables re-stack into vertical cards
+(each row a card, its cells as label / value lines).
 
-The test stack seeds such a position (Dried mushrooms, 1 cup; stock
-unit pack) and the seed's product entries carry `product_qu_id`.
+Meal plan: the name column now takes the full remaining table width —
+the need sentence keeps its single line and sizes its own column,
+where before the name column was a fixed 30 %. Long product names
+wrap to the remaining width instead of stretching the table past it
+(the core table rule, white-space: nowrap, had kept the cells from
+wrapping at all); a name without break opportunities breaks
+mid-name.
+
+Units: every "amount + unit" display uses the unit's plural form
+when the displayed amount is not exactly "1" (Grocy's quantity
+units carry a singular name and a plural name): the need / have /
+short amounts, the plan's entry amounts, the stock lot amounts, and
+the Overview product search's lot rows and expired products' "…
+left" lines. The meal plan, overview and product search payloads
+carry a `units` map (singular → plural) for the unit names they
+display. The stock unit moves from the grey "(stock unit: …)"
+next to the product name into the amounts themselves.
+
+The test stack seeds the display-unit cases (Oat porridge: Milk
+1000 ml shown as 1 l, Dried mushrooms 1 pack shown as 1 cup), the
+seed's product entries carry `product_qu_id`, and the seed's units
+carry `name_plural`.
+
+Screen: the state colors (shortfall, progress states, config
+status) now use the readable `-text` tokens instead of the pale
+background tints, and the grey secondary text no longer carries an
+extra opacity dimming.
+
+All screens: the Files-app top row — the sidebar toggle, the page
+heading on the row (one line, body size, medium weight) and the
+actions on the row; the screens' descriptive copy is body text below
+the row (the meal plan's window subtitle is dropped). Overview and
+Meal plan refresh is now a symbolic icon button. The action buttons
+(Preview requests, Import into Grocy, Save settings) are fixed to
+the primary variant they were meant to be (they rendered secondary).
 
 ## 1.3.1 (app) — 2026-12-04
 

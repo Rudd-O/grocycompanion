@@ -104,15 +104,30 @@ done
 echo "seed-grocy: seeding $GROCY_HOST …"
 
 # -- units ---------------------------------------------------------------------
+# The singular → plural form of each seed unit (Grocy's name_plural):
+# the app shows "amount unit" in the plural form unless the amount is
+# exactly 1.
 UNITS_JSON="$(rest GET /api/objects/quantity_units)"
 unit_id() { jq -r --arg n "$1" '.[] | select(.name == $n) | .id' <<<"$UNITS_JSON"; }
 
+declare -A UNIT_PLURAL=(
+	[g]=grams [kg]=kilograms [ml]=milliliters [l]=liters
+	[pcs]=pieces [cup]=cups [pack]=packs
+)
 declare -A UNIT_ID
 for name in g kg ml l pcs cup pack; do
 	id="$(unit_id "$name")"
 	if [ -z "$id" ]; then
-		id="$(rest POST /api/objects/quantity_units "{\"name\":\"$name\"}" | jq -r '.created_object_id')"
+		id="$(rest POST /api/objects/quantity_units "{\"name\":\"$name\",\"name_plural\":\"${UNIT_PLURAL[$name]}\"}" | jq -r '.created_object_id')"
 		echo "  created unit $name (id $id)"
+	else
+		# Idempotent: a unit from an older seed run (before the plural
+		# forms existed) gets its name_plural set.
+		current="$(jq -r --arg n "$name" '.[] | select(.name == $n) | .name_plural // ""' <<<"$UNITS_JSON")"
+		if [ "$current" != "${UNIT_PLURAL[$name]}" ]; then
+			rest PUT "/api/objects/quantity_units/$id" "{\"name\":\"$name\",\"name_plural\":\"${UNIT_PLURAL[$name]}\"}" >/dev/null
+			echo "  updated unit $name: name_plural → ${UNIT_PLURAL[$name]}"
+		fi
 	fi
 	UNIT_ID[$name]="$id"
 done
@@ -143,17 +158,22 @@ fi
 PRODUCTS_JSON="$(rest GET /api/objects/products)"
 prod_id() { jq -r --arg n "$1" '.[] | select(.name == $n) | .id' <<<"$PRODUCTS_JSON"; }
 
-# Prints the product id to stdout (logging goes to stderr).
+# Prints the product id to stdout (logging goes to stderr). The optional
+# fourth argument is the parent product's id (the product is created as
+# its sub product); the optional fifth is no_own_stock (a product that
+# is only stocked through its sub products, as in Grocy's UI).
 product_id() {
-	local name="$1" unit="$2" location="$3" existing id
+	local name="$1" unit="$2" location="$3" parent="${4:-}" no_own_stock="${5:-}" existing id
 	existing="$(prod_id "$name")"
 	if [ -n "$existing" ]; then
 		echo "$existing"
 		return
 	fi
-	id="$(rest POST /api/objects/products \
-		"{\"name\":\"$name\",\"qu_id_purchase\":${UNIT_ID[$unit]},\"qu_id_stock\":${UNIT_ID[$unit]},\"qu_id_consume\":${UNIT_ID[$unit]},\"qu_id_price\":${UNIT_ID[$unit]},\"location_id\":$location}" \
-		| jq -r '.created_object_id')"
+	local body="{\"name\":\"$name\",\"qu_id_purchase\":${UNIT_ID[$unit]},\"qu_id_stock\":${UNIT_ID[$unit]},\"qu_id_consume\":${UNIT_ID[$unit]},\"qu_id_price\":${UNIT_ID[$unit]},\"location_id\":$location"
+	[ -n "$parent" ] && body="$body,\"parent_product_id\":$parent"
+	[ -n "$no_own_stock" ] && body="$body,\"no_own_stock\":$no_own_stock"
+	body="$body}"
+	id="$(rest POST /api/objects/products "$body" | jq -r '.created_object_id')"
 	echo "  created product $name (id $id)" >&2
 	echo "$id"
 }
@@ -163,6 +183,14 @@ MILK_ID="$(product_id Milk ml "$FRIDGE_ID")"
 BUTTER_ID="$(product_id Butter g "$PANTRY_ID")"
 EGG_ID="$(product_id Egg pcs "$FRIDGE_ID")"
 MUSHROOMS_ID="$(product_id "Dried mushrooms" pack "$FRIDGE_ID")"
+# Waxy potatoes and its sub products (meal plan screen: the sub
+# products' stock counts toward the parent, as in Grocy's stock_current
+# aggregation): the parent itself has NO stock; one sub product is
+# stocked in the parent's unit, the other in its own unit with a
+# product-specific conversion into it.
+WAXY_ID="$(product_id "Waxy potatoes" g "$PANTRY_ID" "" 1)"
+RATTES_ID="$(product_id "Ratte potatoes" g "$PANTRY_ID" "$WAXY_ID")"
+BAGS_ID="$(product_id "Potato bags 500g" pack "$PANTRY_ID" "$WAXY_ID")"
 
 # -- QU conversions ------------------------------------------------------------------
 CONV_JSON="$(rest GET /api/objects/quantity_unit_conversions)"
@@ -183,10 +211,14 @@ add_conv() {
 
 add_conv "$APPLE_ID" "${UNIT_ID[kg]}" "${UNIT_ID[g]}" 1000 "kg->g (Apple)"
 add_conv "$MILK_ID" "${UNIT_ID[l]}" "${UNIT_ID[ml]}" 1000 "l->ml (Milk)"
-# Dried mushrooms: cup -> ml exists (so the API accepts a cup position),
-# but the stock unit pack stays disconnected — the position is
-# unconvertible, the meal plan screen's informational-line fixture.
+# Dried mushrooms: cup -> ml exists, but the stock unit pack stays
+# disconnected in both directions — the position's display unit has no
+# conversion from the stock unit, so Grocy's recipe page (and the meal
+# plan screen) show the raw amount in the display unit.
 add_conv "$MUSHROOMS_ID" "${UNIT_ID[cup]}" "${UNIT_ID[ml]}" 236.5 "cup->ml (Dried mushrooms)"
+# Potato bags: the sub product's own unit (pack) into the parent's
+# stock unit (g) — the aggregation's unit conversion case.
+add_conv "$BAGS_ID" "${UNIT_ID[pack]}" "${UNIT_ID[g]}" 500 "pack->g (Potato bags 500g)"
 
 # -- stock (overview screen: expired vs fresh lots) ----------------------------------
 # Grocy 4.7 stock: the stock table holds the remaining lots (amount,
@@ -196,9 +228,14 @@ add_conv "$MUSHROOMS_ID" "${UNIT_ID[cup]}" "${UNIT_ID[ml]}" 236.5 "cup->ml (Drie
 # (counts, names, units), not the dates themselves. Egg deliberately gets
 # NO stock: the "not in stock" state of the overview search.
 #
-# A signed day offset (e.g. -14, +90, 0) as a Y-m-d date.
+# A signed day offset (e.g. -14, +90, 0) as a Y-m-d date; an explicit
+# Y-m-d date is returned as-is (a fixed best-before date keeps a lot
+# stable across re-seeds on different days — the seed's idempotency
+# check keys on (product, best-before date)).
 date_offset() {
-	if [ "${1#-}" != "$1" ]; then
+	if [[ "$1" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]; then
+		echo "$1"
+	elif [ "${1#-}" != "$1" ]; then
 		date -d "${1#-} days ago" +%Y-%m-%d
 	else
 		date -d "today + $1 days" +%Y-%m-%d
@@ -228,6 +265,40 @@ add_stock() {
 add_stock "$APPLE_ID" "$FRIDGE_ID" "1000" -14   # expired lot (best before 14 days ago)
 add_stock "$APPLE_ID" "$FRIDGE_ID" "2000" +90   # fresh lot (best before 90 days ahead)
 add_stock "$MILK_ID"  "$FRIDGE_ID" "750"  +30   # fresh lot (best before 30 days ahead)
+# Waxy potatoes' sub products (the parent itself: no stock — the
+# "out of stock but sub products are in stock" case of the meal plan
+# screen): 300 g directly in the parent's unit, 1 pack = 500 g through
+# the product-specific conversion. Fixed best-before dates, so the
+# lots (and the meal plan suite's "have 800 g") are stable across
+# re-seeds on different days.
+add_stock "$RATTES_ID" "$PANTRY_ID" "300" 2027-01-15
+add_stock "$BAGS_ID"  "$PANTRY_ID" "1"   2027-01-05
+
+# One stock entry carries a note: the meal plan screen's "In stock"
+# table lists the entry's note (the suites assert it). Idempotent: the
+# note is set in place on the existing lot (the edit endpoint is
+# partial, but amount / open / purchased_date must be echoed back).
+set_stock_note() {
+	local entry
+	entry="$(rest GET "/api/stock/products/$1/entries" | jq -c --arg b "$2" \
+		'[.[] | select(((.best_before_date // "") == $b) and ((.amount // 0) | tonumber) > 0)] | .[0] // empty')"
+	[ -z "$entry" ] && return
+	local id
+	id="$(echo "$entry" | jq -r '.id')"
+	# idempotent (and self-healing, e.g. after a partial edit cleared
+	# the location): only PUT while the note or the location is off
+	[ "$(echo "$entry" | jq -r '.note // ""')" = "$3" ] && \
+		[ "$(echo "$entry" | jq -r '.location_id // empty')" = "$4" ] && return
+	# the edit endpoint (singular /api/stock/entry/{id}) requires amount,
+	# open and purchased_date, and nulls every optional field that is
+	# absent from the body (best_before_date, price, location_id,
+	# shopping_location_id, note) — echo the whole entry back, and set
+	# the note and the seeded location
+	rest PUT "/api/stock/entry/$id" \
+		"$(echo "$entry" | jq -c --arg n "$3" --argjson l "$4" 'del(.id, .product_id) + {note: $n, location_id: $l}')" >/dev/null
+	echo "  noted stock entry $id (product $1): $3"
+}
+set_stock_note "$BAGS_ID" 2027-01-05 "seed: 500 g bags" "$PANTRY_ID"
 
 # -- chores (overview screen: due now vs due later) -------------------------------------
 # Grocy 4.7 chores: the next due time is computed by Grocy itself (the
@@ -255,9 +326,10 @@ add_chore "Clean the oven"   "daily"   90 +30    # not due yet
 add_chore "Service the car"  "manually" 1 -30    # manually tracked: never due
 
 # -- meal plan (meal plan screen: in-window vs excluded entries) -----------------
-# One recipe ("Oat porridge", 2 base servings: Milk 1 l + Butter 200 g +
-# Dried mushrooms 1 cup — cup converts to ml but not into the product's
-# stock unit pack) plus
+# One recipe ("Oat porridge", 2 base servings: Milk 1000 ml shown as
+# 1 l + Butter 200 g + Dried mushrooms 1 pack shown as 1 cup — the
+# amounts are in the products' stock units, the display units are the
+# positions' qu; cup has no conversion from the stock unit pack) plus
 # meal plan entries around the seed day. Dates are relative to the seed day;
 # the suites assert the stable parts. Idempotent by note marker: pre-existing
 # "seed:mp" entries are removed before the fresh set is created.
@@ -268,23 +340,27 @@ if [ -z "$PORRIDGE_ID" ]; then
 	echo "  created recipe Oat porridge (id $PORRIDGE_ID)"
 fi
 
+# The recipe's positions are recreated from scratch on every seed: the
+# amounts are in the products' stock units, and re-seeding must not
+# accumulate stale positions when a seeded amount changes.
 POS_JSON="$(rest GET "/api/objects/recipes_pos?query[]=recipe_id%3D$PORRIDGE_ID")"
+for id in $(jq -r '.[] | .id' <<<"$POS_JSON"); do
+	rest DELETE "/api/objects/recipes_pos/$id" >/dev/null
+done
+echo "  recreated Oat porridge positions (removed $(jq 'length' <<<"$POS_JSON") pre-existing)"
+
 add_pos() {
-	local product="$1" amount="$2" qu="$3" existing
-	existing="$(jq -r --argjson p "$product" --argjson a "$amount" \
-		'[.[] | select((.product_id | tostring) == ($p | tostring) and ((.amount | tostring) == ($a | tostring)))] | length' \
-		<<<"$POS_JSON")"
-	[ "$existing" -gt 0 ] && return
+	local product="$1" amount="$2" qu="$3"
 	rest POST /api/objects/recipes_pos \
 		"{\"recipe_id\":$PORRIDGE_ID,\"product_id\":$product,\"amount\":$amount,\"qu_id\":$qu}" >/dev/null
 	echo "  created recipe position Oat porridge: $product $amount"
 }
-add_pos "$MILK_ID"  1   "${UNIT_ID[l]}"    # 1 l per 2 servings
-add_pos "$BUTTER_ID" 200 "${UNIT_ID[g]}"  # 200 g per 2 servings
-# Dried mushrooms per 2 servings, in cup: the product has a cup -> ml
-# conversion but its stock unit (pack) is not reachable from cup, so the
-# position is unconvertible — the meal plan screen shows it as an
-# informational line, not counted in the need.
+add_pos "$MILK_ID"  1000 "${UNIT_ID[l]}"   # 1000 ml per 2 servings, shown as 1 liter
+add_pos "$BUTTER_ID" 200 "${UNIT_ID[g]}"  # 200 g per 2 servings, shown as 200 g
+# Dried mushrooms per 2 servings, in cup: the amount is in the product's
+# stock unit (pack), the display unit is cup — no pack->cup conversion,
+# so the recipe page (and the meal plan screen) show "1 cup", counted
+# as 1 pack.
 add_pos "$MUSHROOMS_ID" 1 "${UNIT_ID[cup]}"
 
 MP_JSON="$(rest GET /api/objects/meal_plan)"
@@ -297,9 +373,10 @@ if [ -n "$SEED_MP_IDS" ]; then
 fi
 
 add_mp_entry() {
-	# day, type, then type-specific fields; qu is the product entry's
-	# unit (product_qu_id), passed explicitly so the suites exercise
-	# the non-null path (Grocy's own display assumes the stock unit).
+	# day, type, then type-specific fields; the amount is in the
+	# product's stock unit (Grocy stores it there), qu is the product
+	# entry's display unit (product_qu_id), passed explicitly so the
+	# suites exercise the non-null path.
 	local day="$1" type="$2" product_id="$3" amount="$4" recipe_id="$5" servings="$6" done="$7"
 	local note="$8" qu="$9"
 	local body="{\"day\":\"$day\",\"type\":\"$type\",\"done\":$done,\"note\":\"$note\""
@@ -314,6 +391,7 @@ add_mp_entry() {
 TODAY="$(date +%Y-%m-%d)"
 add_mp_entry "$(date_offset 0)"   product "$APPLE_ID" 250  "" "" 0 "seed:mp apple today" "${UNIT_ID[g]}"   # in window
 add_mp_entry "$(date_offset +3)"  recipe  "" "" "$PORRIDGE_ID" 2 0 "seed:mp porridge" ""         # in window: recipe, 2 servings
+add_mp_entry "$(date_offset +1)"  product "$WAXY_ID" 900 "" "" 0 "seed:mp potato" "${UNIT_ID[g]}"              # in window: 900 g needed, 800 g available from the sub products → short 100
 add_mp_entry "$(date_offset +10)" product "$MILK_ID" 500 "" "" 0 "seed:mp milk" "${UNIT_ID[ml]}"               # in window
 add_mp_entry "$(date_offset +15)" product "$EGG_ID" 6    "" "" 0 "seed:mp egg" "${UNIT_ID[pcs]}"                # out of window (day +15)
 add_mp_entry "$(date_offset -1)"  product "$BUTTER_ID" 100 "" "" 0 "seed:mp butter past" "${UNIT_ID[g]}"      # in the past
@@ -322,7 +400,7 @@ add_mp_entry "$(date_offset 0)"   note    "" "" "" "" 0 "seed:mp note today" "" 
 
 # --- verification summary -------------------------------------------------------------
 echo "seed-grocy: seed complete — final state at $GROCY_HOST:"
-jq -r '.[] | "  unit       \(.id)\t\(.name)"' <<<"$(rest GET /api/objects/quantity_units)" | sort
+jq -r '.[] | "  unit       \(.id)\t\(.name) (plural: \(.name_plural // "<none>"))"' <<<"$(rest GET /api/objects/quantity_units)" | sort
 jq -r '.[] | "  location   \(.id)\t\(.name) (freezer: \(.is_freezer))"' \
 	<<<"$(rest GET /api/objects/locations)" | sort
 jq -r '.[] | "  product    \(.id)\t\(.name) (consume unit \(.qu_id_consume))"' \

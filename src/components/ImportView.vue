@@ -339,23 +339,23 @@ onBeforeUnmount(() => {
 <template>
 	<div class="grocycompanion">
 		<div class="grocycompanion__header">
-			<div class="grocycompanion__title">
-				<h2>Bulk import</h2>
-				<p class="grocycompanion__subtitle">
-					Keep the rows to import in the queue below, then import them into
-					Grocy as stock entries.
-				</p>
-			</div>
+			<h2>Bulk import</h2>
 			<div class="grocycompanion__actions">
 				<NcButton v-if="hasConfig"
-					type="primary"
+					variant="primary"
 					:disabled="!!busy"
 					@click="doPreview">
-					<NcLoadingIcon v-if="busy === 'preview'" :size="20" class="grocycompanion__spinner" />
-					{{ busy === 'preview' ? 'Checking…' : 'Preview requests' }}
+					<template #icon>
+						<NcLoadingIcon v-if="busy === 'preview'" :size="20" />
+					</template>{{ busy === 'preview' ? 'Checking…' : 'Preview requests' }}
 				</NcButton>
 			</div>
 		</div>
+
+		<p class="grocycompanion__subtitle">
+			Keep the rows to import in the queue below, then import them into
+			Grocy as stock entries.
+		</p>
 
 		<div v-if="!hasConfig" class="grocycompanion__needs-config">
 			<h3>Configuration needed</h3>
@@ -447,11 +447,12 @@ onBeforeUnmount(() => {
 				type="checkbox">
 				Delete imported rows from the queue after a successful import
 			</NcCheckboxRadioSwitch>
-			<NcButton type="primary"
+			<NcButton variant="primary"
 				:disabled="!!busy"
 				@click="doImport">
-				<NcLoadingIcon v-if="busy === 'import'" :size="20" class="grocycompanion__spinner" />
-				{{ busy === 'import' ? 'Importing…' : `Import into Grocy (${result.items.length} rows)` }}
+				<template #icon>
+					<NcLoadingIcon v-if="busy === 'import'" :size="20" />
+				</template>{{ busy === 'import' ? 'Importing…' : `Import into Grocy (${result.items.length} rows)` }}
 			</NcButton>
 		</div>
 		<p v-if="result?.status === 'import_failed' && result.imported_row_ids?.length" class="grocycompanion__imported">

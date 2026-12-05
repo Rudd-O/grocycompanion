@@ -1,7 +1,12 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue'
-import { NcButton, NcLoadingIcon, NcNoteCard } from '@nextcloud/vue'
+import { NcButton, NcIconSvgWrapper, NcLoadingIcon, NcNoteCard } from '@nextcloud/vue'
 import { api } from '../api.js'
+import { unitForm } from '../units.js'
+
+// The material-design refresh arrow (NcIconSvgWrapper renders a 24×24
+// fill path, scaled to the icon slot's 20 px).
+const REFRESH_ICON = 'M17.65 6.35C16.2 4.9 14.21 4 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08c-.82 2.33-3.04 4-5.65 4-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z'
 
 const props = defineProps({
 	initialConfig: { type: Object, default: () => ({}) },
@@ -79,12 +84,15 @@ const reference = ref(null)
 const query = ref('')
 const highlighted = ref(-1)
 const suggestionsOpen = ref(false)
-// The product the result below the box belongs to (null while none).
+// The product the result below the box belongs to (null while none),
+// with the response's units map (the singular → plural forms the lot
+// amounts display in).
 const selectedName = ref(null)
 const productResult = ref(null)
+const productUnits = ref({})
 const productLoading = ref(false)
 const productError = ref('')
-const productCache = new Map() // lower-cased name -> product document
+const productCache = new Map() // lower-cased name -> { product, units }
 let fetchToken = 0
 
 async function fetchReference() {
@@ -125,7 +133,8 @@ async function loadProduct(name) {
 	const key = name.toLowerCase()
 	const cached = productCache.get(key)
 	if (cached !== undefined) {
-		productResult.value = cached
+		productResult.value = cached.product
+		productUnits.value = cached.units
 		productError.value = ''
 		return
 	}
@@ -138,15 +147,21 @@ async function loadProduct(name) {
 			return // superseded by a newer input
 		}
 		if (result.status === 'ok') {
-			productCache.set(key, result.product)
+			productCache.set(key, {
+				product: result.product,
+				units: result.units ?? {},
+			})
 			productResult.value = result.product
+			productUnits.value = result.units ?? {}
 		} else {
 			productResult.value = null
+			productUnits.value = {}
 			productError.value = result.message
 		}
 	} catch (err) {
 		if (token === fetchToken) {
 			productResult.value = null
+			productUnits.value = {}
 			productError.value = err.message
 		}
 	} finally {
@@ -169,6 +184,7 @@ function onSearchInput() {
 		selectedName.value = null
 		fetchToken++ // supersede any in-flight lookup
 		productResult.value = null
+		productUnits.value = {}
 		productError.value = ''
 	}
 }
@@ -208,24 +224,27 @@ function selectProduct(name) {
 <template>
 	<div class="grocycompanion">
 		<div class="grocycompanion__header">
-			<div class="grocycompanion__title">
-				<h2>Overview</h2>
-				<p class="grocycompanion__subtitle">
-					Your Grocy at a glance.
-					<template v-if="fetchedAt">
-						Updated at {{ fetchedLabel() }} ({{ data?.today }}).
-					</template>
-				</p>
-			</div>
+			<h2>Overview</h2>
 			<div class="grocycompanion__actions">
 				<NcButton v-if="hasConfig"
+					variant="tertiary"
+					:aria-label="loading ? 'Refreshing…' : 'Refresh'"
 					:disabled="loading"
 					@click="fetchOverview">
-					<NcLoadingIcon v-if="loading" :size="20" class="grocycompanion__spinner" />
-					{{ loading ? 'Refreshing…' : 'Refresh' }}
+					<template #icon>
+						<NcLoadingIcon v-if="loading" :size="20" />
+						<NcIconSvgWrapper v-else :path="REFRESH_ICON" />
+					</template>
 				</NcButton>
 			</div>
 		</div>
+
+		<p class="grocycompanion__subtitle">
+			Your Grocy at a glance.
+			<template v-if="fetchedAt">
+				Updated at {{ fetchedLabel() }} ({{ data?.today }}).
+			</template>
+		</p>
 
 		<div v-if="!hasConfig" class="grocycompanion__needs-config">
 			<h3>Configuration needed</h3>
@@ -309,7 +328,7 @@ function selectProduct(name) {
 							<li v-for="(lot, i) in productResult.lots" :key="i">
 								<span class="grocycompanion__lot-main">
 									<span class="grocycompanion__lot-name">
-										{{ lot.amount }} {{ lot.unit }}
+										{{ lot.amount }} {{ unitForm(lot.amount, lot.unit, productUnits) }}
 									</span>
 									<span v-if="lot.location !== ''" class="grocycompanion__lot-sub">
 										{{ lot.location }}
@@ -357,7 +376,7 @@ function selectProduct(name) {
 							<span class="grocycompanion__overview-detail">
 								expired since {{ product.best_before_date }}
 								<template v-if="product.unit !== ''">
-									· {{ product.amount }} {{ product.unit }} left
+									· {{ product.amount }} {{ unitForm(product.amount, product.unit, data.units ?? {}) }} left
 								</template>
 							</span>
 						</li>

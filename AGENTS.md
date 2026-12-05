@@ -94,34 +94,45 @@ features behave need to be documented in the user documentation.
 
 Currently, the user documentation lives in `README.md`.
 
-### Releasing
+### Making changes to the codebase safely
 
-1. Bump the version in **both** `appinfo/info.xml`
-   (`<version>`) **and** `package.json` (`"version"`,
-   with `package-lock.json` following) — the two must always match.
-   The info.xml version is also Nextcloud's cache buster for app
-   assets (`?v=`); see `Development.md` → Pitfalls.
-2. Rebuild the front end: `npm run build`
+Generally you will be using the following loop:
+
+1. Rebuild the front end: `npm run build`
    (generated files, never committed).
-3. `make nc-deploy` — builds the package (version read from
+2. `make nc-deploy` — builds the package (version read from
    info.xml), ships it into the live podman stack, and re-enables the
    app.
-4. Run the suites and check the visible output (layers per
+3. Run the suites and check the visible output (layers per
    `NCTESTS.md`): `make lint`, `make test`,
    `composer run test:unit`,
    `make nc-test-integration`, `make nc-test-functional`, and
    `GI_E2E_CHROMIUM=/usr/bin/chromium-browser npx
    playwright test` — the Playwright CDN browser download fails on
    this host, always use the system Chromium.
-5. If migrations are required, verify that migrations work correctly
+4. If migrations are required, verify that migrations work correctly
    so as to not leave users screwed when they update.
-6. Check specification `NCSPEC.md` for correctness and update.
-7. Check user documentation for correctness and update.
-8. Add a `CHANGES.md` entry (below) and commit.
-9. Stop for human review and ask the user before continuing.
-10. Tag with a tag in the format `v<MAJOR>.<MINOR>.<MICRO>`
+5. Check specification `NCSPEC.md` for correctness and update.
+6. Check user documentation for correctness and update.
+7. Check no production credentials or private data is about to be
+   checked in.  (Obviously fixtures and test credentials are fine.)
+   Erase them from any code about to be checked in.
+8. Check no temporary or throwaway code is about to be checked in.
+9. Add a `CHANGES.md` entry (see below).
+10. Commit when the work you've been tackling is done.
+
+### Releasing
+
+1. Follow all steps listed in *Making changes safely*.
+2. Bump the version in **both** `appinfo/info.xml`
+   (`<version>`) **and** `package.json` (`"version"`,
+   with `package-lock.json` following) — the two must always match.
+   The info.xml version is also Nextcloud's cache buster for app
+   assets (`?v=`); see `Development.md` → Pitfalls.
+3. Stop for human review and ask the user before continuing.
+4. Tag with a tag in the format `v<MAJOR>.<MINOR>.<MICRO>`
    Use regular tag, not annotated one.
-11. Push to origin `master` and the tags.
+5. Push to origin `master` and the tags.
 
 ### CHANGES.md
 

@@ -49,7 +49,7 @@ test.describe('bulk import — import queue grid', () => {
 	test('renders the grid with the column headers and one empty row', async ({ page }) => {
 		await resetUserState(page)
 		await page.goto('/apps/grocycompanion/bulk-import', { waitUntil: 'load' })
-		await expect(page.locator('.grocycompanion__title h2')).toHaveText('Bulk import')
+		await expect(page.locator('.grocycompanion__header h2')).toHaveText('Bulk import')
 		await expect(page.getByRole('grid', { name: 'Import queue' })).toBeVisible()
 
 		const heads = page.locator('.grocycompanion__grid-head [role="columnheader"]')
