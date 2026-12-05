@@ -1,6 +1,6 @@
 <script setup>
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
-import { NcButton, NcCheckboxRadioSwitch, NcLoadingIcon } from '@nextcloud/vue'
+import { NcAppContent, NcButton, NcCheckboxRadioSwitch, NcLoadingIcon } from '@nextcloud/vue'
 import StatusBanner from './StatusBanner.vue'
 import RowGrid from './RowGrid.vue'
 import PlanTable from './PlanTable.vue'
@@ -337,7 +337,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-	<div class="grocycompanion">
+	<NcAppContent page-heading="Bulk import">
 		<div class="grocycompanion__header">
 			<h2>Bulk import</h2>
 			<div class="grocycompanion__actions">
@@ -352,112 +352,116 @@ onBeforeUnmount(() => {
 			</div>
 		</div>
 
-		<p class="grocycompanion__subtitle">
-			Keep the rows to import in the queue below, then import them into
-			Grocy as stock entries.
-		</p>
+		<div class="grocycompanion__scroll">
+			<div class="grocycompanion">
+				<p class="grocycompanion__subtitle">
+					Keep the rows to import in the queue below, then import them into
+					Grocy as stock entries.
+				</p>
 
-		<div v-if="!hasConfig" class="grocycompanion__needs-config">
-			<h3>Configuration needed</h3>
-			<p>
-				The queue below is ready to use, but previewing or importing needs the
-				values listed below. Fill them in on the settings page:
-			</p>
-			<ul class="grocycompanion__needs-config-missing">
-				<li v-if="config.grocy_base_url === ''">Grocy base URL</li>
-				<li v-if="config.has_api_key !== true">Grocy API key</li>
-			</ul>
-			<NcButton v-if="settingsUrl"
-				:href="settingsUrl">
-				Open settings
-			</NcButton>
-			<p v-else class="grocycompanion__needs-config-fallback">
-				Nextcloud settings → Personal settings → Grocy companion
-			</p>
-		</div>
-
-		<div class="grocycompanion__section grocycompanion__queue-section">
-			<h3 class="grocycompanion__queue-heading">
-				Import queue
-				<span v-if="saveState === 'saving'" class="grocycompanion__save-state">Saving…</span>
-				<span v-else-if="saveState === 'saved'" class="grocycompanion__save-state">Saved</span>
-				<span v-else-if="saveState === 'error'" class="grocycompanion__save-state grocycompanion__save-state--error">Save failed</span>
-			</h3>
-			<RowGrid ref="gridRef"
-				:initial-rows="initialQueue"
-				:reference="reference"
-				@rows-changed="onRowsChanged" />
-			<p v-if="referenceError" class="grocycompanion__reference-error">
-				Typeahead is unavailable: {{ referenceError }}
-			</p>
-			<p v-else-if="reference === null && hasConfig" class="grocycompanion__reference-loading">
-				Loading product, unit and location suggestions…
-			</p>
-		</div>
-
-		<div v-if="importInProgress" class="grocycompanion__import-in-progress" role="status">
-			An import is in progress (from this page, or another tab or window) and may
-			still be removing rows from the queue — this plan could be stale. Re-checking
-			automatically…
-		</div>
-
-		<StatusBanner :result="result" />
-
-		<ImportProgress v-if="importProgress"
-			:progress="importProgress"
-			:base-url="config.grocy_base_url" />
-
-		<template v-if="result?.status === 'ok' && result.items?.length">
-			<div class="grocycompanion__section">
-				<h3>
-					Plan — {{ result.items.length }} row(s) to import
-					<template v-if="result.queue?.skipped_empty">
-						({{ result.queue.skipped_empty }} empty row(s) skipped)
-					</template>
-				</h3>
-				<PlanTable :items="result.items" />
-			</div>
-
-			<div class="grocycompanion__section">
-				<h3 class="grocycompanion__requests-toggle" @click="showRequests = !showRequests">
-					{{ showRequests ? '▾' : '▸' }}
-					Requests that {{ result.imported_row_ids?.length ? 'were sent' : 'would be sent' }}
-				</h3>
-				<div v-if="showRequests" class="grocycompanion__requests">
-					<RequestBlock v-for="(req, i) in result.requests" :key="i" :request="req" />
+				<div v-if="!hasConfig" class="grocycompanion__needs-config">
+					<h3>Configuration needed</h3>
+					<p>
+						The queue below is ready to use, but previewing or importing needs the
+						values listed below. Fill them in on the settings page:
+					</p>
+					<ul class="grocycompanion__needs-config-missing">
+						<li v-if="config.grocy_base_url === ''">Grocy base URL</li>
+						<li v-if="config.has_api_key !== true">Grocy API key</li>
+					</ul>
+					<NcButton v-if="settingsUrl"
+						:href="settingsUrl">
+						Open settings
+					</NcButton>
+					<p v-else class="grocycompanion__needs-config-fallback">
+						Nextcloud settings → Personal settings → Grocy companion
+					</p>
 				</div>
+
+				<div class="grocycompanion__section grocycompanion__queue-section">
+					<h3 class="grocycompanion__queue-heading">
+						Import queue
+						<span v-if="saveState === 'saving'" class="grocycompanion__save-state">Saving…</span>
+						<span v-else-if="saveState === 'saved'" class="grocycompanion__save-state">Saved</span>
+						<span v-else-if="saveState === 'error'" class="grocycompanion__save-state grocycompanion__save-state--error">Save failed</span>
+					</h3>
+					<RowGrid ref="gridRef"
+						:initial-rows="initialQueue"
+						:reference="reference"
+						@rows-changed="onRowsChanged" />
+					<p v-if="referenceError" class="grocycompanion__reference-error">
+						Typeahead is unavailable: {{ referenceError }}
+					</p>
+					<p v-else-if="reference === null && hasConfig" class="grocycompanion__reference-loading">
+						Loading product, unit and location suggestions…
+					</p>
+				</div>
+
+				<div v-if="importInProgress" class="grocycompanion__import-in-progress" role="status">
+					An import is in progress (from this page, or another tab or window) and may
+					still be removing rows from the queue — this plan could be stale. Re-checking
+					automatically…
+				</div>
+
+				<StatusBanner :result="result" />
+
+				<ImportProgress v-if="importProgress"
+					:progress="importProgress"
+					:base-url="config.grocy_base_url" />
+
+				<template v-if="result?.status === 'ok' && result.items?.length">
+					<div class="grocycompanion__section">
+						<h3>
+							Plan — {{ result.items.length }} row(s) to import
+							<template v-if="result.queue?.skipped_empty">
+								({{ result.queue.skipped_empty }} empty row(s) skipped)
+							</template>
+						</h3>
+						<PlanTable :items="result.items" />
+					</div>
+
+					<div class="grocycompanion__section">
+						<h3 class="grocycompanion__requests-toggle" @click="showRequests = !showRequests">
+							{{ showRequests ? '▾' : '▸' }}
+							Requests that {{ result.imported_row_ids?.length ? 'were sent' : 'would be sent' }}
+						</h3>
+						<div v-if="showRequests" class="grocycompanion__requests">
+							<RequestBlock v-for="(req, i) in result.requests" :key="i" :request="req" />
+						</div>
+					</div>
+				</template>
+
+				<template v-if="result?.status === 'validation_failed'">
+					<div class="grocycompanion__section">
+						<h3>Rows with problems</h3>
+						<ul class="grocycompanion__errors">
+							<li v-for="(err, i) in result.errors" :key="i" :title="err.row">
+								Row #{{ shortId(err.row) }}: {{ err.error }}
+							</li>
+						</ul>
+					</div>
+				</template>
+
+				<ResultLog :result="result" />
+
+				<div v-if="result?.status === 'ok' && result.items?.length" class="grocycompanion__run">
+					<NcCheckboxRadioSwitch v-model="deleteImported"
+						type="checkbox">
+						Delete imported rows from the queue after a successful import
+					</NcCheckboxRadioSwitch>
+					<NcButton variant="primary"
+						:disabled="!!busy"
+						@click="doImport">
+						<template #icon>
+							<NcLoadingIcon v-if="busy === 'import'" :size="20" />
+						</template>{{ busy === 'import' ? 'Importing…' : `Import into Grocy (${result.items.length} rows)` }}
+					</NcButton>
+				</div>
+				<p v-if="result?.status === 'import_failed' && result.imported_row_ids?.length" class="grocycompanion__imported">
+					Rows already imported before the failure:
+					{{ result.imported_row_ids.map(shortId).join(', ') }}
+				</p>
 			</div>
-		</template>
-
-		<template v-if="result?.status === 'validation_failed'">
-			<div class="grocycompanion__section">
-				<h3>Rows with problems</h3>
-				<ul class="grocycompanion__errors">
-					<li v-for="(err, i) in result.errors" :key="i" :title="err.row">
-						Row #{{ shortId(err.row) }}: {{ err.error }}
-					</li>
-				</ul>
-			</div>
-		</template>
-
-		<ResultLog :result="result" />
-
-		<div v-if="result?.status === 'ok' && result.items?.length" class="grocycompanion__run">
-			<NcCheckboxRadioSwitch v-model="deleteImported"
-				type="checkbox">
-				Delete imported rows from the queue after a successful import
-			</NcCheckboxRadioSwitch>
-			<NcButton variant="primary"
-				:disabled="!!busy"
-				@click="doImport">
-				<template #icon>
-					<NcLoadingIcon v-if="busy === 'import'" :size="20" />
-				</template>{{ busy === 'import' ? 'Importing…' : `Import into Grocy (${result.items.length} rows)` }}
-			</NcButton>
 		</div>
-		<p v-if="result?.status === 'import_failed' && result.imported_row_ids?.length" class="grocycompanion__imported">
-			Rows already imported before the failure:
-			{{ result.imported_row_ids.map(shortId).join(', ') }}
-		</p>
-	</div>
+	</NcAppContent>
 </template>

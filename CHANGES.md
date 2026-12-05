@@ -3,6 +3,15 @@
 Concise change log. Newest first; a few literal lines per entry.
 Updated on every release (see `AGENTS.md` → Releasing).
 
+## Unreleased
+
+The page's top row (title + actions) no longer scrolls away. Each
+screen now renders its own `NcAppContent` with the screen name as
+`page-heading` (driving the document title, as in the Files app),
+and the app's CSS makes `main#app-content-vue` a non-scrolling
+flex column (the Files app's mechanism): the header row stays in
+place while the screen's own scroll region scrolls.
+
 ## 1.3.2 (app) — 2026-12-04
 
 Meal plan: the amounts Grocy stores (a recipe position's amount, a

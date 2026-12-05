@@ -22,7 +22,9 @@ const app = createApp(App, {
 })
 
 // Mount onto the core-provided #content element. The App component
-// renders NcContent with the app navigation (sidebar) and NcAppContent,
-// which produce the standard #content-vue white panel, the sidebar column
-// and the scrollable main#app-content-vue content area.
+// renders NcContent with the app navigation (sidebar) and the active
+// screen; each screen renders its own NcAppContent, which produces the
+// standard #content-vue white panel, the sidebar column and the
+// main#app-content-vue content area (a non-scrolling flex column —
+// the Files app's mechanism; the screen's own scroll region scrolls).
 app.mount('#content')

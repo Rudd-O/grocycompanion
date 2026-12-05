@@ -1,6 +1,6 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue'
-import { NcButton, NcIconSvgWrapper, NcLoadingIcon, NcNoteCard } from '@nextcloud/vue'
+import { NcAppContent, NcButton, NcIconSvgWrapper, NcLoadingIcon, NcNoteCard } from '@nextcloud/vue'
 import { api } from '../api.js'
 import { unitForm } from '../units.js'
 
@@ -101,7 +101,7 @@ function sourceDetail(entry) {
 </script>
 
 <template>
-	<div class="grocycompanion">
+	<NcAppContent page-heading="Meal plan">
 		<div class="grocycompanion__header">
 			<h2>Meal plan</h2>
 			<div class="grocycompanion__actions">
@@ -118,146 +118,150 @@ function sourceDetail(entry) {
 			</div>
 		</div>
 
-		<div v-if="!hasConfig" class="grocycompanion__needs-config">
-			<h3>Configuration needed</h3>
-			<p>
-				The meal plan reads your Grocy instance. To show it, fill in the
-				values listed below on the settings page:
-			</p>
-			<ul class="grocycompanion__needs-config-missing">
-				<li v-if="config.grocy_base_url === ''">Grocy base URL</li>
-				<li v-if="config.has_api_key !== true">Grocy API key</li>
-			</ul>
-			<NcButton v-if="settingsUrl"
-				:href="settingsUrl">
-				Open settings
-			</NcButton>
-			<p v-else class="grocycompanion__needs-config-fallback">
-				Nextcloud settings → Personal settings → Grocy companion
-			</p>
-		</div>
-
-		<template v-else>
-			<div v-if="error" class="grocycompanion__banner">
-				<NcNoteCard type="error" :text="error" />
-			</div>
-
-			<template v-if="data">
-				<div class="grocycompanion__metrics">
-					<div class="grocycompanion__metric">
-						<span class="grocycompanion__metric-value">{{ data.meal_plan.products_total }}</span>
-						<span class="grocycompanion__metric-label">Products</span>
-						<span class="grocycompanion__metric-sub">needed in the next 15 days</span>
-					</div>
-					<div class="grocycompanion__metric">
-						<span class="grocycompanion__metric-value">{{ data.meal_plan.products_with_shortfall }}</span>
-						<span class="grocycompanion__metric-label">To shop for</span>
-						<span class="grocycompanion__metric-sub">stock does not cover the need</span>
-					</div>
-				</div>
-
-				<p v-if="products().length === 0" class="grocycompanion__overview-empty">
-					Nothing is planned for {{ data.today }} – {{ data.window_end }}.
-				</p>
-
-				<div v-else class="grocycompanion__mealplan">
-					<label v-if="data.meal_plan.products_with_shortfall > 0"
-						class="grocycompanion__mealplan-filter">
-						<input type="checkbox" v-model="onlyShort">
-						<span>Only what needs shopping</span>
-					</label>
-
-					<p v-if="rows().length === 0" class="grocycompanion__overview-empty">
-						Everything needed is in stock — nothing to shop for.
+		<div class="grocycompanion__scroll">
+			<div class="grocycompanion">
+				<div v-if="!hasConfig" class="grocycompanion__needs-config">
+					<h3>Configuration needed</h3>
+					<p>
+						The meal plan reads your Grocy instance. To show it, fill in the
+						values listed below on the settings page:
 					</p>
-
-					<table v-else class="grocycompanion__mealplan-table">
-						<tbody>
-							<template v-for="product in rows()" :key="product.id">
-								<!-- One row per product: the name (a button that
-									collapses the row — the rows are open by
-									default) and the need as one sentence — the
-									needed amount with its unit, then the
-									shortfall, if any, in error red. -->
-								<tr class="grocycompanion__mealplan-row"
-									:class="{ 'is-open': isOpen(product) }">
-									<td>
-										<button type="button"
-											class="grocycompanion__mealplan-name"
-											:aria-expanded="isOpen(product) ? 'true' : 'false'"
-											@click="toggle(product)">
-											<span class="grocycompanion__mealplan-name-chevron"
-												aria-hidden="true">▸</span>
-											{{ product.name }}
-										</button>
-									</td>
-									<!-- The need as one sentence: the needed
-										amount with its unit, then the
-										shortfall clause (the bare amount —
-										the unit is already stated) in error
-										red, only while short. The span
-										follows "needed" directly, so there
-										is no gap in the sentence. -->
-									<td class="grocycompanion__mealplan-summary">{{ amountLabel(product.needed, product.stock_unit) }} needed<span v-if="product.short !== '0'" class="is-short">, {{ product.short }} short</span></td>
-								</tr>
-
-								<!-- The row's detail (open by default): the
-									plan's entries and the stock lots as two mini
-									tables, stacked vertically. -->
-								<tr v-if="isOpen(product)" class="grocycompanion__mealplan-detail">
-									<td colspan="2">
-										<div class="grocycompanion__mealplan-detail-cols">
-											<table class="grocycompanion__mealplan-mini">
-												<caption>Needed from the plan</caption>
-												<thead>
-													<tr>
-														<th>Day</th>
-														<th>Source</th>
-														<th class="num">Amount</th>
-													</tr>
-												</thead>
-												<tbody>
-													<tr v-for="(entry, i) in product.entries" :key="i">
-														<td class="day" data-label="Day">{{ entry.day }}</td>
-														<td data-label="Source">{{ sourceDetail(entry) }}</td>
-														<td class="num" data-label="Amount">{{ amountLabel(entry.amount, entry.unit) }}</td>
-													</tr>
-												</tbody>
-											</table>
-											<table class="grocycompanion__mealplan-mini">
-												<caption>In stock</caption>
-												<thead>
-													<tr>
-														<th>Product</th>
-														<th class="num">Amount</th>
-														<th>Location</th>
-														<th>Note</th>
-														<th>Purchased</th>
-														<th>Expires</th>
-													</tr>
-												</thead>
-												<tbody>
-													<tr v-for="(lot, i) in product.lots" :key="i">
-														<td data-label="Product">{{ lot.product }}</td>
-														<td class="num" data-label="Amount">{{ amountLabel(lot.amount, lot.unit) }}</td>
-														<td data-label="Location">{{ lot.location || '—' }}</td>
-														<td data-label="Note">{{ lot.note || '—' }}</td>
-														<td data-label="Purchased">{{ lot.purchased_date || '—' }}</td>
-														<td data-label="Expires">{{ lot.best_before_date || '—' }}</td>
-													</tr>
-													<tr v-if="product.lots.length === 0" class="empty">
-														<td colspan="6">No lots in stock.</td>
-													</tr>
-												</tbody>
-											</table>
-										</div>
-									</td>
-								</tr>
-							</template>
-						</tbody>
-					</table>
+					<ul class="grocycompanion__needs-config-missing">
+						<li v-if="config.grocy_base_url === ''">Grocy base URL</li>
+						<li v-if="config.has_api_key !== true">Grocy API key</li>
+					</ul>
+					<NcButton v-if="settingsUrl"
+						:href="settingsUrl">
+						Open settings
+					</NcButton>
+					<p v-else class="grocycompanion__needs-config-fallback">
+						Nextcloud settings → Personal settings → Grocy companion
+					</p>
 				</div>
-			</template>
-		</template>
-	</div>
+
+				<template v-else>
+					<div v-if="error" class="grocycompanion__banner">
+						<NcNoteCard type="error" :text="error" />
+					</div>
+
+					<template v-if="data">
+						<div class="grocycompanion__metrics">
+							<div class="grocycompanion__metric">
+								<span class="grocycompanion__metric-value">{{ data.meal_plan.products_total }}</span>
+								<span class="grocycompanion__metric-label">Products</span>
+								<span class="grocycompanion__metric-sub">needed in the next 15 days</span>
+							</div>
+							<div class="grocycompanion__metric">
+								<span class="grocycompanion__metric-value">{{ data.meal_plan.products_with_shortfall }}</span>
+								<span class="grocycompanion__metric-label">To shop for</span>
+								<span class="grocycompanion__metric-sub">stock does not cover the need</span>
+							</div>
+						</div>
+
+						<p v-if="products().length === 0" class="grocycompanion__overview-empty">
+							Nothing is planned for {{ data.today }} – {{ data.window_end }}.
+						</p>
+
+						<div v-else class="grocycompanion__mealplan">
+							<label v-if="data.meal_plan.products_with_shortfall > 0"
+								class="grocycompanion__mealplan-filter">
+								<input type="checkbox" v-model="onlyShort">
+								<span>Only what needs shopping</span>
+							</label>
+
+							<p v-if="rows().length === 0" class="grocycompanion__overview-empty">
+								Everything needed is in stock — nothing to shop for.
+							</p>
+
+							<table v-else class="grocycompanion__mealplan-table">
+								<tbody>
+									<template v-for="product in rows()" :key="product.id">
+										<!-- One row per product: the name (a button that
+											collapses the row — the rows are open by
+											default) and the need as one sentence — the
+											needed amount with its unit, then the
+											shortfall, if any, in error red. -->
+										<tr class="grocycompanion__mealplan-row"
+											:class="{ 'is-open': isOpen(product) }">
+											<td>
+												<button type="button"
+													class="grocycompanion__mealplan-name"
+													:aria-expanded="isOpen(product) ? 'true' : 'false'"
+													@click="toggle(product)">
+													<span class="grocycompanion__mealplan-name-chevron"
+														aria-hidden="true">▸</span>
+													{{ product.name }}
+												</button>
+											</td>
+											<!-- The need as one sentence: the needed
+												amount with its unit, then the
+												shortfall clause (the bare amount —
+												the unit is already stated) in error
+												red, only while short. The span
+												follows "needed" directly, so there
+												is no gap in the sentence. -->
+											<td class="grocycompanion__mealplan-summary">{{ amountLabel(product.needed, product.stock_unit) }} needed<span v-if="product.short !== '0'" class="is-short">, {{ product.short }} short</span></td>
+										</tr>
+
+										<!-- The row's detail (open by default): the
+											plan's entries and the stock lots as two mini
+											tables, stacked vertically. -->
+										<tr v-if="isOpen(product)" class="grocycompanion__mealplan-detail">
+											<td colspan="2">
+												<div class="grocycompanion__mealplan-detail-cols">
+													<table class="grocycompanion__mealplan-mini">
+														<caption>Needed from the plan</caption>
+														<thead>
+															<tr>
+																<th>Day</th>
+																<th>Source</th>
+																<th class="num">Amount</th>
+															</tr>
+														</thead>
+														<tbody>
+															<tr v-for="(entry, i) in product.entries" :key="i">
+																<td class="day" data-label="Day">{{ entry.day }}</td>
+																<td data-label="Source">{{ sourceDetail(entry) }}</td>
+																<td class="num" data-label="Amount">{{ amountLabel(entry.amount, entry.unit) }}</td>
+															</tr>
+														</tbody>
+													</table>
+													<table class="grocycompanion__mealplan-mini">
+														<caption>In stock</caption>
+														<thead>
+															<tr>
+																<th>Product</th>
+																<th class="num">Amount</th>
+																<th>Location</th>
+																<th>Note</th>
+																<th>Purchased</th>
+																<th>Expires</th>
+															</tr>
+														</thead>
+														<tbody>
+															<tr v-for="(lot, i) in product.lots" :key="i">
+																<td data-label="Product">{{ lot.product }}</td>
+																<td class="num" data-label="Amount">{{ amountLabel(lot.amount, lot.unit) }}</td>
+																<td data-label="Location">{{ lot.location || '—' }}</td>
+																<td data-label="Note">{{ lot.note || '—' }}</td>
+																<td data-label="Purchased">{{ lot.purchased_date || '—' }}</td>
+																<td data-label="Expires">{{ lot.best_before_date || '—' }}</td>
+															</tr>
+															<tr v-if="product.lots.length === 0" class="empty">
+																<td colspan="6">No lots in stock.</td>
+															</tr>
+														</tbody>
+													</table>
+												</div>
+											</td>
+										</tr>
+									</template>
+								</tbody>
+							</table>
+						</div>
+					</template>
+				</template>
+			</div>
+		</div>
+	</NcAppContent>
 </template>

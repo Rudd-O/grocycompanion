@@ -12,7 +12,9 @@ declare(strict_types=1);
 ?>
 <!-- Same page pattern as other modern apps: the Vue app mounts onto the
      core-provided #content element (main.js → app.mount('#content')) and
-     the App component renders NcContent/NcAppContent, which produce the
-     standard #content-vue white panel and the scrollable
-     main#app-content-vue content area. Whatever this template outputs
-     is replaced when the app mounts. -->
+     the App component renders NcContent with the app navigation; each
+     screen renders its own NcAppContent, which produces the standard
+     #content-vue white panel and the main#app-content-vue content area
+     (a non-scrolling flex column — the Files app's mechanism; the
+     screen's header stays put while its scroll region scrolls).
+     Whatever this template outputs is replaced when the app mounts. -->

@@ -150,23 +150,33 @@ selected by the app's sidebar; none has a configuration form (§3).
 element (`app.mount('#content')` in `src/main.js`; the app template
 outputs no static markup) and its root component is
 `<NcContent app-name="grocycompanion">` wrapping `<NcAppNavigation>`
-(the standard sidebar, with the three screen links) and
-`<NcAppContent>` (the active screen) — the structure current
-Nextcloud apps use. `NcContent` renders the standard `#content-vue`
+(the standard sidebar, with the three screen links) and the active
+screen — the structure current Nextcloud apps use. Each screen
+renders its own `<NcAppContent>` with a `page-heading` (the screen's
+name — it drives the document title and a visually hidden `h1`, as
+in the Files app). `NcContent` renders the standard `#content-vue`
 white, rounded panel; `NcAppNavigation` renders the sidebar column;
-`NcAppContent` renders the scrollable `main#app-content-vue` content
-area. Every screen opens with a top row laid out like the Files
-app's: the sidebar toggle (rendered by `NcAppNavigation` at the
-top-left of the content, the first 50 px), then the page heading on
-the row (one line, body size, medium weight), then the right-aligned
-actions — a symbolic **Refresh** icon button on Overview and Meal
-plan, the primary "Preview requests" on Bulk import. Where a screen
-has descriptive copy, it is body copy below the row, not part of the
-heading. All routes render the same `main` template and the same
+`NcAppContent` renders the `main#app-content-vue` content area.
+
+Every screen opens with a top row laid out like the Files app's:
+the sidebar toggle (rendered by `NcAppNavigation` at the top-left of
+the content), then the page heading on the row (one line, body size,
+medium weight), then the right-aligned actions — a symbolic
+**Refresh** icon button on Overview and Meal plan, the primary
+"Preview requests" on Bulk import. Where a screen has descriptive
+copy, it is body copy below the row, not part of the heading. The
+row stays in place while the screen scrolls, using the Files app's
+mechanism: the app's CSS makes `#app-content-vue` a full-height,
+non-scrolling flex column (`overflow: hidden`; the header row is its
+first child, `flex: 0 0`, with the Files header margins aligned with
+the navigation toggle), and a `.grocycompanion__scroll` child
+(`flex: 1 1 auto`, `min-height: 0`, `overflow-y: auto`) is the only
+scroll region — the screen's content (a centered ≤1100 px box) lives
+inside it. All routes render the same `main` template and the same
 bundle; the server's initial state says which screen the route is
 (`view`: `overview`, `meal_plan` or `import`) and carries the three
-sidebar link URLs (`navUrls`). The panel/scroll styles ship inside
-the app's own CSS (bundled from `@nextcloud/vue`), so the look is
+sidebar link URLs (`navUrls`). The panel styles ship inside the
+app's own CSS (bundled from `@nextcloud/vue`), so the look is
 identical on any supported server.
 
 ### 4.1 The Overview screen

@@ -1,23 +1,41 @@
 /* SPDX-FileCopyrightText: 2026 Grocy Importer contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later */
 
-.grocycompanion {
-	padding: 8px 24px 24px;
-	max-width: 1100px;
-	margin: 0 auto;
+/* The Files app's mechanism for the sticky top row: NcAppContent's
+   main#app-content-vue is a full-height, non-scrolling flex column,
+   the header row keeps its place (flex: 0 0), and the content below it
+   (the .grocycompanion__scroll region) is what scrolls. */
+#app-content-vue.app-content {
+	display: flex;
+	overflow: hidden;
+	flex-direction: column;
+	max-height: 100%;
+	position: relative !important;
 }
 
-/* The top row, laid out like the Files app's: the sidebar toggle
-   (rendered by the app navigation, positioned at the top-left of the
-   content) gets the first 50 px, then the page heading, then the
-   right-aligned actions on the row. */
 .grocycompanion__header {
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
 	gap: 16px;
-	padding-left: 26px; /* 24 px (container) + 26 = 50 px from the content edge */
-	margin-bottom: 8px;
+	/* Do not grow or shrink (vertically) */
+	flex: 0 0;
+	max-width: 100%;
+	/* Align with the navigation toggle icon, as in Files */
+	margin-block: var(--app-navigation-padding, 4px);
+	margin-inline: calc(var(--default-clickable-area) + 2 * var(--app-navigation-padding, 4px)) var(--app-navigation-padding, 4px);
+}
+
+.grocycompanion__scroll {
+	flex: 1 1 auto;
+	min-height: 0;
+	overflow-y: auto;
+}
+
+.grocycompanion {
+	max-width: 1100px;
+	margin: 0 auto;
+	padding: 0 24px 24px;
 }
 
 /* The heading sits on the row itself (the Files "All files" crumb):

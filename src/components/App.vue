@@ -1,5 +1,5 @@
 <script setup>
-import { NcAppNavigation, NcAppNavigationItem, NcAppNavigationSpacer, NcAppContent, NcContent, NcIconSvgWrapper } from '@nextcloud/vue'
+import { NcAppNavigation, NcAppNavigationItem, NcAppNavigationSpacer, NcContent, NcIconSvgWrapper } from '@nextcloud/vue'
 import OverviewView from './OverviewView.vue'
 import MealPlanView from './MealPlanView.vue'
 import ImportView from './ImportView.vue'
@@ -55,17 +55,15 @@ const isImport = props.view === 'import'
 			</NcAppNavigationItem>
 			<NcAppNavigationSpacer />
 		</NcAppNavigation>
-		<NcAppContent>
-			<OverviewView v-if="isOverview"
-				:initial-config="initialConfig"
-				:settings-url="settingsUrl" />
-			<MealPlanView v-else-if="isMealPlan"
-				:initial-config="initialConfig"
-				:settings-url="settingsUrl" />
-			<ImportView v-else
-				:initial-config="initialConfig"
-				:initial-queue="initialQueue"
-				:settings-url="settingsUrl" />
-		</NcAppContent>
+		<OverviewView v-if="isOverview"
+			:initial-config="initialConfig"
+			:settings-url="settingsUrl" />
+		<MealPlanView v-else-if="isMealPlan"
+			:initial-config="initialConfig"
+			:settings-url="settingsUrl" />
+		<ImportView v-else
+			:initial-config="initialConfig"
+			:initial-queue="initialQueue"
+			:settings-url="settingsUrl" />
 	</NcContent>
 </template>
