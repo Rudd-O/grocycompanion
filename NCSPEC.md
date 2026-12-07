@@ -946,17 +946,27 @@ pinned by the tests):
     be an array.") when `name` is set while `modelValue` is not an array.
     `name` is for checkbox *groups* (and radios); a lone boolean
     checkbox must omit it, or the whole component tree fails to mount.
-12. **App-version cache busting drives the deploy workflow:** Nextcloud
-    appends `?v=<hash of the app version>` to app script/style URLs and
-    serves them with `Cache-Control: max-age=15778463` (~182 days) — but
-    only while the system `debug` setting is **off**; in debug mode the
-    suffix is omitted entirely (`TemplateLayout::getVersionHashSuffix()`
-    returns `''`). Consequences: (a) bump `<version>` in
+12. **App-version cache busting drives the deploy workflow:** the
+    server's `.htaccess` serves every `.js`/`.css` with
+    `Cache-Control: max-age=15778463` (~182 days) — `immutable` on top
+    when the URL carries `?v=` — and the `?v=` suffix is the only cache
+    buster there is: app styles get `?v=` = `md5(<version>)[0:8]`, app
+    scripts get `?v=` = `md5` over **all installed apps' versions** plus
+    the server version (`TemplateLayout::$versionHash`), so either hash
+    changes when the app's `<version>` changes (verified on NC 34:
+    1.3.5 → 1.3.6 changed both). Consequences: (a) bump `<version>` in
     `appinfo/info.xml` on every redeploy, otherwise browsers keep the
-    stale JS for months; (b) keep `debug` off on test instances, or the
-    same bug appears with no obvious cause; (c) the version bump is what
-    invalidates the cache on the user's production server — no cache
-    purge needed.
+    stale JS for months — redeploying the *same* version busts nothing
+    (same URLs, `immutable`); (b) keep `debug` off everywhere, test
+    instances included: in debug mode the `?v=` suffix is omitted
+    entirely (`TemplateLayout::getVersionHashSuffix()` returns `''`, for
+    Chrome workspace mapping) while the ~182-day cache headers remain —
+    constant URLs cached for months, the same staleness with no way to
+    bust it; (c) the version bump is what invalidates the cache on the
+    user's production server — no cache purge needed; (d) a tab left
+    open across a deploy keeps running the old bundle until reloaded —
+    a plain reload picks up the new `?v=` URLs, no cache clearing
+    needed.
 13. **Autosave with a keepalive flush on unload** (front end): the grid
     persists through a debounced `POST /rows` (~0.6 s after the last
     change; saves are chained, so they reach the server in the order the

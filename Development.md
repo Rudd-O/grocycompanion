@@ -119,13 +119,23 @@ Pitfalls found the hard way (documented so they are not rediscovered):
   `MYSQL_*`/`POSTGRES_*` vars) is set — `NEXTCLOUD_ADMIN_USER` /
   `NEXTCLOUD_ADMIN_PASSWORD` alone do **not** trigger the install (you
   get the setup wizard instead of a ready login). `make nc-up` sets it.
-- **Cache buster / version bumps**: Nextcloud appends `?v=<hash of the
-  app version>` to app assets and caches them for ~182 days — but only
-  while the system `debug` setting is **off** (in debug mode the suffix
-  is omitted entirely). Bump `<version>` in
-  `appinfo/info.xml` (and keep `package.json` in sync —
-  `AGENTS.md` → Releasing) on every `make nc-deploy`, and keep `debug`
-  off, or the browser keeps using stale JS.
+- **Cache buster / version bumps**: the server's `.htaccess` caches every
+  `.js`/`.css` for ~182 days (`max-age=15778463`, plus `immutable` when
+  the URL carries `?v=`) — debug mode or not. The `?v=` suffix is the
+  only cache buster: app styles get `?v=` = `md5(<version>)[0:8]`, app
+  scripts get `?v=` = `md5` over all installed apps' versions plus the
+  server version (`TemplateLayout::$versionHash`), so bumping
+  `<version>` in `appinfo/info.xml` (and keeping `package.json` in sync
+  — `AGENTS.md` → Releasing) on every `make nc-deploy` changes both URLs
+  and the browsers fetch the new bundles; redeploying the same version
+  busts nothing (same URLs, `immutable`) — hard-reload or bump. Keep the
+  system `debug` setting **off**: in debug mode the `?v=` suffix is
+  omitted entirely (`TemplateLayout::getVersionHashSuffix()` returns
+  `''`, for Chrome workspace mapping) while the ~182-day cache headers
+  remain — constant URLs cached for months, stale JS with no way to bust
+  it. A tab left open across a deploy keeps running the old bundle until
+  reloaded; a plain reload picks up the new `?v=` URLs (no cache
+  clearing needed).
 - **pasta networking**: podman's default networking (pasta) cannot be
   attached to a user-defined network later (`podman network connect`
   fails with "pasta is not supported"). Both containers are therefore
