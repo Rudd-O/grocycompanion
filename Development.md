@@ -103,7 +103,9 @@ make grocy-image  # build the local grocy-deb:4.7.1 image (ci/grocy-deb/; no-op 
 make grocy-up     # Grocy on grocy-net, http://localhost:8090 (fresh DB: first login admin / admin)
 ci/seed-grocy.sh  # seed Grocy deterministically (units, locations, products,
                   # conversions, stock lots, chores; the suites' expected data)
-make nc-deploy    # ship build/grocycompanion-<version>.tar.gz in and re-enable
+make nc-deploy    # ship build/grocycompanion-<version>.tar.gz in and re-enable;
+                  #   bump the theming cachebuster so every deploy busts
+                  #   the browser cache (same version or not)
 ```
 
 Both containers share `grocy-net`, so the NC container reaches Grocy by
@@ -122,20 +124,25 @@ Pitfalls found the hard way (documented so they are not rediscovered):
 - **Cache buster / version bumps**: the server's `.htaccess` caches every
   `.js`/`.css` for ~182 days (`max-age=15778463`, plus `immutable` when
   the URL carries `?v=`) — debug mode or not. The `?v=` suffix is the
-  only cache buster: app styles get `?v=` = `md5(<version>)[0:8]`, app
-  scripts get `?v=` = `md5` over all installed apps' versions plus the
-  server version (`TemplateLayout::$versionHash`), so bumping
-  `<version>` in `appinfo/info.xml` (and keeping `package.json` in sync
-  — `AGENTS.md` → Releasing) on every `make nc-deploy` changes both URLs
-  and the browsers fetch the new bundles; redeploying the same version
-  busts nothing (same URLs, `immutable`) — hard-reload or bump. Keep the
-  system `debug` setting **off**: in debug mode the `?v=` suffix is
-  omitted entirely (`TemplateLayout::getVersionHashSuffix()` returns
-  `''`, for Chrome workspace mapping) while the ~182-day cache headers
-  remain — constant URLs cached for months, stale JS with no way to bust
-  it. A tab left open across a deploy keeps running the old bundle until
-  reloaded; a plain reload picks up the new `?v=` URLs (no cache
-  clearing needed).
+  only cache buster, and it has two parts: `?v=<version hash>-<theming
+  cachebuster>`. The version hash is `md5(<version>)[0:8]` for app
+  styles and `md5` over all installed apps' versions plus the server
+  version (`TemplateLayout::$versionHash`) for app scripts, so a
+  `<version>` bump changes both; the theming cachebuster
+  (`occ config:app:set theming cachebuster …`) is appended to every app
+  asset URL on the instance. `make nc-deploy` sets the cachebuster to a
+  fresh timestamp after deploying, so every deploy — same version or
+  not — changes every asset URL and the browsers refetch the bundles; a
+  deploy by other means at an unchanged version busts nothing (same
+  URLs, `immutable`) — hard-reload, bump the version, or bump the
+  cachebuster. Release versions are bumped per `AGENTS.md` → Releasing.
+  Keep the system `debug` setting **off**: in debug mode the `?v=`
+  suffix is omitted entirely (`TemplateLayout::getVersionHashSuffix()`
+  returns `''`, for Chrome workspace mapping) while the ~182-day cache
+  headers remain — constant URLs cached for months, stale JS with no
+  way to bust it. A tab left open across a deploy keeps running the old
+  bundle until reloaded; a plain reload picks up the new `?v=` URLs (no
+  cache clearing needed).
 - **pasta networking**: podman's default networking (pasta) cannot be
   attached to a user-defined network later (`podman network connect`
   fails with "pasta is not supported"). Both containers are therefore

@@ -158,10 +158,12 @@ nc-up:
 	@echo "Nextcloud is up: http://localhost:$(NC_PORT) — login $(NC_ADMIN) / $(NC_PASS)"
 
 ## nc-deploy: install the current package into the local instance
-# Bump <version> in appinfo/info.xml on every deploy: the server appends
-# ?v=<hash of the app version> to app assets (only when system 'debug' is
-# off) and caches them ~182 days — an unchanged version means the browser
-# keeps serving stale JS.
+# After deploying, it bumps the theming cachebuster, which is appended
+# to every asset's ?v= (?v=<version hash>-<buster>): the URLs change on
+# every deploy, so browsers refetch the bundles even when the app
+# version is unchanged. Release versions are still bumped per
+# AGENTS.md → Releasing; the dev stack no longer needs a bump per
+# deploy for cache-busting.
 nc-deploy: package
 	podman cp $(PKG) $(NC_NAME):/tmp/g.tar.gz
 	podman exec $(NC_NAME) sh -c "rm -rf /var/www/html/apps/$(APP_ID) && tar -xzf /tmp/g.tar.gz -C /var/www/html/apps/ && rm /tmp/g.tar.gz"
@@ -171,6 +173,11 @@ nc-deploy: package
 	podman exec $(NC_NAME) sh -c "find /var/www/html/apps/$(APP_ID)/js /var/www/html/apps/$(APP_ID)/css -type f -exec touch {} +"
 	-podman exec $(NC_NAME) php occ app:disable $(APP_ID)
 	podman exec $(NC_NAME) php occ app:enable $(APP_ID)
+	# Fresh cachebuster value = every asset URL on the stack changes =
+	# the browsers refetch, same version or not (the version-hash part
+	# of ?v= is unchanged by a same-version redeploy, and the cache is
+	# immutable).
+	podman exec $(NC_NAME) php occ config:app:set theming cachebuster --value=$(shell date +%s)
 	@echo "deployed $(APP_ID) $(VERSION) — open http://localhost:$(NC_PORT)/apps/$(APP_ID)/"
 
 ## grocy-image: build the local Grocy image if it is missing
