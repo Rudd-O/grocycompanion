@@ -397,8 +397,10 @@ composer run test:unit        # PHPUnit, no server
 make nc-up                    # podman Nextcloud 34 (sqlite), port 8080
 make grocy-up                 # real Grocy on grocy-net, port 8090
 ci/seed-grocy.sh              # seed Grocy (idempotent)
-make nc-deploy                # ship the current package into the stack
-                              # (bump <version> in info.xml first!)
+make nc-deploy                # ship the current package into the stack;
+                              # bumps the theming cachebuster so browsers
+                              # refetch — no version bump needed (the
+                              # version bump belongs to releases)
 make nc-test-integration      # L2 in-container
 make nc-test-functional       # L3 host-side
 npx playwright test           # L4
