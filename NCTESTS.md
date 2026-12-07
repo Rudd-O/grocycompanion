@@ -213,10 +213,12 @@ tests/playwright/e2e/
                  #   restack vertically on narrow screens; the sidebar
                  #   switches between the three screens; needs-config
                  #   state
-  import.spec.ts    # (3) preview: plan, masked requests (POST Grocy +
-                 #   DELETE queue row), writes nothing; import: stock
-                 #   lands in Grocy, rows leave the queue; validation
-                 #   failure: problems listed, nothing imported
+  import.spec.ts    # (4) preview: plan, masked requests (POST Grocy +
+                 #   DELETE queue row), writes nothing; preview right
+                 #   after typing flushes the debounced autosave and
+                 #   plans the typed rows; import: stock lands in Grocy,
+                 #   rows leave the queue; validation failure: problems
+                 #   listed, nothing imported
 ```
 
 Config: `workers: 1, fullyParallel: false` (one shared admin user
@@ -240,7 +242,7 @@ local headless Chromium — see §5.
 `npx playwright test` (with `GI_E2E_CHROMIUM=/usr/bin/chromium-browser`
 on hosts where Playwright's own browser download is unreachable; on CI
 the stock `npx playwright install --with-deps chromium` works) →
-**22 passed**.
+**23 passed**.
 
 ### L5 — CI (GitHub Actions, NC 30–35 matrix)
 
@@ -455,6 +457,18 @@ npx playwright test           # L4
   entirely: candidates are lowercased once and the tie-break is a
   byte-wise comparison (`bytewise()`). Pinned by the third-character
   keystroke test in `app-page.spec.ts`.
+- **Preview right after typing planned the previously saved queue**
+  (user-reported, fixed in 1.3.6): the preview (and the import) build
+  their plan from the queue as the server has it, while the grid's
+  autosave is debounced (~0.6 s) — pressing "Preview requests" inside
+  that window read the previously saved queue, so the plan showed the
+  saved rows and not the ones just typed; leaving the page and coming
+  back "fixed" it (the unload flush had saved the draft by then). The
+  preview and the import now flush the pending autosave (and await any
+  save already in flight) before reading the queue server-side; the
+  saves are chained so they reach the server in the order the grid made
+  them, and a failed flush surfaces as an error instead of a stale
+  plan. Pinned by `import.spec.ts` (preview right after typing).
 
 ## 6. Verification notes
 

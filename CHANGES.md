@@ -3,6 +3,17 @@
 Concise change log. Newest first; a few literal lines per entry.
 Updated on every release (see `AGENTS.md` → Releasing).
 
+## 1.3.6 (app) — 2026-12-07
+
+Bulk import: pressing "Preview requests" (or importing) right after
+typing no longer plans the previously saved queue — the preview and the
+import flush the grid's debounced autosave (and wait for any save
+already in flight) before reading the queue server-side, so the plan is
+always the rows visible in the grid. Autosaves are queued after one
+another, so the server's queue ends up as the grid's latest rows even
+when saves overlap; a preview whose flush failed reports the failure
+instead of showing a stale plan.
+
 ## 1.3.5 (app) — 2026-12-05
 
 Meal plan: in the narrow-mode stacked rows the label / value lines

@@ -52,6 +52,13 @@ const importProgress = ref(null)
 const saveState = ref('idle') // 'idle' | 'saving' | 'saved' | 'error'
 let pendingRows = null
 let saveTimer = null
+// The tail of the save chain: every autosave (and every preview/import
+// flush) is queued after the ones before it, so the server's queue ends
+// up as the grid's latest rows and a flush can wait for exactly this
+// promise. The most recent save's error, if it failed — the preview and
+// the import refuse to run on a queue the server never received.
+let saveChain = Promise.resolve()
+let saveError = null
 
 const hasConfig = computed(() =>
 	config.value.grocy_base_url !== '' && config.value.has_api_key === true)
@@ -66,24 +73,57 @@ function onRowsChanged(rows) {
 	pendingRows = rows
 	clearTimeout(saveTimer)
 	saveState.value = 'idle'
-	saveTimer = setTimeout(async () => {
+	saveTimer = setTimeout(() => {
 		const toSave = pendingRows
 		pendingRows = null
 		saveTimer = null
 		if (toSave === null) {
 			return
 		}
-		await saveRows(toSave)
+		saveRows(toSave)
 	}, 600)
 }
 
-async function saveRows(rows) {
-	saveState.value = 'saving'
-	try {
-		await api.saveRows(rows)
-		saveState.value = 'saved'
-	} catch (error) {
-		saveState.value = 'error'
+/**
+ * Queue one save after the ones before it (the chain keeps the server's
+ * queue in the order the grid made it — overlapping saves can no longer
+ * arrive out of order) and hand back its promise.
+ */
+function saveRows(rows) {
+	saveChain = saveChain.then(async () => {
+		saveState.value = 'saving'
+		try {
+			await api.saveRows(rows)
+			saveState.value = 'saved'
+			saveError = null
+		} catch (error) {
+			saveState.value = 'error'
+			saveError = error
+		}
+	})
+	return saveChain
+}
+
+/**
+ * Make the server's queue exactly the grid's rows before a server-side
+ * read runs (the preview and the import build their plan from the
+ * stored queue): the debounced autosave is flushed now instead of
+ * waiting for its pause, and every save already in flight is awaited —
+ * otherwise a preview taken right after typing would still see the
+ * previously saved queue. Throws when a save fails: a plan built from a
+ * queue the server never received would be stale without saying so.
+ */
+async function flushPendingSave() {
+	clearTimeout(saveTimer)
+	saveTimer = null
+	if (pendingRows !== null) {
+		const toSave = pendingRows
+		pendingRows = null
+		saveRows(toSave)
+	}
+	await saveChain
+	if (saveError !== null) {
+		throw saveError
 	}
 }
 
@@ -119,6 +159,10 @@ async function doPreview() {
 	busy.value = 'preview'
 	result.value = null
 	try {
+		// The plan is built from the queue as the server has it: the rows
+		// on screen must have landed there first — the autosave is
+		// debounced, so right after typing it is still pending.
+		await flushPendingSave()
 		const data = await api.preview(deleteImported.value)
 		result.value = data
 		importInProgress.value = data.import_in_progress === true
@@ -141,6 +185,10 @@ async function doImport() {
 	importProgress.value = null
 	result.value = null
 	try {
+		// The import runs against the queue as the server has it: the
+		// rows on screen must have landed there first (the autosave is
+		// debounced — right after typing it is still pending).
+		await flushPendingSave()
 		// While the single import request runs on the server, poll the
 		// live progress and show the rows one by one (progress bar +
 		// check mark per row). The final summary is the request's answer.
@@ -279,11 +327,15 @@ function announceImportFinished() {
 	}
 }
 
-function onOtherImportFinished() {
-	if (hasConfig.value && busy.value === null) {
-		doPreview()
-		refreshQueue()
+async function onOtherImportFinished() {
+	if (!hasConfig.value || busy.value !== null) {
+		return
 	}
+	// In that order: the preview flushes the grid's draft to the server
+	// first, and the grid refresh must not read the server's queue while
+	// a draft is still on its way to it.
+	await doPreview()
+	await refreshQueue()
 }
 
 function onPageShow(event) {

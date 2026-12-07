@@ -29,16 +29,23 @@ async function reference(page: Page): Promise<any> {
 
 /**
  * A row the pipeline accepts, chosen off the live reference payload:
- * the first product with convertible units, its first convertible unit,
- * the first location. Also returns the stock-entry note the pipeline
- * will write (`"{qty} {unit} {row note}"`).
+ * a product with convertible units (the `productIndex`-th of them),
+ * its first convertible unit, the first location. Also returns the
+ * stock-entry note the pipeline will write (`"{qty} {unit} {row note}"`).
  */
-async function validRow(page: Page): Promise<{ row: Row; note: string }> {
+async function validRow(
+	page: Page,
+	productIndex = 0,
+): Promise<{ row: Row; note: string }> {
 	const ref = await reference(page)
-	const product = ref.products.find(
+	const candidates = ref.products.filter(
 		(p: any) => (ref.units_by_product[p.id] ?? []).length > 0,
 	)
-	expect(product, 'the seeded stack has a product with convertible units').toBeTruthy()
+	const product = candidates[productIndex]
+	expect(
+		product,
+		'the seeded stack has a product with convertible units',
+	).toBeTruthy()
 	const row: Row = {
 		id: 'e2e-' + crypto.randomUUID(),
 		product: product.name,
@@ -113,6 +120,50 @@ test.describe('bulk import — preview and import', () => {
 		const stock = await grocyStockLog()
 		expect(stock, 'Grocy must be reachable for this assertion').not.toBeNull()
 		expect(await getQueue(page), 'the queue is untouched by a preview').toHaveLength(1)
+	})
+
+	test('preview right after typing sees the typed rows (the debounced autosave is flushed first)', async ({ page }) => {
+		const { row: savedRow } = await validRow(page)
+		await setQueue(page, [savedRow])
+		await page.goto('/apps/grocycompanion/bulk-import', { waitUntil: 'load' })
+		await previewSettled(page)
+		await expect(
+			page.getByRole('heading', { name: /Plan — 1 row\(s\) to import/ }),
+		).toBeVisible({ timeout: 20_000 })
+
+		// Type a second, valid row into the grid's trailing empty row —
+		// then press Preview requests immediately, inside the 600 ms
+		// autosave debounce. The plan must be built from the rows on
+		// screen, not from the previously saved queue (regression: the
+		// preview used to race the debounced autosave and show only the
+		// saved rows until the page was reloaded).
+		// The row is addressed by its index, not by "last": typing into
+		// the last row appends a fresh one below, so a re-resolved
+		// "last row" would chase the fresh row and scatter the cells.
+		const typedInputs = page.locator(
+			'.grocycompanion__grid > [role="row"]:not(.grocycompanion__grid-head)',
+		).nth(1).locator('input')
+		// A different product than the saved row's, so the plan rows are
+		// tellable apart.
+		const { row: typedRow } = await validRow(page, 1)
+		await typedInputs.nth(0).fill(typedRow.product)
+		await typedInputs.nth(1).fill(typedRow.quantity)
+		await typedInputs.nth(2).fill(typedRow.unit)
+		await typedInputs.nth(3).fill(typedRow.location)
+		await page.getByRole('button', { name: /Preview requests/ }).click()
+
+		// Both rows are in the plan — no waiting for "Saved", no reload.
+		await expect(
+			page.getByRole('heading', { name: /Plan — 2 row\(s\) to import/ }),
+		).toBeVisible({ timeout: 20_000 })
+		const planRow = page.locator('.grocycompanion__plan-table tbody tr')
+		await expect(planRow).toHaveCount(2)
+		await expect(planRow.nth(0).locator('td').nth(1)).toContainText(savedRow.product)
+		await expect(planRow.nth(1).locator('td').nth(1)).toContainText(typedRow.product)
+
+		// The flush persisted the typed row before the preview ran.
+		const queue = await getQueue(page)
+		expect(queue.map((r) => r.product)).toContain(typedRow.product)
 	})
 
 	test('import writes into Grocy and removes the rows from the queue', async ({ page }) => {

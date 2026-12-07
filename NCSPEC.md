@@ -291,10 +291,14 @@ that the queue has always required:
   column (while a typeahead dropdown is open, the arrows move the
   highlighted candidate instead).
 - **Autosave.** Every change is persisted to the server after a short
-  pause (a debounced `POST /rows` with the grid's rows as a JSON array);
-  on page unload a pending save is flushed with `keepalive` so the last
-  keystrokes are not lost. The stored queue is restored on every page
-  load (initial state + `GET /rows` refreshes after server-side removals).
+  pause (a debounced `POST /rows` with the grid's rows as a JSON array;
+  saves are queued after one another, so the server's queue always ends
+  up as the grid's latest rows); on page unload a pending save is flushed
+  with `keepalive` so the last keystrokes are not lost. The stored queue
+  is restored on every page load (initial state + `GET /rows` refreshes
+  after server-side removals). **Preview and import flush the pending
+  autosave first** (§4.3): they read the queue server-side, so the rows
+  on screen must have landed there before the request runs.
 
 The stored queue is a per-user JSON array of rows, each with a **stable
 client-generated id** (UUID) and the five column values as strings:
@@ -333,8 +337,15 @@ Endpoints (all under `/apps/grocycompanion/`):
   configuration, it runs the full pipeline (queue read, real Grocy
   reference fetch, full validation) and renders the result on screen
   (§7); nothing is written. The **"Preview requests"** button re-runs it.
-  The preview honours the "delete imported rows" checkbox by *showing*
-  the would-be removals without performing them.
+  Both the auto-preview and the button **flush the grid's pending
+  autosave first** (the debounced `POST /rows` of §4.2, plus any save
+  already in flight): the plan is built from the queue as the server has
+  it, so a preview taken right after typing shows the typed rows, not the
+  previously saved queue. If that flush's save fails, the preview reports
+  the failure instead of planning a queue the server never received. The
+  import flushes the same way before it runs. The preview honours the
+  "delete imported rows" checkbox by *showing* the would-be removals
+  without performing them.
 - **Self-healing plan** — the plan is a snapshot, but reality (the queue)
   can change behind the page's back: an import in another tab or window,
   a back/forward-cache restore. The page re-syncs itself so the user never
@@ -948,12 +959,16 @@ pinned by the tests):
     purge needed.
 13. **Autosave with a keepalive flush on unload** (front end): the grid
     persists through a debounced `POST /rows` (~0.6 s after the last
-    change); `beforeunload` re-sends any pending change with
+    change; saves are chained, so they reach the server in the order the
+    grid made them); `beforeunload` re-sends any pending change with
     `fetch(…, {keepalive: true})` so the browser does not abort the
     request when the page goes away. Server-side removals (the import
     with "delete imported rows") supersede the local draft: the page
     re-reads the queue via `GET /rows` and hands the result to the grid,
-    cancelling any pending autosave first.
+    cancelling any pending autosave first. The preview and the import run
+    the other way round: they **flush** the pending draft (and await any
+    save in flight) before reading the queue server-side — a preview taken
+    right after typing would otherwise plan the previously saved queue.
 
 ## 10. Guarantees
 

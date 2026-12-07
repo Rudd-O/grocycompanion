@@ -175,7 +175,9 @@ server, autosaved as you type.
   pause (with a keep-alive flush on page unload, so the last keystrokes
   are not lost). The queue survives page reloads and browser restarts.
 - **On-screen preview (dry run).** Run automatically on page load once
-  configured, and re-run with the **Preview requests** button. Shows the
+  configured, and re-run with the **Preview requests** button. It saves
+  whatever you have typed but not yet auto-saved first, so the plan is
+  always the rows you see in the grid — never a stale queue. Shows the
   plan — one row per queue row: product, quantity and unit as entered,
   the product's stock unit, the exact converted amount, location, note —
   plus every request that would be sent. It also *shows* the would-be

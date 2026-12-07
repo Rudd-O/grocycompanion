@@ -29,7 +29,7 @@
 		floats). Configuration is per user (Grocy base URL and API key in
 		Nextcloud's personal settings).
 	</description>
-	<version>1.3.5</version>
+	<version>1.3.6</version>
 	<licence>agpl3</licence>
 	<author>Grocy Importer contributors</author>
 	<namespace>GrocyCompanion</namespace>
