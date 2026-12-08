@@ -665,9 +665,9 @@ The run proceeds in fixed stages; each stage's output is the next
 stage's input. The stages have one strict, fixed semantics: every check
 runs on every row before the first write, exact decimal arithmetic
 throughout, half-up rounding to the user's
-`stock_decimal_places_amounts`, note-uniqueness per run, stop at the
-first failure with the list of rows already imported, and the
-all-or-nothing guarantee extends to the queue.
+`stock_decimal_places_amounts`, (product, location, note)-uniqueness per
+run, stop at the first failure with the list of rows already imported,
+and the all-or-nothing guarantee extends to the queue.
 
 ### 6.1 Fetch
 
@@ -698,10 +698,16 @@ substring). On validation failure nothing is imported and the result is
 Amount in the product's stock unit rounded half-up
 to the user's decimal places; `transaction_type` always `purchase`;
 location id from §6.2; `stock_label_type` from the product's own
-`default_stock_label_type`; note = `<quantity as entered> <unit as
-entered>` plus the `note` value when present, made unique per run
-(` (2)`, ` (3)`, …). The JSON body is built so the amount stays an exact
-decimal literal (a number, never a string, never a float artefact).
+`default_stock_label_type`; note = the row's own `note` value when it
+is not empty, else `<quantity as entered> <unit as entered>` (the note
+is exempt from fill-down, §5, so it never inherits the previous row's
+value). The (product, location, note) combination must be unique among
+all the entries of the run — the preview and the live import build the
+same plan: the first entry with a given combination keeps its note,
+and each later entry repeating it gets ` (2)`, ` (3)`, … appended to
+its note until the combination is unique. The JSON body is built so
+the amount stays an exact decimal literal (a number, never a string,
+never a float artefact).
 
 ### 6.4 Unit conversion
 
@@ -851,9 +857,11 @@ pinned by the tests):
    (e.g. `1028.9999999999999`) that can never be fully consumed. Amounts
    are sent as decimal literals, not strings — the API expects a
    number, and a string buys nothing and costs type correctness.
-9. **Note = quantity + unit + optional note text, unique per run.** The
-   note is the only human-readable trace of the original row inside
-   Grocy; making it self-describing and unique keeps every lot
+9. **Note = the row's note text, or quantity + unit when the note is
+   empty; the (product, location, note) combination is unique per
+   run.** The note is the only human-readable trace of the original
+   row inside Grocy; keeping the combination unique — later
+   duplicates disambiguated with ` (2)`, ` (3)`, … — keeps every lot
    individually identifiable and sortable in the stock history.
 10. **Fill-down for all columns except the note.** Reduces queue upkeep
     to "write only what changes". The note is excluded on purpose: rows
@@ -1010,8 +1018,8 @@ pinned by the tests):
   already-imported rows, but reconciliation is manual — the queue is
   not modified, so re-running imports the *entire* validated set again
   (including rows already imported) unless queue mode is used.
-- **Notes are unique per run**, not against notes of stock entries
-  already present in Grocy before the run.
+- **The (product, location, note) combination is unique per run**, not
+  against stock entries already present in Grocy before the run.
 - **`best_before_date` is never set** (§9).
 - **Prices are not imported** (the API supports them; the workflow does
   not need them).

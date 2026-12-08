@@ -3,6 +3,15 @@
 Concise change log. Newest first; a few literal lines per entry.
 Updated on every release (see `AGENTS.md` → Releasing).
 
+## 1.3.7 (app) — 2026-12-08
+
+Bulk import: the stock-entry note is the row's own note value; the
+`<quantity> <unit>` text is only the fallback for a row whose note is
+empty. Uniqueness is scoped to the (product, location, note)
+combination among the entries of the run: the first entry with a
+combination keeps its note, and each later entry repeating it gets
+` (2)`, ` (3)`, … appended to its note.
+
 ## 1.3.6 (app) — 2026-12-07
 
 Bulk import: pressing "Preview requests" (or importing) right after

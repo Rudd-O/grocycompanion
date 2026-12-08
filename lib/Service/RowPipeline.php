@@ -15,7 +15,8 @@ use OCA\GrocyCompanion\Exception\SetupException;
 /**
  * The pure import pipeline, ported 1:1 from import-grocy.py:
  * row normalisation + fill-down, strict per-row validation, unit resolution,
- * location matching, amount quantisation and note uniqueness.
+ * location matching, amount quantisation and (product, location, note)
+ * uniqueness.
  *
  * Every function works on plain arrays (no Nextcloud or Grocy objects), which
  * keeps the pipeline fully unit-testable outside a Nextcloud server.
@@ -365,11 +366,12 @@ final class RowPipeline {
             throw new RowException(sprintf('converted amount is not > 0 (got %s)', $amount));
         }
 
-        // Note = "<quantity> <unit>" plus the row's note value, when present.
-        $note = Decimal::displayQuantity($cells[self::COL_QUANTITY] ?? null) . ' ' . $unit;
-        if ($noteCell !== '') {
-            $note .= ' ' . $noteCell;
-        }
+        // Note = the row's own note value when present, else "<quantity>
+        // <unit>" (the note is exempt from fill-down, so it never inherits
+        // the previous row's value).
+        $note = $noteCell !== ''
+            ? $noteCell
+            : Decimal::displayQuantity($cells[self::COL_QUANTITY] ?? null) . ' ' . $unit;
 
         return [
             'row_id' => $row['id'],
@@ -385,21 +387,26 @@ final class RowPipeline {
     }
 
     /**
-     * Return a note that is not already in $seen. When $note is taken, try
-     * " (2)", " (3)", ... until a free variant is found (per-run uniqueness).
+     * Return a note that keeps the (product, location, note) combination
+     * unique among the entries of the run: when this product + location
+     * already carries $note, try " (2)", " (3)", ... until a free variant
+     * is found (NCSPEC.md §6.3).
      *
-     * @param array<string, bool> $seen (by reference; updated with the result)
+     * @param array<string, array<string, bool>> $seen (by reference; keyed
+     *        by product id + location id, valued by the notes used for
+     *        that combination)
      */
-    public static function makeNoteUnique(string $note, array &$seen): string {
-        if (!isset($seen[$note])) {
-            $seen[$note] = true;
+    public static function makeNoteUnique(string $productId, string $locationId, string $note, array &$seen): string {
+        $combination = $productId . "\0" . $locationId;
+        if (!isset($seen[$combination][$note])) {
+            $seen[$combination][$note] = true;
             return $note;
         }
         $counter = 2;
         while (true) {
             $candidate = $note . ' (' . $counter . ')';
-            if (!isset($seen[$candidate])) {
-                $seen[$candidate] = true;
+            if (!isset($seen[$combination][$candidate])) {
+                $seen[$combination][$candidate] = true;
                 return $candidate;
             }
             $counter++;

@@ -21,7 +21,7 @@ use OCA\GrocyCompanion\Exception\SetupException;
  *      reference data,
  *   2. validate EVERY row up front (strict: all or nothing),
  *   3. build the list of POST /api/stock/products/{id}/add requests,
- *      with notes made unique per run,
+ *      with the (product, location, note) combination unique per run,
  *   4. execute them (or just report them, in the preview), stopping at the
  *      first failure and listing the rows already imported,
  *   5. optionally delete the imported rows from the queue.
@@ -378,10 +378,17 @@ class Importer {
             return $result;
         }
 
-        // Disambiguate repeated notes so every stock entry gets a unique one.
+        // Disambiguate entries so the (product, location, note) combination
+        // is unique among the entries of this run (NCSPEC.md §6.3) and
+        // therefore (hopefully) produces a unique lot.
         $seenNotes = [];
         foreach ($items as &$item) {
-            $item['note'] = RowPipeline::makeNoteUnique($item['note'], $seenNotes);
+            $item['note'] = RowPipeline::makeNoteUnique(
+                (string)($item['product']['id'] ?? ''),
+                (string)($item['location']['id'] ?? ''),
+                $item['note'],
+                $seenNotes,
+            );
         }
         unset($item);
 

@@ -179,7 +179,7 @@ tests/Functional/
 
 ### L4 — Playwright E2E (real browser)
 
-`playwright.config.ts` + `tests/playwright/e2e/` — 28 tests, driven
+`playwright.config.ts` + `tests/playwright/e2e/` — 30 tests, driven
 against the live stack:
 
 ```
@@ -213,12 +213,14 @@ tests/playwright/e2e/
                  #   restack vertically on narrow screens; the sidebar
                  #   switches between the three screens; needs-config
                  #   state
-  import.spec.ts    # (4) preview: plan, masked requests (POST Grocy +
-                 #   DELETE queue row), writes nothing; preview right
-                 #   after typing flushes the debounced autosave and
-                 #   plans the typed rows; import: stock lands in Grocy,
-                 #   rows leave the queue; validation failure: problems
-                 #   listed, nothing imported
+  import.spec.ts    # (5) preview: plan, masked requests (POST Grocy +
+                 #   DELETE queue row), writes nothing; a row without a
+                 #   note falls back to "<qty> <unit>" and a duplicate
+                 #   (product, location, note) gets " (2)"; preview
+                 #   right after typing flushes the debounced autosave
+                 #   and plans the typed rows; import: stock lands in
+                 #   Grocy, rows leave the queue; validation failure:
+                 #   problems listed, nothing imported
 ```
 
 Config: `workers: 1, fullyParallel: false` (one shared admin user
@@ -328,7 +330,7 @@ matrix, Node 22: `make package` (npm ci + build), seed Grocy,
 | L1 | PHPUnit Unit (`phpunit.xml`) | 7 tests, 324 assertions |
 | L2 | Integration, in-container (`phpunit-integration.xml`) | 27 tests, 139 assertions |
 | L3 | Functional, host (`phpunit-functional.xml`) | 26 tests, 566 assertions |
-| L4 | Playwright E2E | 22 passed (7.4 min) |
+| L4 | Playwright E2E | 30 passed (11.3 min) |
 | L5 | Workflows | YAML-valid; seeding + NC auto-install verified on fresh containers |
 
 ---

@@ -191,7 +191,8 @@ function pipeline_fixture(): array {
             \OCA\GrocyCompanion\Service\RowPipeline::COL_UNIT => 'gramos',
             \OCA\GrocyCompanion\Service\RowPipeline::COL_LOCATION => 'frigo principal',
         ]],
-        // row 15: exact duplicate of row 10 (same note) to exercise note dedup
+        // row 15: exact duplicate of row 10 (same product, location, note)
+        // to exercise note dedup
         ['id' => '15', 'cells' => [
             \OCA\GrocyCompanion\Service\RowPipeline::COL_PRODUCT => 'Mantequilla',
             \OCA\GrocyCompanion\Service\RowPipeline::COL_QUANTITY => '460',

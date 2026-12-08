@@ -6,7 +6,8 @@ declare(strict_types=1);
  * Tests for the full validation pipeline (port of the CLI's pipeline,
  * with the CLI's example numbers): fill-down, strict validation, unit and
  * location resolution, exact decimal arithmetic (460 g -> 460.0,
- * 2.94 x 350 -> exactly 1029.00), note uniqueness, and the request plan.
+ * 2.94 x 350 -> exactly 1029.00), (product, location, note) uniqueness,
+ * and the request plan.
  *
  * The rows are in the queue's shape: {id: string, cells: {column title:
  * value}} — the grid stores them as such (QueueService), so no table
@@ -58,19 +59,20 @@ function test_pipeline(): void {
 
     echo "RowPipeline — validation\n";
 
-    // row 10: 460 g -> 460.0000 (4 decimal places), note "460 g compra 1"
+    // row 10: 460 g -> 460.0000 (4 decimal places), note = the row's note
     $item = RowPipeline::validateRow($rows[0], $productIndex, $ref['locations'], $conversionIndex, $unitNameIndex, 4);
     t_eq('460.0000', $item['amount'], '460 g quantized to 4 dp');
-    t_eq('460 gramos compra 1', $item['note'], 'note = "<qty> <unit> <note>"');
+    t_eq('compra 1', $item['note'], 'note = the row\'s note value');
     t_eq('1', (string)$item['location']['id'], 'location matched by substring');
     t_eq('Frigo principal', $item['location']['name'], 'location name');
     t_eq('0', (string)$item['stock_label_type'], 'stock label type from product default');
     t_eq('gramo', $item['matched_unit'], 'matched unit name');
 
-    // row 11 (filled down): 2 g -> 2.0000, note "2 g" (no note)
+    // row 11 (filled down): 2 g -> 2.0000, no note of its own -> the note
+    // falls back to "<qty> <unit>"
     $item11 = RowPipeline::validateRow($rows[1], $productIndex, $ref['locations'], $conversionIndex, $unitNameIndex, 4);
     t_eq('2.0000', $item11['amount'], 'filled-down row validates');
-    t_eq('2 gramos', $item11['note'], 'note without a note value');
+    t_eq('2 gramos', $item11['note'], 'note = "<qty> <unit>" when the row has no note');
 
     // row 13: Harina 2.94 bolsas (2.94 x 0.35 kg = exactly 1.029 kg); with a
     // 2-dp setting the exact value rounds half-up to 1.03 (no float artefact)
@@ -172,19 +174,21 @@ function test_pipeline(): void {
     t_throws(fn () => RowPipeline::validateRow($mk($base('gramos', 'frigo')), $productIndex, $ref['locations'], $conversionIndex, $unitNameIndex, 4),
         RowException::class, 'location \'frigo\' matches 2 locations', 'ambiguous location');
 
-    echo "RowPipeline — note uniqueness (per run)\n";
+    echo "RowPipeline — note uniqueness ((product, location, note) per run)\n";
 
     $seen = [];
-    t_eq('460 g', RowPipeline::makeNoteUnique('460 g', $seen), 'first note kept');
-    t_eq('460 g (2)', RowPipeline::makeNoteUnique('460 g', $seen), 'duplicate gets " (2)"');
-    t_eq('460 g (3)', RowPipeline::makeNoteUnique('460 g', $seen), 'third gets " (3)"');
-    t_eq('461 g', RowPipeline::makeNoteUnique('461 g', $seen), 'other notes unaffected');
+    t_eq('460 g', RowPipeline::makeNoteUnique('1', '1', '460 g', $seen), 'first note kept');
+    t_eq('460 g (2)', RowPipeline::makeNoteUnique('1', '1', '460 g', $seen), 'duplicate gets " (2)"');
+    t_eq('460 g (3)', RowPipeline::makeNoteUnique('1', '1', '460 g', $seen), 'third gets " (3)"');
+    t_eq('461 g', RowPipeline::makeNoteUnique('1', '1', '461 g', $seen), 'other notes unaffected');
+    t_eq('460 g', RowPipeline::makeNoteUnique('2', '1', '460 g', $seen), 'another product: same note is fine');
+    t_eq('460 g', RowPipeline::makeNoteUnique('1', '2', '460 g', $seen), 'another location: same note is fine');
 
     echo "RowPipeline — request plan pieces\n";
 
     $body = RowPipeline::stockBodyJson($item);
     t_eq(
-        '{"amount": 460.0, "transaction_type": "purchase", "location_id": 1, "stock_label_type": 0, "note": "460 gramos compra 1"}',
+        '{"amount": 460.0, "transaction_type": "purchase", "location_id": 1, "stock_label_type": 0, "note": "compra 1"}',
         $body,
         'stock body JSON with exact decimal literal',
     );
@@ -196,7 +200,7 @@ function test_pipeline(): void {
     $item['row_number'] = 1;
     $line = RowPipeline::planLine($item);
     t_eq(
-        "row 1: Mantequilla -> amount 460.0000 (stock unit of product #1), location #1 'Frigo principal', note \"460 gramos compra 1\"",
+        "row 1: Mantequilla -> amount 460.0000 (stock unit of product #1), location #1 'Frigo principal', note \"compra 1\"",
         $line,
         'plan line mirrors the CLI output',
     );
@@ -231,7 +235,7 @@ function test_pipeline(): void {
     t_eq(5, $planBad['errors'][0]['row_number'], 'error attributed to queue position 5');
     t_str_contains($planBad['errors'][0]['error'], "quantity 'not-a-number' is not a number");
 
-    // all-valid plan: note dedup + masked request headers
+    // all-valid plan: (product, location, note) dedup + masked request headers
     $rowsOk = $rows;
     $rowsOk[2] = ['id' => '12', 'cells' => []]; // still empty -> skipped
     $planOk = $importer->planPublic($rowsOk, $ref, true);
@@ -239,8 +243,8 @@ function test_pipeline(): void {
     t_eq(5, count($planOk['items']), '5 rows imported (1 empty skipped)');
     t_eq(1, $planOk['queue']['skipped_empty'], 'empty row counted');
     t_eq(6, $planOk['queue']['rows'], 'queue row count reported');
-    t_eq('460 gramos compra 1', $planOk['items'][0]['note'], 'first note');
-    t_eq('460 gramos compra 1 (2)', $planOk['items'][4]['note'], 'duplicate note gets " (2)"');
+    t_eq('compra 1', $planOk['items'][0]['note'], 'first note');
+    t_eq('compra 1 (2)', $planOk['items'][4]['note'], 'duplicate (product, location, note) gets " (2)"');
     t_eq(10, count($planOk['requests']), '5 POST + 5 DELETE requests');
     t_eq('POST', $planOk['requests'][0]['method'], 'POST method');
     t_eq('https://grocy.example.org/api/stock/products/1/add', $planOk['requests'][0]['url'], 'POST url');

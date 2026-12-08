@@ -303,8 +303,10 @@ On preview or import, every row goes through the same pipeline:
 - the quantity is converted into the product's stock unit using Grocy's
   own (resolved) quantity-unit conversions, with exact decimal
   arithmetic, rounded to your `stock_decimal_places_amounts`;
-- the stock-entry note is built as `<quantity> <unit> [note]` and made
-  unique within the run (duplicates get ` (2)`, ` (3)`, … appended);
+- the stock-entry note is the note you typed, or — when the row's note
+  is empty — `<quantity> <unit>`; the (product, location, note)
+  combination is unique within the run (later duplicates get ` (2)`,
+  ` (3)`, … appended to their note);
 - the row becomes `POST /api/stock/products/{id}/add` with
   `transaction_type: purchase` and the product's default stock label
   type. The best-before date is intentionally not set — Grocy applies

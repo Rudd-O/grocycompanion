@@ -31,7 +31,8 @@ async function reference(page: Page): Promise<any> {
  * A row the pipeline accepts, chosen off the live reference payload:
  * a product with convertible units (the `productIndex`-th of them),
  * its first convertible unit, the first location. Also returns the
- * stock-entry note the pipeline will write (`"{qty} {unit} {row note}"`).
+ * stock-entry note the pipeline will write — the row's own note (the
+ * "<qty> <unit>" fallback only applies to a row without one).
  */
 async function validRow(
 	page: Page,
@@ -54,7 +55,7 @@ async function validRow(
 		location: ref.locations[0],
 		note: 'e2e playwright note',
 	}
-	return { row, note: `${row.quantity} ${row.unit} ${row.note}` }
+	return { row, note: row.note }
 }
 
 /** Wait for the auto preview (run on mount) to settle into a result. */
@@ -120,6 +121,26 @@ test.describe('bulk import — preview and import', () => {
 		const stock = await grocyStockLog()
 		expect(stock, 'Grocy must be reachable for this assertion').not.toBeNull()
 		expect(await getQueue(page), 'the queue is untouched by a preview').toHaveLength(1)
+	})
+
+	test('a row without a note falls back to "<qty> <unit>", and a duplicate (product, location, note) gets " (2)"', async ({ page }) => {
+		const { row } = await validRow(page)
+		// A row with no note of its own, and an exact duplicate of the
+		// first row (same product, location, note).
+		const noNoteRow: Row = { ...row, id: 'e2e-' + crypto.randomUUID(), note: '' }
+		const duplicateRow: Row = { ...row, id: 'e2e-' + crypto.randomUUID() }
+		await setQueue(page, [row, noNoteRow, duplicateRow])
+		await page.goto('/apps/grocycompanion/bulk-import', { waitUntil: 'load' })
+		await previewSettled(page)
+
+		const notes = page.locator('.grocycompanion__plan-table tbody td.grocycompanion__note')
+		await expect(notes).toHaveCount(3)
+		// The typed note is the note; quantity + unit is only the
+		// fallback for a row without one.
+		await expect(notes.nth(0)).toHaveText(row.note)
+		await expect(notes.nth(1)).toHaveText(`${noNoteRow.quantity} ${noNoteRow.unit}`)
+		// The duplicate (product, location, note) is disambiguated.
+		await expect(notes.nth(2)).toHaveText(`${row.note} (2)`)
 	})
 
 	test('preview right after typing sees the typed rows (the debounced autosave is flushed first)', async ({ page }) => {
