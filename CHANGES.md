@@ -3,7 +3,7 @@
 Concise change log. Newest first; a few literal lines per entry.
 Updated on every release (see `AGENTS.md` → Releasing).
 
-## Unreleased
+## 1.3.8 (app) — 2026-12-12
 
 Meal plan: a recipe position flagged "only check if any amount is in
 stock" (`only_check_single_unit_in_stock`) no longer has its amount
