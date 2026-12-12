@@ -3,7 +3,7 @@
 Concise change log. Newest first; a few literal lines per entry.
 Updated on every release (see `AGENTS.md` → Releasing).
 
-## Unreleased
+## 1.3.9 (app) — 2026-12-12
 
 Release pipeline: pushing a `v*` tag runs
 `.github/workflows/release.yml` — it checks the tag against the versions
