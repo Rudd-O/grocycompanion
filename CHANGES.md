@@ -5,6 +5,9 @@ Updated on every release (see `AGENTS.md` → Releasing).
 
 ## Unreleased
 
+README: the Features and Using the app sections merged into one —
+per feature, how to use it and why it is useful, in concise language.
+
 README: a table of the three screens' screenshots (`docs/`,
 fixed-width thumbnails) right after the introduction.
 
