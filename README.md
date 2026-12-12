@@ -182,3 +182,8 @@ configuration-needed state instead of data.
 Development (building the front end, packaging, the test suites,
 the local podman stack, compatibility notes) is documented in
 [`Development.md`](Development.md).
+
+## License
+
+GNU Affero General Public License version 3.0 (`AGPL-3.0`) — the same
+license `appinfo/info.xml` declares. See [LICENSE](LICENSE).

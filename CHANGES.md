@@ -5,6 +5,10 @@ Updated on every release (see `AGENTS.md` → Releasing).
 
 ## Unreleased
 
+License: the repository now carries the AGPL-3.0 license text
+(LICENSE) — the license `appinfo/info.xml` already declares — with a
+note at the end of the README.
+
 README: the Features and Using the app sections merged into one —
 per feature, how to use it and why it is useful, in concise language.
 
