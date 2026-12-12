@@ -103,7 +103,12 @@ server, autosaved as you type.
   on it (", 100 on shopping list" — the bare amount, the unit is
   already stated), and the shortfall, if
   any, appended in red (", 100 short"); a covered product has no
-  shortfall clause. The whole box is one button: clicking anywhere on
+  shortfall clause. A product whose recipe need cannot be converted
+  into its stock unit (a position Grocy checks as "any amount in
+  stock" whose unit has no conversion into it) instead carries
+  ", maybe short" in red — go look in the pantry — and when nothing
+  else is counted for it the need sentence states the typed amounts
+  in their own units ("4.5 tablespoon needed"). The whole box is one button: clicking anywhere on
   the name or the sentence opens or closes the box (the boxes are open
   by default). The amounts are in the product's stock unit (the unit
   in its plural form when the amount is not exactly 1). The two metric
@@ -121,7 +126,10 @@ server, autosaved as you type.
   the unit it was typed in (Grocy converts nothing in that mode): the
   need converts it into the stock unit the way Grocy's shopping list
   does, while the entry line shows the typed amount as Grocy shows it
-  ("450 grams").
+  ("450 grams"). When no conversion from the position's unit into the
+  product's stock unit exists the amount cannot be counted at all:
+  the box states it in the typed unit and calls the shortfall
+  "maybe short".
 - **Where the stock is.** Each box is open by default, showing up to
   three stacked mini tables (a click anywhere on the box's header
   collapses it; the stock and shopping tables are absent while the
@@ -143,7 +151,8 @@ server, autosaved as you type.
   mini tables re-stack into vertical cards (each row a card, its
   cells as label / value lines).
 - **Filter.** A checkbox above the list ("Only what needs shopping")
-  shows only the products with a shortfall. The default order is for
+  shows only the products with a shortfall or an unconvertible need.
+  The default order is for
   shopping: the largest shortfall first, then the larger need, then
   the name.
 - **Read-only.** The Meal plan fetches from Grocy but writes nothing.

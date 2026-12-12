@@ -27,8 +27,11 @@ namespace OCA\GrocyCompanion\Service;
  * uses factor 1), and Grocy's own shopping-list flow converts such an
  * amount through the resolved position-unit → stock-unit conversion
  * before adding it to a list. The counted amount of such a position
- * is converted into the stock unit the same way (factor 1 when no
- * conversion exists). The window is today through
+ * is converted into the stock unit the same way; when no conversion
+ * to the stock unit exists the position is unconvertible — its amount
+ * has no stock-unit equivalent, so it counts as zero, is still listed
+ * as an entry, and the screen states it in the position's unit with a
+ * "maybe short" shortfall clause. The window is today through
  * today + WINDOW_DAYS - 1 (15 days, both ends inclusive). The fixed
  * rules:
  *
@@ -45,8 +48,9 @@ namespace OCA\GrocyCompanion\Service;
  *    servings / child base servings), ceiled when the position
  *    carries round_up; a position flagged only_check_single_unit_in_stock
  *    is counted in the stock unit through the resolved position-unit
- *    → stock-unit conversion (factor 1 when none exists), as Grocy's
- *    own shopping-list flow does. Positions
+ *    → stock-unit conversion, as Grocy's own shopping-list flow does
+ *    (unconvertible positions count as zero and land in the product's
+ *    `unconverted` list). Positions
  *    flagged not_check_stock_fulfillment are skipped (Grocy marks
  *    them fulfilled and never counts them toward the need). Entries
  *    that reference Grocy's auto-generated mealplan-day/-week
@@ -130,7 +134,7 @@ final class MealPlan {
      * @param array<int, array<string, mixed>> $conversions     /api/objects/quantity_unit_conversions_resolved
      * @param string $today         reference date, `Y-m-d`
      * @param int $amountDecimals   the instance's stock_decimal_places_amounts
-     * @return array{window_days: int, window_end: string, products: list<array{id: string, name: string, stock_unit: string, needed: string, entries: list<array{day: string, source: string, note: string, amount: string, unit: string}>}>}
+     * @return array{window_days: int, window_end: string, products: list<array{id: string, name: string, stock_unit: string, needed: string, entries: list<array{day: string, source: string, note: string, amount: string, unit: string}>, unconverted: list<array{amount: string, unit: string}>}>}
      */
     public static function summarize(
         array $mealPlan,
@@ -216,8 +220,8 @@ final class MealPlan {
                 $unitNames,
                 $visited,
                 $amountDecimals,
-            ) as [$productId, $counted, $displayAmount, $displayUnit]) {
-                self::addNeed($needs, $productId, $day, $source, $note, $counted, $displayAmount, $displayUnit);
+            ) as [$productId, $counted, $displayAmount, $displayUnit, $uncertain]) {
+                self::addNeed($needs, $productId, $day, $source, $note, $counted, $displayAmount, $displayUnit, $uncertain);
             }
         }
 
@@ -227,11 +231,18 @@ final class MealPlan {
             // numeric-string keys to int, so the id is re-cast to the
             // documented string form. The internal "counted" sort key
             // (the entry's stock-unit amount) is dropped from the
-            // payload.
+            // payload; the unconvertible entries are also collected
+            // into their own list (the screen states them in their
+            // units when nothing else is counted for the product).
             $entries = [];
+            $unconverted = [];
             foreach (self::sortEntries($need['entries']) as $entry) {
-                unset($entry['counted']);
+                $uncertain = (bool)($entry['uncertain'] ?? false);
+                unset($entry['counted'], $entry['uncertain']);
                 $entries[] = $entry;
+                if ($uncertain) {
+                    $unconverted[] = ['amount' => $entry['amount'], 'unit' => $entry['unit']];
+                }
             }
             $productsOut[] = [
                 'id' => (string)$productId,
@@ -239,6 +250,7 @@ final class MealPlan {
                 'stock_unit' => $unitName($productsById[$productId]),
                 'needed' => self::trimZeros($need['amount']),
                 'entries' => $entries,
+                'unconverted' => $unconverted,
             ];
         }
 
@@ -295,7 +307,7 @@ final class MealPlan {
      * @param array<int, array<string, mixed>> $locations     /api/objects/locations
      * @param array<int, array<string, mixed>> $conversions   /api/objects/quantity_unit_conversions_resolved
      * @param int $amountDecimals  the instance's stock_decimal_places_amounts
-     * @return array{window_days: int, window_end: string, products_total: int, products_with_shortfall: int, products: list<array{id: string, name: string, stock_unit: string, needed: string, available: string, shopping_available: string, short: string, entries: list<array{day: string, source: string, note: string, amount: string, unit: string}>, lots: list<array{amount: string, unit: string, product: string, location: string, note: string, purchased_date: string, best_before_date: string}>, shopping: list<array{amount: string, unit: string, product: string, list: string, note: string}>}, units: array<string, string>}>}
+     * @return array{window_days: int, window_end: string, products_total: int, products_with_shortfall: int, products: list<array{id: string, name: string, stock_unit: string, needed: string, available: string, shopping_available: string, short: string, entries: list<array{day: string, source: string, note: string, amount: string, unit: string}>, unconverted: list<array{amount: string, unit: string}>, lots: list<array{amount: string, unit: string, product: string, location: string, note: string, purchased_date: string, best_before_date: string}>, shopping: list<array{amount: string, unit: string, product: string, list: string, note: string}>}, units: array<string, string>}>}
      */
     public static function attachLots(
         array $summary,
@@ -362,6 +374,7 @@ final class MealPlan {
                 'shopping_available' => self::trimZeros($shoppingAvailable),
                 'short' => self::trimZeros($short),
                 'entries' => $product['entries'],
+                'unconverted' => $product['unconverted'],
                 'lots' => $lots,
                 'shopping' => $shoppingOut,
             ];
@@ -485,23 +498,28 @@ final class MealPlan {
     }
 
     /**
-     * One position's counted amount in the product's stock unit: the
-     * scaled amount as-is for a normal position (Grocy stores the
-     * amount in the stock unit); for a position flagged
+     * One position's counted amount in the product's stock unit, and
+     * whether the position is unconvertible. The scaled amount is
+     * counted as-is for a normal position (Grocy stores the amount in
+     * the stock unit); for a position flagged
      * only_check_single_unit_in_stock the stored amount is in the
      * position's own unit, so it is converted into the stock unit
-     * through the resolved position-unit → stock-unit conversion
-     * (factor 1 when none exists — the same fallback as the stock and
-     * shopping sides), the conversion Grocy's own shopping-list flow
-     * applies to such positions.
+     * through the resolved position-unit → stock-unit conversion, the
+     * conversion Grocy's own shopping-list flow applies to such
+     * positions. When no conversion to the stock unit exists the
+     * position is unconvertible: its amount has no stock-unit
+     * equivalent, so it counts as zero and is only listed as an entry
+     * (the screen states it in the position's unit and calls the
+     * shortfall "maybe short").
      *
      * @param array<string, mixed> $position
      * @param array<string, mixed> $product
      * @param array<string, array<string, string>> $factors
+     * @return array{0: string, 1: bool} counted amount, unconvertible
      */
-    private static function positionCounted(string $scaled, array $position, array $product, array $factors, int $amountDecimals): string {
+    private static function positionCounted(string $scaled, array $position, array $product, array $factors, int $amountDecimals): array {
         if (!self::flagOn($position['only_check_single_unit_in_stock'] ?? null)) {
-            return $scaled;
+            return [$scaled, false];
         }
         $factor = self::factorFor(
             $factors,
@@ -509,7 +527,10 @@ final class MealPlan {
             (string)($position['qu_id'] ?? ''),
             (string)($product['qu_id_stock'] ?? ''),
         );
-        return self::quantize(Decimal::mul($scaled, $factor ?? '1'), $amountDecimals);
+        if ($factor === null) {
+            return ['0', true];
+        }
+        return [self::quantize(Decimal::mul($scaled, $factor), $amountDecimals), false];
     }
 
     /**
@@ -615,7 +636,7 @@ final class MealPlan {
      * @param array<string, array<string, string>> $factors
      * @param array<string, string> $unitNames      unit id → name
      * @param \ArrayObject $visited
-     * @return \Generator<string, array{0: string, 1: string, 2: string, 3: string}, mixed, void> [product id, counted amount, display amount, display unit]
+     * @return \Generator<string, array{0: string, 1: string, 2: string, 3: string, 4: bool}, mixed, void> [product id, counted amount, display amount, display unit, unconvertible]
      */
     private static function expand(
         string $recipeId,
@@ -645,9 +666,9 @@ final class MealPlan {
             $scaled = self::positionScaled($position, $scale, $amountDecimals);
             if ($scaled !== null) {
                 $product = $productsById[$productId];
-                $counted = self::positionCounted($scaled, $position, $product, $factors, $amountDecimals);
+                [$counted, $uncertain] = self::positionCounted($scaled, $position, $product, $factors, $amountDecimals);
                 $display = self::positionDisplay($position, $product, $scaled, $factors, $unitNames, $amountDecimals);
-                yield [$productId, $counted, $display['amount'], $display['unit']];
+                yield [$productId, $counted, $display['amount'], $display['unit'], $uncertain];
             }
         }
 
@@ -678,12 +699,13 @@ final class MealPlan {
 
     /**
      * Accumulate one entry into a product's need: the counted amount
-     * (stock unit) is added to the total, and the entry is listed with
-     * the amount and unit Grocy displays for it.
+     * (stock unit) is added to the total (zero for an unconvertible
+     * position), and the entry is listed with the amount and unit
+     * Grocy displays for it.
      *
-     * @param array<string, array{amount: string, entries: list<array{day: string, source: string, note: string, amount: string, unit: string, counted: string}>}> $needs
+     * @param array<string, array{amount: string, entries: list<array{day: string, source: string, note: string, amount: string, unit: string, counted: string, uncertain: bool}>}> $needs
      */
-    private static function addNeed(array &$needs, string $productId, string $day, string $source, string $note, string $counted, string $amount, string $unit): void {
+    private static function addNeed(array &$needs, string $productId, string $day, string $source, string $note, string $counted, string $amount, string $unit, bool $uncertain = false): void {
         if (!isset($needs[$productId])) {
             $needs[$productId] = ['amount' => '0', 'entries' => []];
         }
@@ -695,6 +717,7 @@ final class MealPlan {
             'amount' => $amount,
             'unit' => $unit,
             'counted' => $counted,
+            'uncertain' => $uncertain,
         ];
     }
 

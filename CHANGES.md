@@ -9,12 +9,17 @@ Meal plan: a recipe position flagged "only check if any amount is in
 stock" (`only_check_single_unit_in_stock`) no longer has its amount
 counted as if it were in the product's stock unit — Grocy stores such
 a position's amount in the position's own unit (its form converts
-nothing in that mode), so the need now converts it into the stock unit
-through the resolved position-unit → stock-unit conversion (factor 1
-when none exists), the conversion Grocy's own shopping-list flow
-applies; the entry line keeps showing the typed amount as Grocy does.
-Before, a 450 g position of a product stocked in bags read "450 bags
-needed". Pinned by the MealPlan scenario suite.
+nothing in that mode). When a conversion from that unit into the
+product's stock unit exists the need converts it through the resolved
+conversion, the one Grocy's own shopping-list flow applies; the entry
+line keeps showing the typed amount as Grocy does. Before, a 450 g
+position of a product stocked in bags read "450 bags needed"; it now
+reads 0.45 bags, covered by the 3.57 bags in stock. When no conversion
+exists the position is unconvertible: its amount counts as zero, the
+box states it in the typed unit ("4.5 tablespoon needed") and its
+shortfall clause reads ", maybe short" in error red instead of a
+fabricated number; the "only what needs shopping" filter keeps such
+products. Pinned by the MealPlan scenario suite.
 
 ## 1.3.7 (app) — 2026-12-08
 

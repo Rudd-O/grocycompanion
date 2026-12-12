@@ -441,6 +441,7 @@ Grocy but writes nothing), in the shape:
                  "entries": [{"day": "YYYY-MM-DD",
                               "source": "Oat porridge (2 servings)",
                               "note": "…", "amount": "1", "unit": "l"}],
+                 "unconverted": [],
                  "lots": [{"amount": "750", "unit": "ml",
                            "product": "",
                            "location": "Fridge",
@@ -480,9 +481,15 @@ stock"): its amount is in the position's own unit — Grocy's form
 accepts any unit in that mode without converting (its amount picker
 uses factor 1 for every unit), and its own shopping-list flow
 converts such an amount through the resolved position-unit →
-stock-unit conversion before adding it to a list. The screen matches
-Grocy: every contributing entry counts in the stock unit, and each
-entry is shown with the amount Grocy itself displays.
+stock-unit conversion before adding it to a list. When no conversion
+to the stock unit exists the position is **unconvertible**: its amount
+has no stock-unit equivalent, so it counts as zero (it is excluded
+from `needed`), is still listed among the entries, and is collected
+into the product's `unconverted` list — the screen states such
+amounts in the position's unit and calls the shortfall "maybe short"
+instead of a number. The screen matches Grocy: every contributing
+entry counts in the stock unit, and each entry is shown with the
+amount Grocy itself displays.
 
 **The per-product needs** (pure PHP, `lib/Service/MealPlan.php`,
 covered by the L1 scenario suite):
@@ -499,8 +506,9 @@ covered by the L1 scenario suite):
   `only_check_single_unit_in_stock` carries its amount in its own unit
   (see the storage semantics above), so its counted amount is
   converted into the stock unit through the resolved position-unit →
-  stock-unit conversion — factor 1 when no conversion exists, the same
-  fallback as the stock and shopping sides; every counted amount is
+  stock-unit conversion — when no conversion exists the position is
+  unconvertible: counted as zero and listed in the product's
+  `unconverted`; every counted amount is
   quantized half-up to the instance's `stock_decimal_places_amounts`
   (the same preference the import pipeline reads); amounts are exact
   decimals (bcmath) — the same guarantee as the import pipeline;
@@ -602,14 +610,19 @@ the grandparent). Sub product lots carry the sub product's name
   needed product, stacked vertically; the entire box header — the
   name and the need as a single sentence — is the discloser (a button
   across the whole box, `aria-expanded`, open by default). The
-  sentence: "<needed> <unit> needed" (the needed amount in the stock
-  unit, its unit in the right form — the plural rule above), while
+  sentence: "<needed> <unit> needed" — the counted needed amount in
+  the stock unit, its unit in the right form (the plural rule
+  above); when the counted need is zero the `unconverted` amounts in
+  their own units (comma-joined, each in the right form) — while
   `shopping_available` is non-zero a shopping-list clause ",
   <shopping_available> on shopping list" (the bare amount — the unit
-  is already stated),
-  and, while the product is short, a shortfall clause ", <short>
-  short" (the bare amount — the unit is already stated) in error red;
-  a covered product has no shortfall clause. The name takes the rest
+  is already stated), then the shortfall clause in error red: for a
+  product with unconvertible positions ", maybe short" (the screen
+  cannot judge a need it cannot convert, whatever the numeric
+  shortfall is), otherwise, while the product is short, ", <short>
+  short" (the bare amount — the unit is already stated); a covered
+  product without unconvertible positions has no shortfall clause.
+  The name takes the rest
   of the line: the sentence keeps its single line (it sizes its own
   width) and the name wraps to the remaining width;
 - **Box details** — the opened box carries a detail area below the
@@ -634,8 +647,10 @@ the grandparent). Sub product lots carry the sub product's name
   instead of stretching it; a name that carries no break
   opportunities breaks mid-name;
 - **Filter** — a checkbox above the list ("Only what needs shopping")
-  shows only the products with a non-zero shortfall (it appears only
-  while such products exist);
+  shows only the products with a non-zero shortfall or unconvertible
+  positions (the latter may need shopping while their counted
+  shortfall is zero; the checkbox appears only while such products
+  exist);
 - **Narrow screens** — below 720 px each box stacks: the name sits on
   its own line (the chevron pushed to the line's right end, so the
   name's left margin lines up with the sentence below it), the need

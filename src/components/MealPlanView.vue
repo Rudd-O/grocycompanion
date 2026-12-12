@@ -25,8 +25,12 @@ const config = ref({
 // The meal plan payload (null until fetched): per-product needs of the
 // next 15 days (the server's meal_plan document —
 // products[].{needed, available, shopping_available, short, entries,
-// lots, shopping}, plus the units map that picks the singular / plural
-// form of a unit per displayed amount).
+// unconverted, lots, shopping}, plus the units map that picks the
+// singular / plural form of a unit per displayed amount). The
+// unconverted entries are the recipe positions Grocy checks as "any
+// amount in stock" whose unit has no conversion into the product's
+// stock unit: they count as zero, and the box states them in their
+// own units with a "maybe short" clause.
 const data = ref(null)
 const loading = ref(false)
 const error = ref('')
@@ -66,12 +70,13 @@ function products() {
 	return data.value?.meal_plan?.products ?? []
 }
 
-/** The rows the list shows: the server's order (short desc, needed
- * desc, name), filtered by the "only what needs shopping" check. */
+/** The rows the list shows: the server's order, filtered by the
+ * "only what needs shopping" check (a product with unconvertible
+ * positions may need shopping even when its counted shortfall is 0). */
 function rows() {
 	let list = products()
 	if (onlyShort.value) {
-		list = list.filter((p) => p.short !== '0')
+		list = list.filter((p) => p.short !== '0' || p.unconverted.length > 0)
 	}
 	return list
 }
@@ -85,6 +90,17 @@ function units() {
 function amountLabel(amount, unit) {
 	const form = unitForm(amount, unit, units())
 	return form === '' ? amount : `${amount} ${form}`
+}
+
+/** The need sentence's amount part: the counted need in the stock
+ * unit — or, when nothing is counted for the product, the
+ * unconvertible positions' amounts in their own units ("4.5
+ * tablespoon"), which is what the recipe actually asks for. */
+function needLabel(product) {
+	if (product.needed !== '0' || product.unconverted.length === 0) {
+		return amountLabel(product.needed, product.stock_unit)
+	}
+	return product.unconverted.map((u) => amountLabel(u.amount, u.unit)).join(', ')
 }
 
 function isOpen(product) {
@@ -199,16 +215,20 @@ function sourceDetail(entry) {
 												aria-hidden="true">▸</span>{{ product.name }}
 										</span>
 										<!-- The need as one sentence: the needed
-											amount with its unit, then the
-											shopping-list clause (the bare amount
-											— the unit is already stated; only
-											while the shopping list counts toward
-											the need), then the shortfall clause
-											(the bare amount — the unit is already
-											stated) in error red, only while short.
-											The spans follow "needed" directly, so
-											there is no gap in the sentence. -->
-										<span class="grocycompanion__mealplan-summary">{{ amountLabel(product.needed, product.stock_unit) }} needed<span v-if="product.shopping_available !== '0'">, {{ product.shopping_available }} on shopping list</span><span v-if="product.short !== '0'" class="is-short">, {{ product.short }} short</span></span>
+											amount with its unit (the unconvertible
+											amounts in their own units when nothing
+											is counted), then the shopping-list
+											clause (the bare amount — the unit is
+											already stated; only while the shopping
+											list counts toward the need), then the
+											shortfall clause in error red: ", maybe
+											short" for a product whose recipe needs
+											cannot be converted into its stock unit
+											(the screen cannot judge it), else the
+											bare shortfall while short. The spans
+											follow "needed" directly, so there is
+											no gap in the sentence. -->
+										<span class="grocycompanion__mealplan-summary">{{ needLabel(product) }} needed<span v-if="product.shopping_available !== '0'">, {{ product.shopping_available }} on shopping list</span><span v-if="product.unconverted.length > 0" class="is-short">, maybe short</span><span v-else-if="product.short !== '0'" class="is-short">, {{ product.short }} short</span></span>
 									</button>
 
 									<!-- The row's detail (open by default): the

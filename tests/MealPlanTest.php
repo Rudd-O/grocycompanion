@@ -24,7 +24,9 @@ declare(strict_types=1);
  * only_check_single_unit_in_stock stores its amount in its own unit
  * (Grocy's form skips the stock-unit conversion in that mode), so the
  * counted amount is converted through the resolved position-unit →
- * stock-unit conversion (factor 1 when none exists).
+ * stock-unit conversion; when no conversion exists the position is
+ * unconvertible: counted as zero and listed in the product's
+ * `unconverted` list.
  */
 
 use OCA\GrocyCompanion\Service\MealPlan;
@@ -495,14 +497,15 @@ function test_meal_plan(): void {
     t_eq('500', $flaggedByName['Milk']['needed'], 'single-unit flag: the typed amount is converted into the stock unit');
     t_eq('0.5', $flaggedByName['Milk']['entries'][0]['amount'], 'single-unit flag: the typed amount is shown');
     t_eq('l', $flaggedByName['Milk']['entries'][0]['unit'], 'single-unit flag: in the typed unit, the factor is skipped');
+    t_eq([], $flaggedByName['Milk']['unconverted'], 'single-unit flag with a conversion: nothing unconvertible');
     t_assert(!isset($flaggedByName['Butter']), 'not_check_stock_fulfillment: the position is skipped');
 
     // The single-unit flag with a conversion to the stock unit (the
     // real-data shape: a 450 g need of a product stocked in packs):
     // the counted amount is converted through g -> pack (0.9 packs)
     // while the entry shows the amount the way Grocy does ("450 g");
-    // without a conversion to the stock unit the counted amount is the
-    // typed one (factor 1).
+    // without a conversion to the stock unit the position is
+    // unconvertible: counted as zero, listed in `unconverted`.
     $singleUnit = MealPlan::summarize(
         [['id' => 1, 'day' => $today, 'type' => 'recipe', 'product_id' => '', 'product_amount' => '', 'recipe_id' => 20, 'recipe_servings' => 6, 'done' => 0, 'note' => '']],
         $recipes,
@@ -521,6 +524,7 @@ function test_meal_plan(): void {
     t_eq(2, count($singleUnit['products']), 'single-unit conversions: the potato bags and the butter');
     t_eq('pack', $singleByName['Potato bags 500g']['stock_unit'], 'single-unit conversion: the product\'s stock unit');
     t_eq('0.9', $singleByName['Potato bags 500g']['needed'], 'single-unit conversion: 450 g counted as 0.9 packs');
+    t_eq([], $singleByName['Potato bags 500g']['unconverted'], 'single-unit conversion: nothing unconvertible');
     t_eq(
         [
             ['day' => $today, 'source' => 'Arroz al horno (6 servings)', 'note' => '', 'amount' => '450', 'unit' => 'g'],
@@ -528,9 +532,14 @@ function test_meal_plan(): void {
         $singleByName['Potato bags 500g']['entries'],
         'single-unit conversion: the entry shows the amount the way Grocy does',
     );
-    t_eq('15', $singleByName['Butter']['needed'], 'single-unit flag without a conversion: counted as-is (factor 1)');
-    t_eq('15', $singleByName['Butter']['entries'][0]['amount'], 'single-unit flag without a conversion: the typed amount is shown');
-    t_eq('pcs', $singleByName['Butter']['entries'][0]['unit'], 'single-unit flag without a conversion: in its own unit');
+    t_eq('0', $singleByName['Butter']['needed'], 'unconvertible position: counted as zero (no conversion to the stock unit)');
+    t_eq('15', $singleByName['Butter']['entries'][0]['amount'], 'unconvertible position: the typed amount is shown');
+    t_eq('pcs', $singleByName['Butter']['entries'][0]['unit'], 'unconvertible position: in its own unit');
+    t_eq(
+        [['amount' => '15', 'unit' => 'pcs']],
+        $singleByName['Butter']['unconverted'],
+        'unconvertible position: listed for the need sentence',
+    );
 
     // A product entry's amount is in the product's stock unit
     // (product_qu_id is a display unit only): counted as-is, shown in
