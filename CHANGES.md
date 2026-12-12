@@ -19,7 +19,11 @@ exists the position is unconvertible: its amount counts as zero, the
 box states it in the typed unit ("4.5 tablespoon needed") and its
 shortfall clause reads ", maybe short" in error red instead of a
 fabricated number; the "only what needs shopping" filter keeps such
-products. Pinned by the MealPlan scenario suite.
+products. The product boxes come in pantry order — by the product's
+default location, then the name (an unresolvable location last) — so
+inventory-checking walks one location at a time instead of the
+shopping order (largest shortfall first). Pinned by the MealPlan
+scenario suite.
 
 ## 1.3.7 (app) — 2026-12-08
 

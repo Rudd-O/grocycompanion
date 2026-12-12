@@ -269,8 +269,9 @@ final class MealPlan {
      * lots (same rule and order as the Overview product search), its
      * shopping-list entries (see the class docblock), the available
      * totals, and the shortfall (needed − available −
-     * shopping_available, floored at 0). Products are re-sorted for
-     * shopping: shortfall first, then the larger need, then the name.
+     * shopping_available, floored at 0). Products come in pantry
+     * order: by their default location's name (products whose
+     * location does not resolve sort last), then by name.
      *
      * A product's stock rows carry its own lots plus its sub
      * products' lots (fetched through the endpoint's
@@ -380,10 +381,22 @@ final class MealPlan {
             ];
         }
 
-        usort($products, static fn (array $a, array $b): int =>
-            bccomp($b['short'], $a['short'], 20)
-            ?: bccomp($b['needed'], $a['needed'], 20)
-            ?: strcasecmp($a['name'], $b['name']) ?: strcmp($a['name'], $b['name']));
+        // The list follows the pantry: the product's default location
+        // first (products whose location does not resolve sort last),
+        // then the name — inventory-checking walks one location at a
+        // time instead of reopening the fridge a dozen times.
+        usort($products, static function (array $a, array $b) use ($locationNames, $productsById): int {
+            $locA = $locationNames[(string)($productsById[$a['id']]['location_id'] ?? '')] ?? '';
+            $locB = $locationNames[(string)($productsById[$b['id']]['location_id'] ?? '')] ?? '';
+            if ($locA === '' && $locB !== '') {
+                return 1;
+            }
+            if ($locB === '' && $locA !== '') {
+                return -1;
+            }
+            return strcasecmp($locA, $locB) ?: strcmp($locA, $locB)
+                ?: strcasecmp($a['name'], $b['name']) ?: strcmp($a['name'], $b['name']);
+        });
 
         // The unit names the document displays: the stock units, the
         // entry display units and the shopping rows' units (the lots

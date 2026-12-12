@@ -152,9 +152,9 @@ server, autosaved as you type.
   cells as label / value lines).
 - **Filter.** A checkbox above the list ("Only what needs shopping")
   shows only the products with a shortfall or an unconvertible need.
-  The default order is for
-  shopping: the largest shortfall first, then the larger need, then
-  the name.
+  The default order is the pantry's: by the product's default
+  location, then the name — inventory-checking walks one location at
+  a time.
 - **Read-only.** The Meal plan fetches from Grocy but writes nothing.
   Entries outside the window, entries marked done, note entries and
   Grocy's auto-generated mealplan-day/-week pseudo-recipes are excluded.

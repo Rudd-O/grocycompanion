@@ -559,8 +559,10 @@ the shopping side (`shopping`: the product's shopping-list entries as
 rows — see below; `shopping_available`: their counted sum in the
 product's stock unit). The shortfall counts both sides:
 `short = needed − (available + shopping_available)`, floored at 0 —
-the amount still to shop for. Products are sorted for shopping: the
-larger shortfall first, then the larger need, then the name.
+the amount still to shop for. Products come in pantry order: by
+their default location's name (products whose location does not
+resolve sort last), then by name — the list follows the pantry, so
+inventory-checking walks one location at a time.
 
 **Shopping-list entries** — the screen fetches the instance's whole
 shopping list (all lists, `objects/shopping_list` + the list names from

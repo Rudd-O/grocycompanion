@@ -37,16 +37,20 @@ use OCA\GrocyCompanion\Service\MealPlan;
 $GLOBALS['__mp_today'] = '2026-12-04';
 
 $GLOBALS['__mp_products'] = [
-    ['id' => 1, 'name' => 'Apple', 'active' => 1, 'qu_id_stock' => 4],
-    ['id' => 2, 'name' => 'Milk', 'active' => 1, 'qu_id_stock' => 6],
-    ['id' => 3, 'name' => 'Butter', 'active' => 1, 'qu_id_stock' => 4],
-    ['id' => 4, 'name' => 'Egg', 'active' => 1, 'qu_id_stock' => 8],
+    // location_id feeds the pantry order (the list follows the
+    // default location, then the name): Apple and Milk in the Fridge,
+    // Butter in the Pantry, Waxy potatoes in a location id that does
+    // not resolve (sorts last).
+    ['id' => 1, 'name' => 'Apple', 'active' => 1, 'qu_id_stock' => 4, 'location_id' => 1],
+    ['id' => 2, 'name' => 'Milk', 'active' => 1, 'qu_id_stock' => 6, 'location_id' => 1],
+    ['id' => 3, 'name' => 'Butter', 'active' => 1, 'qu_id_stock' => 4, 'location_id' => 3],
+    ['id' => 4, 'name' => 'Egg', 'active' => 1, 'qu_id_stock' => 8, 'location_id' => 1],
     // Waxy potatoes and its sub products (the sub products' stock
     // counts toward the parent, as in Grocy's stock_current): sub 6
     // is stocked in the parent's unit, sub 8 in its own unit (pack)
     // with a product-specific conversion into g, sub 7 is inactive
     // (never counts).
-    ['id' => 5, 'name' => 'Waxy potatoes', 'active' => 1, 'qu_id_stock' => 4],
+    ['id' => 5, 'name' => 'Waxy potatoes', 'active' => 1, 'qu_id_stock' => 4, 'location_id' => 99],
     ['id' => 6, 'name' => 'Ratte potatoes', 'active' => 1, 'qu_id_stock' => 4, 'parent_product_id' => 5],
     ['id' => 7, 'name' => 'Inactive sub', 'active' => 0, 'qu_id_stock' => 4, 'parent_product_id' => 5],
     ['id' => 8, 'name' => 'Potato bags 500g', 'active' => 1, 'qu_id_stock' => 9, 'parent_product_id' => 5],
@@ -587,12 +591,12 @@ function test_meal_plan(): void {
     // stay short; Waxy potatoes (900 − 800 − 500) and Apple are
     // covered by stock + shopping list.
     t_eq(2, $plan['products_with_shortfall'], 'two products need shopping (Milk, Butter — the shopping entries count)');
-    t_eq(['Milk', 'Butter', 'Waxy potatoes', 'Apple'], array_map(static fn (array $p) => $p['name'], $plan['products']), 'shopping order: shortfall first, then name');
+    t_eq(['Apple', 'Milk', 'Butter', 'Waxy potatoes'], array_map(static fn (array $p) => $p['name'], $plan['products']), 'pantry order: by the default location (Fridge before Pantry), the unresolvable location last, then the name');
     // The units map carries the plural form of every unit name the
     // document displays (the stock units, the entry units and the
     // shopping rows' units), in first-appearance order.
     t_eq(
-        ['ml' => 'milliliters', 'l' => 'liters', 'g' => 'grams', 'pack' => 'packs'],
+        ['g' => 'grams', 'ml' => 'milliliters', 'l' => 'liters', 'pack' => 'packs'],
         $plan['units'],
         'units: plural forms of the displayed unit names (first-appearance order)',
     );
@@ -850,7 +854,7 @@ function test_meal_plan(): void {
     t_eq('0', $noShoppingByName['Apple']['shopping_available'], 'no shopping entries: shopping_available zero');
     t_eq([], $noShoppingByName['Apple']['shopping'], 'no shopping entries: no shopping rows');
     t_eq(
-        ['ml' => 'milliliters', 'l' => 'liters', 'g' => 'grams'],
+        ['g' => 'grams', 'ml' => 'milliliters', 'l' => 'liters'],
         $noShopping['units'],
         'no shopping entries: no shopping units in the map',
     );
