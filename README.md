@@ -5,6 +5,10 @@ Your [Grocy](https://grocy.info) at a glance, what your meal plan's next
 as stock entries — directly from Nextcloud, with an on-screen preview of
 every request before anything is written.
 
+| Overview | Meal plan | Bulk import |
+|---|---|---|
+| <img src="docs/overview.png" alt="Overview screen" width="300"> | <img src="docs/meal-plan.png" alt="Meal plan screen" width="300"> | <img src="docs/bulk-import.png" alt="Bulk import screen" width="300"> |
+
 Grocy companion has three screens, reached from the app's sidebar:
 
 **Overview** — the main screen. How many products you have, which of

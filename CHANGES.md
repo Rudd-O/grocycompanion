@@ -5,6 +5,9 @@ Updated on every release (see `AGENTS.md` → Releasing).
 
 ## Unreleased
 
+README: a table of the three screens' screenshots (`docs/`,
+fixed-width thumbnails) right after the introduction.
+
 Packaging: `make verify` dumps the package listing to `build/listing`
 once and runs its `head`/`grep` checks against the file — piping tar
 into `head`/`grep -q`, which exit at the first line they need, closed
