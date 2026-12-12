@@ -1,0 +1,104 @@
+# Release: package the app and publish a GitHub release carrying the
+# app-store tarball — the artifact users install from (README.md →
+# Installation). Triggered by a version tag push (v*), or manually via
+# workflow_dispatch with the tag as an input: the workflow definition
+# runs from the default branch while the code is checked out from the
+# tag, so even tags cut before this workflow existed can be released
+# that way (GitHub only dispatches a ref whose own copy of the workflow
+# declares the trigger). Simpler than the full app-store flows (e.g.
+# pulsejet/memories): no signing, no push to the Nextcloud app store.
+# No tests here — the code is covered by the lint / PHPUnit / Playwright
+# workflows; this one only packages and releases.
+
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Tag to release, e.g. v1.3.9 — the app is checked out from this tag'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Package and release
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Resolve the release tag
+        id: resolve
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          set -eu
+          # Tag push: the pushed tag; manual run: the 'tag' input.
+          tag="${INPUT_TAG:-$GITHUB_REF_NAME}"
+          # Must be a valid git ref (no newlines or other control
+          # characters to inject into $GITHUB_OUTPUT) and v-prefixed.
+          if [ "${tag#v}" = "$tag" ] || ! git check-ref-format "refs/tags/$tag"; then
+            echo "::error::'$tag' is not a version tag (vX.Y.Z expected)"
+            exit 1
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ steps.resolve.outputs.tag }}
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Check the tag matches the app version
+        env:
+          TAG: ${{ steps.resolve.outputs.tag }}
+        run: |
+          set -eu
+          version="${TAG#v}"
+          xml_version="$(sed -n 's/^\s*<version>\(\S*\)<\/version>$/\1/p' appinfo/info.xml)"
+          json_version="$(node -p "require('./package.json').version")"
+          if [ "$version" != "$xml_version" ] || [ "$version" != "$json_version" ]; then
+            echo "::error::tag $TAG does not match the app version (info.xml: ${xml_version}, package.json: ${json_version})"
+            exit 1
+          fi
+          echo "app version: ${version}"
+
+      - name: "Package (make verify: front-end build + reproducible tarball + layout check)"
+        run: make verify
+
+      - name: Publish the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.resolve.outputs.tag }}
+        run: |
+          set -eu
+          version="${TAG#v}"
+          # Release notes: the CHANGES.md entry for this version (the
+          # curated change log); a literal fallback when there is none.
+          awk -v v="$version" '
+            /^## / { inside = ($2 == v); next }
+            inside
+          ' CHANGES.md > release-notes.md
+          if [ ! -s release-notes.md ]; then
+            echo "Release ${TAG}." > release-notes.md
+          fi
+          # Re-run safe: create the release when it is missing, then
+          # (re)upload the tarball over any asset of the same name.
+          gh release view "$TAG" >/dev/null 2>&1 \
+            || gh release create "$TAG" \
+              --title "$TAG" \
+              --notes-file release-notes.md
+          gh release upload "$TAG" \
+            "build/grocycompanion-${version}.tar.gz" --clobber

@@ -77,6 +77,22 @@ make check     # tests + lint + package layout
 make install NC_APPS_DIR=/path/to/nextcloud/apps   # unpack into an instance
 ```
 
+Releases are automated: pushing a version tag (`v*`, matching
+`<version>` in `appinfo/info.xml` and `package.json`) runs
+`.github/workflows/release.yml`, which checks the tag against both
+version files, runs the same `make verify` package build, and publishes
+a GitHub release carrying the tarball (release notes: the `CHANGES.md`
+entry for that version). The workflow also runs manually — Actions →
+Release → **Run workflow** with the tag as an input, or
+`gh workflow run release.yml -f tag=vX.Y.Z`: the workflow definition
+runs from the default branch while the app is checked out from the
+input tag, so even tags cut before the workflow existed can be released
+(GitHub only dispatches a ref whose own copy of the workflow declares
+the trigger). Users install that tarball (README.md →
+Installation). The workflow runs no tests — the lint / PHPUnit /
+Playwright workflows cover the code — and does not sign or push to the
+Nextcloud app store.
+
 ## Tests
 
 ```sh

@@ -3,6 +3,21 @@
 Concise change log. Newest first; a few literal lines per entry.
 Updated on every release (see `AGENTS.md` → Releasing).
 
+## Unreleased
+
+Release pipeline: pushing a `v*` tag runs
+`.github/workflows/release.yml` — it checks the tag against the versions
+in `appinfo/info.xml` and `package.json`, builds the package
+(`make verify`: front end, the reproducible tarball, the app-store
+layout check — no tests), and publishes a GitHub release carrying
+`grocycompanion-<version>.tar.gz` (notes: the change log entry for the
+version). The workflow also runs manually (Actions → Run workflow, or
+`gh workflow run release.yml -f tag=vX.Y.Z`) with the tag as an input —
+the app is checked out from that tag, so even tags cut before the
+workflow existed can be released. README.md → Installation points users
+at the release tarball. No app-store signing or push — deliberately
+simpler than the app-store release flows.
+
 ## 1.3.8 (app) — 2026-12-12
 
 Meal plan: a recipe position flagged "only check if any amount is in

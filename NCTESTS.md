@@ -321,6 +321,12 @@ matrix, Node 22: `make package` (npm ci + build), seed Grocy,
 `npx playwright test`; on failure the `test-results/` directory
 (traces, screenshots, error context) is uploaded as an artifact.
 
+**Not a test workflow:** `release.yml` — the fourth workflow file —
+runs no test layer: on a `v*` tag push — or a manual dispatch with the
+tag as an input — it packages the app (`make verify`) and publishes the
+GitHub release carrying the tarball (Development.md → Packaging and
+checks).
+
 **Result (2026-11-19, local stack NC 34.0.6 + Grocy 4.7.1, app 1.2.6):**
 
 | Layer | Suite | Result |
@@ -412,6 +418,8 @@ npx playwright test           # L4
 # L5 — CI
 # .github/workflows/{lint,phpunit-sqlite,playwright}.yml run on every
 # pull request and on push to main; NC 30–35 matrix.
+# release.yml runs no tests — on a v* tag push it packages the app and
+# publishes the GitHub release (Development.md → Packaging and checks).
 ```
 
 ## 5. Bugs the suite found

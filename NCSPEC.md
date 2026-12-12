@@ -1020,6 +1020,21 @@ pinned by the tests):
     the other way round: they **flush** the pending draft (and await any
     save in flight) before reading the queue server-side — a preview taken
     right after typing would otherwise plan the previously saved queue.
+14. **Releases are tag-driven and automated**
+    (`.github/workflows/release.yml`): pushing a `v*` tag — or a manual
+    `workflow_dispatch` run taking the tag as an input (the workflow
+    definition runs from the default branch, the code is checked out
+    from the tag, so tags cut before the workflow existed can be
+    released too) — checks the tag
+    against the `<version>` in `info.xml` and `package.json`, packages
+    the app with `make verify` (front-end build, the reproducible
+    tarball, the app-store layout check — no tests; the test workflows
+    cover the code), and publishes a GitHub release carrying
+    `grocycompanion-<version>.tar.gz` (release notes: the matching
+    `CHANGES.md` entry). That tarball is the installation artifact users
+    are pointed at (README → Installation). Deliberately simpler than
+    the app-store release flows: no signing, no push to the Nextcloud
+    app store.
 
 ## 10. Guarantees
 

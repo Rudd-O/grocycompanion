@@ -223,9 +223,18 @@ The app ships as a standard Nextcloud app package (a `.tar.gz` with a
 single top-level `grocycompanion/` directory — the official app-store
 format).  The Nextcloud administrator can install and enable this app.
 
-**From a tarball:** extract it into your Nextcloud `apps/` (or
-`apps-extra/`) directory, then enable **Grocy companion** on the admin
-screen (or ask your administrator to).
+**From the release tarball (the usual way):** every release tag carries
+a GitHub release with the matching package attached —
+<https://github.com/Rudd-O/grocycompanion/releases>. Download
+`grocycompanion-<version>.tar.gz` and extract it into your Nextcloud
+`apps/` (or `apps-extra/`) directory:
+
+```sh
+tar -xzf grocycompanion-<version>.tar.gz -C /path/to/nextcloud/apps/
+```
+
+Then enable **Grocy companion** on the admin screen (or ask your
+administrator to).
 
 **From this repository** (the `Makefile` builds the front end and produces
 the package):
