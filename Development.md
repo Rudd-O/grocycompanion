@@ -152,6 +152,18 @@ Pitfalls found the hard way (documented so they are not rediscovered):
 - **GNU date in the seed script**: `date -d "-14"` fails; the script's
   `date_offset` helper uses `date -d "N days ago"` /
   `date -d "today + N days"` (BSD `date` has none of these forms).
+- **Deploying an older `grocy.db` into the stack**: Grocy runs its schema
+  migrations only from the web UI's system page (`SystemController::Root`),
+  which sits behind the login — a database from before migration 256 fails
+  web login with `table sessions has no column named token_type` (the
+  session insert wants the new schema) while the API keeps working (it
+  never touches `sessions`); a normal Grocy upgrade escapes this because an
+  existing session cookie reaches the system page. Apply the pending
+  migrations by hand before the first login — run each missing
+  `migrations/0NNN.sql` as one statement batch and then
+  `INSERT INTO migrations (migration) VALUES (NNN)`, the bookkeeping
+  `DatabaseMigrationService` uses — hit 2026-12-12 with a pre-256
+  production dump.
 - **Grocy image / slow recipe queries**: the Alpine-based grocy images
   (linuxserver, bbx0) ship `sqlite-libs 3.53.4`, in which the CTE queries
   against `recipes_pos_resolved` take ~30 s per recipe. Debian's SQLite
