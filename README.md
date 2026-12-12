@@ -9,7 +9,7 @@ every request before anything is written.
 |---|---|---|
 | <img src="docs/overview.png" alt="Overview screen" width="300"> | <img src="docs/meal-plan.png" alt="Meal plan screen" width="300"> | <img src="docs/bulk-import.png" alt="Bulk import screen" width="300"> |
 
-Grocy companion has three screens, reached from the app's sidebar:
+Grocy companion has a few screens, reached from the app's sidebar:
 
 **Overview** — the main screen. How many products you have, which of
 them carry stock past their best-before date, which chores are due today
@@ -18,66 +18,20 @@ its stock lots appear immediately — each lot's amount in the stock unit,
 purchase date and best-before date — or the message that the product is
 not in stock.
 
-**Meal plan** — the shopping-planning screen. Over the next 15 days
-(today through +14) it lists every product the meal plan's entries
-require — direct product entries plus recipe entries expanded to their
-positions — one row each: the product name, and the need as a single
-sentence ("200 grams needed"), the shortfall, if any, appended in red
-(", 100 short"). The amounts are in the product's stock unit (the
-unit in its plural form when the amount is not exactly 1). The
-per-product shortfall is the amount to shop for. Grocy stores the
-plan's amounts in each product's stock unit, so the needs are exact;
-each plan entry is shown with the amount Grocy itself displays for it
-— a position's display unit, a variable amount as-is. A product's
-stock also counts its sub products' lots — converted into the
-parent's stock unit the way Grocy's own stock check does — listed
-with the sub product's name. Each row shows its plan entries, stock
-lots and shopping-list entries as stacked mini tables (a name click
-hides them); a checkbox filters to what needs shopping. On narrow
-screens the rows and the mini tables re-stack vertically.
+**Meal plan** — the shopping-planning screen. This is intended to help
+you (1) double-check inventory of the products you'll need (2) add
+missing products to your shopping lists.
 
-**Bulk import** — the import surface. It keeps a per-user **import
-queue** — a grid of text boxes you type your rows into — and transfers
-them to a Grocy instance as stock entries (product lots,
-`transaction_type: purchase`). The whole cycle happens inside
-Nextcloud:
+**Bulk import** — lets you create an **import queue** — a grid of text
+boxes you type your rows into — and transfers them to a Grocy instance
+as stock entries (product lots, `transaction_type: purchase`), making
+an effort to register each entry as a separate lot in Grocy.
 
-1. **Type** the rows (product, quantity, unit, location, note) into the
-   queue grid, with typeahead that knows your Grocy's products, units and
-   locations.
-2. **Preview** — the page shows the complete plan and every request that
-   would be sent, with secrets masked. Nothing is written.
-3. **Import** — one button performs the requests to Grocy, with live
-   per-row progress, and (by default) removes the imported rows from the
-   queue.
-
-The queue and the configuration are yours: per user, stored on the
-server, autosaved as you type.
-
-## Why use it
-
-- **Bulk entry without the tedium.** Grocy's own interface records one
-  stock entry at a time, and its CSV import works on a file outside your
-  browser. Here you type a list of any length directly into Nextcloud and
-  import it with one button.
-- **You check before it lands.** The preview runs exactly the same
-  pipeline as the import — read, validate, unit conversion, request
-  preparation — and shows the resulting plan plus every HTTP request
-  (method, URL, headers with the API key masked, JSON body). What you see
-  is what will be sent.
-- **All-or-nothing, with every reason.** Each row is validated before
-  anything is written. If any row has a problem, *nothing* is imported and
-  *all* the problems are listed together, row by row.
-- **Exact amounts.** Quantities are converted into each product's stock
-  unit with exact decimal arithmetic (bcmath — never floats, so no
-  `1028.9999999999999` remainders that leave stock un-consumable), rounded
-  to your Grocy `stock_decimal_places_amounts` setting.
-- **Per user, no shared state.** Each person has their own queue and their
-  own Grocy settings. Nothing is shared between users, nothing is
-  admin-level, and no Nextcloud credentials are needed at all.
-- **Grocy is only ever written to, as stock.** The app never creates or
-  modifies products, locations or quantity units — and the Grocy API key
-  is sent only to the Grocy base URL you configured.
+Very useful when you have to store (and label) a dozen or more products
+of the same thing — the Grocy UI would require enormous amounts of user
+interaction, and insist on amending the last lot of a product you add,
+whereas this interface is a keyboard-accessible grid that enforces
+individual lots and also guesses omitted values based on the previous row.
 
 ## Features
 
@@ -99,6 +53,27 @@ server, autosaved as you type.
 - **Read-only.** The Overview fetches from Grocy but writes nothing.
 
 **Meal plan screen**
+
+Over the next 15 days (today through +14) it lists every product the meal
+plan's entries require — direct product entries plus recipe entries
+expanded to their positions — one row each: the product name, and the need
+as a single sentence ("200 grams needed"); the shortfall, if any, appended
+in red (", 100 short"). The amounts are in the product's stock unit.
+
+The per-product shortfall is the amount to shop for. Grocy stores the
+plan's amounts in each product's stock unit, so the needs are exact;
+each plan entry is shown with the amount Grocy itself displays for it
+— a position's display unit, a variable amount as-is.  There is one small
+exception: if a recipe contains an ingredient that has no unit conversion
+(e.g. 2 tablespoons paprika) this screen will flag that product as maybe
+missing, so you can check if you do have it.
+
+A product's stock also counts its sub products' lots — converted into the
+parent's stock unit the way Grocy's own stock check does — listed
+with the sub product's name. Each row shows its plan entries, stock
+lots and shopping-list entries as stacked mini tables (a name click
+hides them); a checkbox filters to what needs shopping. On narrow
+screens the rows and the mini tables re-stack vertically.
 
 - **What the next 15 days need.** One box per product the meal plan's
   entries require over the window (today through +14): the product
@@ -164,6 +139,20 @@ server, autosaved as you type.
   Grocy's auto-generated mealplan-day/-week pseudo-recipes are excluded.
 
 **Bulk import screen**
+
+The whole cycle happens inside Nextcloud:
+
+1. **Type** the rows (product, quantity, unit, location, note) into the
+   queue grid, with typeahead that knows your Grocy's products, units and
+   locations.
+2. **Preview** — the page shows the complete plan and every request that
+   would be sent, with secrets masked. Nothing is written.
+3. **Import** — one button performs the requests to Grocy, with live
+   per-row progress, and (by default) removes the imported rows from the
+   queue.
+
+The queue and the configuration are yours: per user, stored on the
+server, autosaved as you type.
 
 - **A queue grid you build up over time.** One row at first; typing into
   the last row appends a fresh one below, and a row that becomes entirely
