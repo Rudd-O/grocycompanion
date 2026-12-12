@@ -20,7 +20,15 @@ namespace OCA\GrocyCompanion\Service;
  * position's qu_id and the entry's product_qu_id are display units
  * only (Grocy's own forms convert the typed display value into the
  * stock unit before saving, and its stock check compares the stock
- * against the raw amount). The window is today through
+ * against the raw amount). The exception is a recipe position flagged
+ * only_check_single_unit_in_stock ("only check if any amount is in
+ * stock"): its amount is in the position's own unit — Grocy's form
+ * accepts any unit in that mode without converting (its amount picker
+ * uses factor 1), and Grocy's own shopping-list flow converts such an
+ * amount through the resolved position-unit → stock-unit conversion
+ * before adding it to a list. The counted amount of such a position
+ * is converted into the stock unit the same way (factor 1 when no
+ * conversion exists). The window is today through
  * today + WINDOW_DAYS - 1 (15 days, both ends inclusive). The fixed
  * rules:
  *
@@ -32,10 +40,13 @@ namespace OCA\GrocyCompanion\Service;
  *    the way Grocy's calendar card shows it; an entry whose
  *    product_id is unknown is skipped;
  *  - a `recipe` entry: the recipe's positions are expanded — each
- *    position amount (already in the stock unit) scaled by
- *    (entry servings / recipe base servings), nested recipes
- *    (recipes_nestings) scaled by (nesting servings / child base
- *    servings), ceiled when the position carries round_up. Positions
+ *    position amount scaled by (entry servings / recipe base
+ *    servings), nested recipes (recipes_nestings) scaled by (nesting
+ *    servings / child base servings), ceiled when the position
+ *    carries round_up; a position flagged only_check_single_unit_in_stock
+ *    is counted in the stock unit through the resolved position-unit
+ *    → stock-unit conversion (factor 1 when none exists), as Grocy's
+ *    own shopping-list flow does. Positions
  *    flagged not_check_stock_fulfillment are skipped (Grocy marks
  *    them fulfilled and never counts them toward the need). Entries
  *    that reference Grocy's auto-generated mealplan-day/-week
@@ -43,14 +54,14 @@ namespace OCA\GrocyCompanion\Service;
  *    counting them would double it);
  *  - every contributing entry counts in the product's need; each
  *    entry also carries the amount Grocy itself displays (amount +
- *    unit): for a position, the amount converted into the position's
- *    display unit through the resolved stock-unit → display-unit
- *    conversion — the raw amount in that unit when the position is
- *    flagged only_check_single_unit_in_stock (Grocy skips the
- *    factor) or when no conversion to the display unit exists; for a
- *    product entry, the amount in the stock unit. A position's
- *    non-empty variable_amount is what Grocy shows instead of the
- *    amount and is carried as-is (the unit is empty);
+ *    unit): for a position, the scaled amount converted into the
+ *    position's display unit through the resolved stock-unit →
+ *    display-unit conversion — the raw scaled amount in that unit
+ *    when the position is flagged only_check_single_unit_in_stock
+ *    (Grocy skips the factor) or when no conversion to the display
+ *    unit exists; for a product entry, the amount in the stock unit.
+ *    A position's non-empty variable_amount is what Grocy shows
+ *    instead of the amount and is carried as-is (the unit is empty);
  *  - amounts are exact decimals (bcmath); the servings division runs
  *    at scale DIV_SCALE, and every counted amount is quantized
  *    half-up to the Grocy instance's
@@ -451,14 +462,17 @@ final class MealPlan {
     }
 
     /**
-     * One position's counted amount: the position amount (already in
-     * the product's stock unit) scaled by the (possibly nested)
-     * servings scale, ceiled when the position is flagged, quantized.
-     * Null for an unparseable or non-positive amount (no entry).
+     * One position's scaled amount: the position amount scaled by the
+     * (possibly nested) servings scale, ceiled when the position is
+     * flagged round_up, quantized. The amount is in the unit Grocy
+     * stores it in — the product's stock unit, or the position's own
+     * unit when it is flagged only_check_single_unit_in_stock (Grocy's
+     * form skips the stock-unit conversion in that mode). Null for an
+     * unparseable or non-positive amount (no entry).
      *
      * @param array<string, mixed> $position
      */
-    private static function positionCounted(array $position, string $scale, int $amountDecimals): ?string {
+    private static function positionScaled(array $position, string $scale, int $amountDecimals): ?string {
         $amount = Decimal::parseQuantity($position['amount'] ?? null);
         if ($amount === null || bccomp($amount, '0', 20) <= 0) {
             return null;
@@ -471,10 +485,38 @@ final class MealPlan {
     }
 
     /**
-     * One position's display, Grocy's recipe-page rule: the counted
+     * One position's counted amount in the product's stock unit: the
+     * scaled amount as-is for a normal position (Grocy stores the
+     * amount in the stock unit); for a position flagged
+     * only_check_single_unit_in_stock the stored amount is in the
+     * position's own unit, so it is converted into the stock unit
+     * through the resolved position-unit → stock-unit conversion
+     * (factor 1 when none exists — the same fallback as the stock and
+     * shopping sides), the conversion Grocy's own shopping-list flow
+     * applies to such positions.
+     *
+     * @param array<string, mixed> $position
+     * @param array<string, mixed> $product
+     * @param array<string, array<string, string>> $factors
+     */
+    private static function positionCounted(string $scaled, array $position, array $product, array $factors, int $amountDecimals): string {
+        if (!self::flagOn($position['only_check_single_unit_in_stock'] ?? null)) {
+            return $scaled;
+        }
+        $factor = self::factorFor(
+            $factors,
+            (string)($product['id'] ?? ''),
+            (string)($position['qu_id'] ?? ''),
+            (string)($product['qu_id_stock'] ?? ''),
+        );
+        return self::quantize(Decimal::mul($scaled, $factor ?? '1'), $amountDecimals);
+    }
+
+    /**
+     * One position's display, Grocy's recipe-page rule: the scaled
      * amount converted into the position's display unit through the
-     * resolved stock-unit → display-unit conversion — the raw amount
-     * in that unit when the position is flagged
+     * resolved stock-unit → display-unit conversion — the raw scaled
+     * amount in that unit when the position is flagged
      * only_check_single_unit_in_stock (Grocy skips the factor) or when
      * no conversion to the display unit exists. A non-empty
      * variable_amount replaces the amount (and the unit) as-is.
@@ -488,7 +530,7 @@ final class MealPlan {
     private static function positionDisplay(
         array $position,
         array $product,
-        string $counted,
+        string $scaled,
         array $factors,
         array $unitNames,
         int $amountDecimals,
@@ -500,16 +542,21 @@ final class MealPlan {
         $quQu = (string)($position['qu_id'] ?? '');
         $stockQu = (string)($product['qu_id_stock'] ?? '');
         $unit = $unitNames[$quQu] ?? ($unitNames[$stockQu] ?? '');
-        $factor = ($quQu !== '' && !self::flagOn($position['only_check_single_unit_in_stock'] ?? null))
+        if (self::flagOn($position['only_check_single_unit_in_stock'] ?? null)) {
+            // Grocy shows such a position's amount as typed, in its
+            // own unit: no factor on either side of the display.
+            return ['amount' => $scaled, 'unit' => $unit];
+        }
+        $factor = $quQu !== ''
             ? self::factorFor($factors, (string)($product['id'] ?? ''), $stockQu, $quQu)
             : null;
         if ($factor !== null) {
             return [
-                'amount' => self::quantize(Decimal::mul($counted, $factor), $amountDecimals),
+                'amount' => self::quantize(Decimal::mul($scaled, $factor), $amountDecimals),
                 'unit' => $unit,
             ];
         }
-        return ['amount' => $counted, 'unit' => $unit];
+        return ['amount' => $scaled, 'unit' => $unit];
     }
 
     /**
@@ -595,9 +642,11 @@ final class MealPlan {
             if ($productId === '' || !isset($productsById[$productId])) {
                 continue;
             }
-            $counted = self::positionCounted($position, $scale, $amountDecimals);
-            if ($counted !== null) {
-                $display = self::positionDisplay($position, $productsById[$productId], $counted, $factors, $unitNames, $amountDecimals);
+            $scaled = self::positionScaled($position, $scale, $amountDecimals);
+            if ($scaled !== null) {
+                $product = $productsById[$productId];
+                $counted = self::positionCounted($scaled, $position, $product, $factors, $amountDecimals);
+                $display = self::positionDisplay($position, $product, $scaled, $factors, $unitNames, $amountDecimals);
                 yield [$productId, $counted, $display['amount'], $display['unit']];
             }
         }

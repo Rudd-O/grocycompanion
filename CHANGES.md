@@ -3,6 +3,19 @@
 Concise change log. Newest first; a few literal lines per entry.
 Updated on every release (see `AGENTS.md` → Releasing).
 
+## Unreleased
+
+Meal plan: a recipe position flagged "only check if any amount is in
+stock" (`only_check_single_unit_in_stock`) no longer has its amount
+counted as if it were in the product's stock unit — Grocy stores such
+a position's amount in the position's own unit (its form converts
+nothing in that mode), so the need now converts it into the stock unit
+through the resolved position-unit → stock-unit conversion (factor 1
+when none exists), the conversion Grocy's own shopping-list flow
+applies; the entry line keeps showing the typed amount as Grocy does.
+Before, a 450 g position of a product stocked in bags read "450 bags
+needed". Pinned by the MealPlan scenario suite.
+
 ## 1.3.7 (app) — 2026-12-08
 
 Bulk import: the stock-entry note is the row's own note value; the

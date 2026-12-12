@@ -20,7 +20,11 @@ declare(strict_types=1);
  * amount, a meal plan product entry's amount and a shopping entry's
  * amount are in the product's STOCK unit — the position's qu_id, the
  * entry's product_qu_id and the shopping entry's qu_id are display
- * units only.
+ * units only. The exception: a position flagged
+ * only_check_single_unit_in_stock stores its amount in its own unit
+ * (Grocy's form skips the stock-unit conversion in that mode), so the
+ * counted amount is converted through the resolved position-unit →
+ * stock-unit conversion (factor 1 when none exists).
  */
 
 use OCA\GrocyCompanion\Service\MealPlan;
@@ -73,6 +77,7 @@ $GLOBALS['__mp_conversions'] = [
     ['product_id' => 2, 'from_qu_id' => 6, 'to_qu_id' => 7, 'factor' => '0.001'], // Milk: ml -> l
     ['product_id' => 2, 'from_qu_id' => 7, 'to_qu_id' => 6, 'factor' => '1000'],  // Milk: l -> ml
     ['product_id' => 8, 'from_qu_id' => 9, 'to_qu_id' => 4, 'factor' => '500'],  // Potato bags: pack -> g
+    ['product_id' => 8, 'from_qu_id' => 4, 'to_qu_id' => 9, 'factor' => '0.002'], // Potato bags: g -> pack
 ];
 
 // Recipes: 10 is the seed recipe (Oat porridge, 2 base servings); 11 is
@@ -92,9 +97,14 @@ $GLOBALS['__mp_recipes'] = [
     ['id' => 17, 'name' => 'Third recipe', 'base_servings' => 3, 'type' => ''],
     ['id' => 18, 'name' => 'No base', 'base_servings' => 0, 'type' => ''],
     ['id' => 19, 'name' => 'Flagged recipe', 'base_servings' => 1, 'type' => ''],
+    // The real-data shape (a production meal plan): 300 g of a product
+    // stocked in packs, at 6 servings over 4 base servings.
+    ['id' => 20, 'name' => 'Arroz al horno', 'base_servings' => 4, 'type' => ''],
 ];
 
-// The amounts are in the products' stock units; qu_id is the display unit.
+// The amounts are in the products' stock units; qu_id is the display
+// unit — except the single-unit-flagged position, whose amount is in
+// its own unit (Grocy stores it as typed in that mode).
 $GLOBALS['__mp_positions'] = [
     // Oat porridge: 1000 ml milk (shown as 1 liter) + 200 g butter
     // per 2 base servings.
@@ -116,8 +126,16 @@ $GLOBALS['__mp_positions'] = [
     // recipe page understand (variable amount, single-unit stock
     // check, don't-check-fulfillment).
     ['id' => 9, 'recipe_id' => 19, 'product_id' => 1, 'amount' => 100, 'qu_id' => 4, 'round_up' => 0, 'variable_amount' => 'a handful'],
-    ['id' => 10, 'recipe_id' => 19, 'product_id' => 2, 'amount' => 500, 'qu_id' => 7, 'round_up' => 0, 'only_check_single_unit_in_stock' => 1],
+    // 0.5 l as typed (the single-unit flag stores the amount in the
+    // position's own unit): counted as 500 ml, shown as "0.5 l".
+    ['id' => 10, 'recipe_id' => 19, 'product_id' => 2, 'amount' => 0.5, 'qu_id' => 7, 'round_up' => 0, 'only_check_single_unit_in_stock' => 1],
     ['id' => 11, 'recipe_id' => 19, 'product_id' => 3, 'amount' => 300, 'qu_id' => 4, 'round_up' => 0, 'not_check_stock_fulfillment' => 1],
+    // The single-unit flag with a conversion to the stock unit (the
+    // real-data shape): 300 g as typed, counted through g -> pack.
+    ['id' => 12, 'recipe_id' => 20, 'product_id' => 8, 'amount' => 300, 'qu_id' => 4, 'round_up' => 0, 'only_check_single_unit_in_stock' => 1],
+    // The single-unit flag with no conversion to the stock unit:
+    // counted as-is (factor 1), shown in its own unit.
+    ['id' => 13, 'recipe_id' => 20, 'product_id' => 3, 'amount' => 10, 'qu_id' => 8, 'round_up' => 0, 'only_check_single_unit_in_stock' => 1],
 ];
 
 $GLOBALS['__mp_nestings'] = [
@@ -450,8 +468,9 @@ function test_meal_plan(): void {
     );
 
     // The position flags: variable_amount is shown as-is (counted in
-    // the stock unit); only_check_single_unit_in_stock shows the raw
-    // amount in the display unit (Grocy skips the factor);
+    // the stock unit); only_check_single_unit_in_stock shows the typed
+    // amount in its own unit (Grocy skips the factor) and counts it in
+    // the stock unit through the position-unit → stock-unit conversion;
     // not_check_stock_fulfillment is skipped entirely (Grocy marks such
     // positions fulfilled).
     $flagged = MealPlan::summarize(
@@ -473,10 +492,45 @@ function test_meal_plan(): void {
     t_eq('100', $flaggedByName['Apple']['needed'], 'variable_amount: the amount is counted in the stock unit');
     t_eq('a handful', $flaggedByName['Apple']['entries'][0]['amount'], 'variable_amount: shown as-is');
     t_eq('', $flaggedByName['Apple']['entries'][0]['unit'], 'variable_amount: no separate unit');
-    t_eq('500', $flaggedByName['Milk']['needed'], 'single-unit flag: the amount is counted in the stock unit');
-    t_eq('500', $flaggedByName['Milk']['entries'][0]['amount'], 'single-unit flag: the raw amount is shown');
-    t_eq('l', $flaggedByName['Milk']['entries'][0]['unit'], 'single-unit flag: in the display unit, the factor is skipped');
+    t_eq('500', $flaggedByName['Milk']['needed'], 'single-unit flag: the typed amount is converted into the stock unit');
+    t_eq('0.5', $flaggedByName['Milk']['entries'][0]['amount'], 'single-unit flag: the typed amount is shown');
+    t_eq('l', $flaggedByName['Milk']['entries'][0]['unit'], 'single-unit flag: in the typed unit, the factor is skipped');
     t_assert(!isset($flaggedByName['Butter']), 'not_check_stock_fulfillment: the position is skipped');
+
+    // The single-unit flag with a conversion to the stock unit (the
+    // real-data shape: a 450 g need of a product stocked in packs):
+    // the counted amount is converted through g -> pack (0.9 packs)
+    // while the entry shows the amount the way Grocy does ("450 g");
+    // without a conversion to the stock unit the counted amount is the
+    // typed one (factor 1).
+    $singleUnit = MealPlan::summarize(
+        [['id' => 1, 'day' => $today, 'type' => 'recipe', 'product_id' => '', 'product_amount' => '', 'recipe_id' => 20, 'recipe_servings' => 6, 'done' => 0, 'note' => '']],
+        $recipes,
+        $positions,
+        $nestings,
+        $products,
+        $units,
+        $conversions,
+        $today,
+        4,
+    );
+    $singleByName = [];
+    foreach ($singleUnit['products'] as $product) {
+        $singleByName[$product['name']] = $product;
+    }
+    t_eq(2, count($singleUnit['products']), 'single-unit conversions: the potato bags and the butter');
+    t_eq('pack', $singleByName['Potato bags 500g']['stock_unit'], 'single-unit conversion: the product\'s stock unit');
+    t_eq('0.9', $singleByName['Potato bags 500g']['needed'], 'single-unit conversion: 450 g counted as 0.9 packs');
+    t_eq(
+        [
+            ['day' => $today, 'source' => 'Arroz al horno (6 servings)', 'note' => '', 'amount' => '450', 'unit' => 'g'],
+        ],
+        $singleByName['Potato bags 500g']['entries'],
+        'single-unit conversion: the entry shows the amount the way Grocy does',
+    );
+    t_eq('15', $singleByName['Butter']['needed'], 'single-unit flag without a conversion: counted as-is (factor 1)');
+    t_eq('15', $singleByName['Butter']['entries'][0]['amount'], 'single-unit flag without a conversion: the typed amount is shown');
+    t_eq('pcs', $singleByName['Butter']['entries'][0]['unit'], 'single-unit flag without a conversion: in its own unit');
 
     // A product entry's amount is in the product's stock unit
     // (product_qu_id is a display unit only): counted as-is, shown in

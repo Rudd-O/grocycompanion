@@ -116,7 +116,12 @@ server, autosaved as you type.
   against the recipe's base servings; nested recipes (a recipe that
   includes another recipe) scale the same way further down; positions
   flagged for round-up are rounded up; every amount lands in the
-  product's stock unit, with exact decimal arithmetic.
+  product's stock unit, with exact decimal arithmetic. A position
+  flagged "only check if any amount is in stock" stores its amount in
+  the unit it was typed in (Grocy converts nothing in that mode): the
+  need converts it into the stock unit the way Grocy's shopping list
+  does, while the entry line shows the typed amount as Grocy shows it
+  ("450 grams").
 - **Where the stock is.** Each box is open by default, showing up to
   three stacked mini tables (a click anywhere on the box's header
   collapses it; the stock and shopping tables are absent while the

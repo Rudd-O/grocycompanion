@@ -474,9 +474,15 @@ a product's stock unit changes); the position's `qu_id`, the entry's
 `product_qu_id` and the shopping entry's `qu_id` are display units
 only (Grocy's own forms convert the typed display value into the stock
 unit before saving, and its stock check compares the stock against the
-raw amount). The screen matches Grocy: every contributing entry counts
-in the stock unit, and each entry is shown with the amount Grocy
-itself displays.
+raw amount). The exception is a recipe position flagged
+`only_check_single_unit_in_stock` ("only check if any amount is in
+stock"): its amount is in the position's own unit — Grocy's form
+accepts any unit in that mode without converting (its amount picker
+uses factor 1 for every unit), and its own shopping-list flow
+converts such an amount through the resolved position-unit →
+stock-unit conversion before adding it to a list. The screen matches
+Grocy: every contributing entry counts in the stock unit, and each
+entry is shown with the amount Grocy itself displays.
 
 **The per-product needs** (pure PHP, `lib/Service/MealPlan.php`,
 covered by the L1 scenario suite):
@@ -485,12 +491,16 @@ covered by the L1 scenario suite):
   the stock unit) and shows it in the stock unit — the way Grocy's
   calendar card shows it;
 - a `recipe` entry expands the recipe's positions: each position's
-  amount (already in the stock unit) is scaled by
-  `recipe_servings / base_servings` (the recipe's `base_servings`,
-  non-positive values degrade to 1), nested recipes (`recipes_nestings`)
-  contribute their positions scaled by
+  amount is scaled by `recipe_servings / base_servings` (the recipe's
+  `base_servings`, non-positive values degrade to 1), nested recipes
+  (`recipes_nestings`) contribute their positions scaled by
   `nesting servings / child base_servings` (recursion with a cycle
-  guard), positions with `round_up` are ceiled; every counted amount is
+  guard), positions with `round_up` are ceiled; a position flagged
+  `only_check_single_unit_in_stock` carries its amount in its own unit
+  (see the storage semantics above), so its counted amount is
+  converted into the stock unit through the resolved position-unit →
+  stock-unit conversion — factor 1 when no conversion exists, the same
+  fallback as the stock and shopping sides; every counted amount is
   quantized half-up to the instance's `stock_decimal_places_amounts`
   (the same preference the import pipeline reads); amounts are exact
   decimals (bcmath) — the same guarantee as the import pipeline;
@@ -512,14 +522,16 @@ covered by the L1 scenario suite):
 **The entry display** (`entries[].amount` + `entries[].unit` — the
 amount Grocy displays for that entry):
 
-- for a position, the counted amount converted into the position's
-  display unit through the resolved `stock unit → display unit`
-  conversion — the raw amount in that unit when the position is
-  flagged `only_check_single_unit_in_stock` (Grocy skips the factor)
-  or when no conversion to the display unit exists (such positions
-  exist in real data — a conversion removed after the position was
-  created, or data predating Grocy's conversion check); a non-empty
-  `variable_amount` replaces the amount (the `unit` is empty);
+- for a position, the position's scaled amount (servings-scaled,
+  ceiled when `round_up`) shown in the position's display unit:
+  converted from the stock unit through the resolved
+  `stock unit → display unit` conversion for a normal position, the
+  raw scaled amount for one flagged `only_check_single_unit_in_stock`
+  (Grocy skips the factor) or when no conversion to the display unit
+  exists (such positions exist in real data — a conversion removed
+  after the position was created, or data predating Grocy's conversion
+  check); a non-empty `variable_amount` replaces the amount (the
+  `unit` is empty);
 - for a product entry, the amount in the stock unit (`product_qu_id`
   is not used — Grocy's calendar card shows the raw amount with the
   stock unit name).
