@@ -3,6 +3,14 @@
 Concise change log. Newest first; a few literal lines per entry.
 Updated on every release (see `AGENTS.md` → Releasing).
 
+## Unreleased
+
+Packaging: `make verify` dumps the package listing to `build/listing`
+once and runs its `head`/`grep` checks against the file — piping tar
+into `head`/`grep -q`, which exit at the first line they need, closed
+the pipe under tar and printed harmless "tar: stdout: write error"
+noise in the release logs.
+
 ## 1.3.9 (app) — 2026-12-12
 
 Release pipeline: pushing a `v*` tag runs

@@ -50,16 +50,23 @@ package: build
 	@echo "wrote $(PKG) ($$(du -h $(PKG) | cut -f1), $$(tar -tzf $(PKG) | grep -c .) entries)"
 
 ## verify: check the package has the layout the app store expects
+# The listing is dumped to a file once and the checks read the file:
+# piping tar into head/grep -q — which exit at the first line they
+# need — closes the pipe under tar, which prints "tar: stdout: write
+# error" (harmless, but noise in the release logs; a timing race — a
+# listing that fits the pipe buffer never shows it).
+LISTING := $(DIST_DIR)/listing
 verify: package
+	@tar -tzf $(PKG) > $(LISTING)
 	@echo "--- first entries ---"
-	@tar -tzf $(PKG) | head -8
-	@tar -tzf $(PKG) | grep -q '^$(APP_ID)/appinfo/info.xml$$' \
+	@head -8 $(LISTING)
+	@grep -q '^$(APP_ID)/appinfo/info.xml$$' $(LISTING) \
 		&& echo "OK: $(APP_ID)/appinfo/info.xml present" \
 		|| { echo "FAIL: appstore layout broken"; exit 1; }
-	@tar -tzf $(PKG) | grep -qv '^$(APP_ID)/' \
+	@grep -qv '^$(APP_ID)/' $(LISTING) \
 		&& { echo "FAIL: entries outside $(APP_ID)/"; exit 1; } \
 		|| echo "OK: every entry is inside $(APP_ID)/"
-	@tar -tzf $(PKG) | grep -qE 'node_modules|/src/|/tests/|/vendor/|test-results|\.gitignore|package(-lock)?\.json|composer(-lock)?\.json|vite\.|phpunit|playwright' \
+	@grep -qE 'node_modules|/src/|/tests/|/vendor/|test-results|\.gitignore|package(-lock)?\.json|composer(-lock)?\.json|vite\.|phpunit|playwright' $(LISTING) \
 		&& { echo "FAIL: dev files leaked into the package"; exit 1; } \
 		|| echo "OK: no dev files in the package"
 
