@@ -499,10 +499,13 @@ covered by the L1 scenario suite):
   calendar card shows it;
 - a `recipe` entry expands the recipe's positions: each position's
   amount is scaled by `recipe_servings / base_servings` (the recipe's
-  `base_servings`, non-positive values degrade to 1), nested recipes
-  (`recipes_nestings`) contribute their positions scaled by
-  `nesting servings / child base_servings` (recursion with a cycle
-  guard), positions with `round_up` are ceiled; a position flagged
+  `base_servings` — Grocy recipes may carry fractional base servings
+  like 2.5, so the scale is the exact decimal division, never a
+  truncated one; non-positive or malformed values degrade to 1),
+  nested recipes (`recipes_nestings`) contribute their positions
+  scaled by `nesting servings / child base_servings` (the same exact
+  division; recursion with a cycle guard), positions with `round_up`
+  are ceiled; a position flagged
   `only_check_single_unit_in_stock` carries its amount in its own unit
   (see the storage semantics above), so its counted amount is
   converted into the stock unit through the resolved position-unit →

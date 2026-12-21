@@ -207,7 +207,7 @@ final class MealPlan {
             }
 
             $source = self::recipeSourceName($recipe, $servings);
-            $scale = self::scale($servings, (string)self::baseServings($recipe));
+            $scale = self::scale($servings, self::baseServings($recipe));
             $visited = new \ArrayObject();
             foreach (self::expand(
                 $recipeId,
@@ -454,14 +454,21 @@ final class MealPlan {
     }
 
     /**
-     * The base servings of a recipe row (non-positive values degrade to 1 —
-     * the schema default — so a malformed row cannot divide by zero).
+     * The base servings of a recipe row as an exact decimal string: Grocy
+     * recipes carry fractional base servings (e.g. 2.5) and the API
+     * delivers them as a number — truncating the base to an integer
+     * would scale every position by the wrong factor. Non-positive or
+     * malformed values degrade to 1 (the schema default) so a malformed
+     * row cannot divide by zero.
      *
      * @param array<string, mixed> $recipe
      */
-    private static function baseServings(array $recipe): int {
-        $base = (int)($recipe['base_servings'] ?? 1);
-        return $base > 0 ? $base : 1;
+    private static function baseServings(array $recipe): string {
+        $base = Decimal::parseQuantity($recipe['base_servings'] ?? 1);
+        if ($base === null || bccomp($base, '0', 20) <= 0) {
+            return '1';
+        }
+        return $base;
     }
 
     /**
@@ -694,7 +701,7 @@ final class MealPlan {
             if ($servings === null || bccomp($servings, '0', 20) <= 0) {
                 continue;
             }
-            $childScale = Decimal::mul($scale, self::scale($servings, (string)self::baseServings($recipesById[$childId])));
+            $childScale = Decimal::mul($scale, self::scale($servings, self::baseServings($recipesById[$childId])));
             yield from self::expand(
                 $childId,
                 $childScale,

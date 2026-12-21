@@ -5,6 +5,17 @@ Updated on every release (see `AGENTS.md` → Releasing).
 
 ## Unreleased
 
+Meal plan: a recipe's `base_servings` is no longer truncated to an
+integer when scaling a meal plan entry's positions — Grocy recipes
+carry fractional base servings (e.g. 2.5) and the API delivers them
+as a number, so the scale is now the exact decimal division (the same
+for nested recipes' child base). Before, a 2.5-base recipe planned at
+2.5 servings scaled by 2.5/2 = 1.25: the recipe's 0.5-box (500 g per
+box) spaghetti position read "312.5 grams needed" where Grocy itself
+says 250. It now reads 0.5 boxes / 250 grams, as Grocy does.
+Non-positive or malformed base servings still degrade to 1. Pinned by
+the MealPlan scenario suite (fractional base, direct and nested).
+
 License: the repository now carries the AGPL-3.0 license text
 (LICENSE) — the license `appinfo/info.xml` already declares — with a
 note at the end of the README.

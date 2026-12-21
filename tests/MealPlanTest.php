@@ -91,7 +91,9 @@ $GLOBALS['__mp_conversions'] = [
 // unit has no conversion from the stock unit; 13 nests 10; 14 and 15 nest
 // each other (the cycle guard); 16/17/18 cover round-up, non-terminating
 // servings and a malformed base_servings; 19 carries the positions
-// flagged the way Grocy's stock check understands them.
+// flagged the way Grocy's stock check understands them; 20 the
+// single-unit-flag real-data shape; 21/22 the fractional base_servings
+// shape (Grocy recipes carry fractional base servings — 22 nests 21).
 $GLOBALS['__mp_recipes'] = [
     ['id' => 10, 'name' => 'Oat porridge', 'base_servings' => 2, 'type' => ''],
     ['id' => 11, 'name' => '2026-12-04', 'base_servings' => 1, 'type' => 'mealplan-day'],
@@ -106,6 +108,10 @@ $GLOBALS['__mp_recipes'] = [
     // The real-data shape (a production meal plan): 300 g of a product
     // stocked in packs, at 6 servings over 4 base servings.
     ['id' => 20, 'name' => 'Arroz al horno', 'base_servings' => 4, 'type' => ''],
+    // The fractional-base shape (real data: a production recipe whose
+    // base servings is 2.5): positions per 2.5 base servings.
+    ['id' => 21, 'name' => 'Half batch soup', 'base_servings' => 2.5, 'type' => ''],
+    ['id' => 22, 'name' => 'Stew with soup', 'base_servings' => 1, 'type' => ''],
 ];
 
 // The amounts are in the products' stock units; qu_id is the display
@@ -142,12 +148,15 @@ $GLOBALS['__mp_positions'] = [
     // The single-unit flag with no conversion to the stock unit:
     // counted as-is (factor 1), shown in its own unit.
     ['id' => 13, 'recipe_id' => 20, 'product_id' => 3, 'amount' => 10, 'qu_id' => 8, 'round_up' => 0, 'only_check_single_unit_in_stock' => 1],
+    // Fractional base: 500 g of Apple per 2.5 base servings.
+    ['id' => 14, 'recipe_id' => 21, 'product_id' => 1, 'amount' => 500, 'qu_id' => 4, 'round_up' => 0],
 ];
 
 $GLOBALS['__mp_nestings'] = [
     ['id' => 1, 'recipe_id' => 13, 'includes_recipe_id' => 10, 'servings' => 2],
     ['id' => 2, 'recipe_id' => 14, 'includes_recipe_id' => 15, 'servings' => 1],
     ['id' => 3, 'recipe_id' => 15, 'includes_recipe_id' => 14, 'servings' => 1],
+    ['id' => 4, 'recipe_id' => 22, 'includes_recipe_id' => 21, 'servings' => 2.5],
 ];
 
 // The window's meal plan entries (plus the excluded ones: out of window,
@@ -445,6 +454,57 @@ function test_meal_plan(): void {
         4,
     );
     t_eq('200', $noBase['products'][0]['needed'], 'base_servings 0: treated as 1');
+
+    // Fractional base_servings (Grocy recipes carry them — the real
+    // data: a 2.5-base recipe planned at 2.5 servings): the scale is
+    // the exact division, never the truncated one. 500 g at 2.5 of 2.5
+    // servings stays 500 g (truncating the base to 2 would scale by
+    // 1.25 and report 625 g); 5 servings scale by 2. The same holds
+    // through a nesting: the parent's entry at 1 serving contributes
+    // the child's positions at the exact child scale (2.5 of 2.5).
+    $fractional = MealPlan::summarize(
+        [['id' => 1, 'day' => $today, 'type' => 'recipe', 'product_id' => '', 'product_amount' => '', 'recipe_id' => 21, 'recipe_servings' => 2.5, 'done' => 0, 'note' => '']],
+        $recipes,
+        $positions,
+        $nestings,
+        $products,
+        $units,
+        $conversions,
+        $today,
+        4,
+    );
+    t_eq('500', $fractional['products'][0]['needed'], 'fractional base_servings: 500 g at 2.5 of 2.5 servings (scale 1)');
+    t_eq(
+        [
+            ['day' => $today, 'source' => 'Half batch soup (2.5 servings)', 'note' => '', 'amount' => '500', 'unit' => 'g'],
+        ],
+        $fractional['products'][0]['entries'],
+        'fractional base_servings: the entry as Grocy shows it',
+    );
+    $fractionalDouble = MealPlan::summarize(
+        [['id' => 1, 'day' => $today, 'type' => 'recipe', 'product_id' => '', 'product_amount' => '', 'recipe_id' => 21, 'recipe_servings' => 5, 'done' => 0, 'note' => '']],
+        $recipes,
+        $positions,
+        $nestings,
+        $products,
+        $units,
+        $conversions,
+        $today,
+        4,
+    );
+    t_eq('1000', $fractionalDouble['products'][0]['needed'], 'fractional base_servings: 500 g at 5 of 2.5 servings (scale 2)');
+    $fractionalNested = MealPlan::summarize(
+        [['id' => 1, 'day' => $today, 'type' => 'recipe', 'product_id' => '', 'product_amount' => '', 'recipe_id' => 22, 'recipe_servings' => 1, 'done' => 0, 'note' => '']],
+        $recipes,
+        $positions,
+        $nestings,
+        $products,
+        $units,
+        $conversions,
+        $today,
+        4,
+    );
+    t_eq('500', $fractionalNested['products'][0]['needed'], 'fractional base_servings through a nesting: the child scale is exact too (2.5 of 2.5)');
 
     // A position whose display unit has no conversion from the stock
     // unit: counted in the stock unit, shown in the display unit — the
