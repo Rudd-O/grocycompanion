@@ -3,7 +3,7 @@
 Concise change log. Newest first; a few literal lines per entry.
 Updated on every release (see `AGENTS.md` → Releasing).
 
-## Unreleased
+## 1.3.10 (app) — 2026-12-21
 
 Meal plan: a recipe's `base_servings` is no longer truncated to an
 integer when scaling a meal plan entry's positions — Grocy recipes
