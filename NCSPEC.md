@@ -323,6 +323,7 @@ Endpoints (all under `/apps/grocycompanion/`):
 | `/overview` | GET | the Overview screen's Grocy summary (§4.1; NoCSRF — read-only) |
 | `/product` | GET | the Overview screen's product search: one product's lots, or "not in stock", or `product: null` (§4.1; NoCSRF — read-only) |
 | `/meal-plan-data` | GET | the Meal plan screen's Grocy summary (§4.4; NoCSRF — read-only) |
+| `/meal-plan/shop-missing` | POST | add the meal plan's missing products to the Grocy shopping list, updating matching entries in place; the screen re-fetches its document on success (§4.4; CSRF) |
 | `/reference` | GET | Grocy reference data for the typeahead: active products (id, name, default purchase unit, default storage area — the id keys the per-product unit pool), quantity-unit names, location names, and the per-product convertible unit names keyed by product id (NoCSRF — read-only) |
 | `/rows` | GET | the user's stored queue rows (NoCSRF) |
 | `/rows` | POST | replace the stored queue with the grid's rows (CSRF) |
@@ -674,6 +675,64 @@ the grandparent). Sub product lots carry the sub product's name
 missing, the screen shows which value(s) are still missing and links
 to the settings page ("Open settings", same-tab navigation). The
 **Refresh** icon button re-fetches the document.
+
+**To shopping list** — a shopping-cart icon button next to **Refresh**
+(shown whenever **Refresh** is; title and accessible name "To shopping
+list"; tooltip: the products the plan still misses, and the
+minimum-stock top-ups, are added to the Grocy shopping list), disabled
+while its request is in flight; on success a status line reports how
+many entries were added and updated, and to which list (e.g. `Added
+2 entries and updated 1 in “Shopping list”`; `Nothing to add` when the
+plan is fully covered by stock), **and the screen re-fetches its
+document** — the same fetch the **Refresh** button performs, not a
+page reload, the status line surviving it — so the written entries
+show up in the boxes' shopping-list tables and clauses; on failure the
+error note.
+It covers every product of the document — the view tabs filter the
+list, not the addition.
+
+The additions are computed server-side at click time from a fresh
+Grocy fetch (the screen's document recomputed — never a stale page),
+by the pure `MealPlan::shoppingEntries()` (covered by the L1 scenario
+suite): per product, X starts at the counted stock (`available`, in
+the product's stock unit). Every "Needed from the plan" row of that
+product then subtracts its counted stock-unit amount — the amount the
+need sums, not the display amount (which may be in another unit; an
+unconvertible row counts zero) — in the row order the screen lists
+them (day, then source, then note, then the larger counted amount).
+When a row drives X negative, a shopping entry is added for `abs(X)`
+— quantized half-up to the instance's decimal places — with the note
+`Needed for <source> on <day>`: `<source>` the row's Source-cell text
+as the screen shows it (the recipe or "Meal plan", with its servings;
+the entry's note in quotes when it carries one), `<day>` the row's day
+— and X is zeroed. After the rows, when the product's
+`min_stock_amount` is non-zero and X is below it, one further entry is
+added for `min_stock_amount − X` with the note `Needed for minimum
+stock` (the product's own minimum only — Grocy's
+`cumulate_min_stock_amount_of_sub_products` alert setting is out of
+scope). An entry of zero is never added. X starts from the stock alone
+— existing shopping-list entries do not count toward it — but they
+govern the writes: the additions are grouped by (product, display
+unit, note), the display unit being the one the addition would write
+(the product's purchase unit, else its stock unit); the parts of one
+group are summed into a single amount (two rows of the same source and
+day for one product land in one entry), and each group then updates,
+in place, the target list's existing entry with the same key — setting
+its amount to the group's amount — or creates a new entry when the
+list carries none. The search is the target list's (entries in Grocy's
+other lists are left alone; the first match in entry-id order wins
+when a list anomalously carries two), and a matched entry keeps its
+done state — the button writes the amount only, so pressing the button
+twice updates the same entries instead of duplicating them.
+
+The route (`POST /meal-plan/shop-missing`, CSRF) writes the entries to
+the shopping list with the smallest id — Grocy's default list — and
+errors when the instance has none: a matched entry is updated in place
+(Grocy's PUT, the amount only), a new one is created — a Grocy
+shopping-list entry with the amount in the product's stock unit, the
+display unit the product's purchase unit (the stock unit when it has
+none — Grocy's shopping-form default) and the note above. The response
+carries the added count, the updated count and the list's name.
 
 ## 5. Input: the queue rows
 
