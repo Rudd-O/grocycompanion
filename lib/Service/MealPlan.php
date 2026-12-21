@@ -229,11 +229,18 @@ final class MealPlan {
      * The parts are the writes' raw material: they are grouped by
      * (product, display unit, note) — the display unit the addition
      * would write (the product's purchase unit, else its stock unit,
-     * '' when the product has neither) — and the parts of one group
-     * are summed into a single amount, so two rows of the same source
-     * and day for one product land in one entry. X starts from the
-     * stock alone — existing entries do not count toward it — but the
-     * target list governs what each group does. A **done**
+     * '' when the product has neither — and the stock unit whenever
+     * no resolved conversion expresses the amount in the purchase
+     * unit) — and the parts of one group are summed into a single
+     * amount, so two rows of the same source and day for one product
+     * land in one entry. The written amount is the stock-unit amount
+     * converted into the display unit through the product's resolved
+     * stock-unit → display-unit conversion (exact, quantized): the
+     * amount and its unit always agree — Grocy's own below-minimum
+     * auto-add writes the stock-unit amount under the purchase unit,
+     * which this does not mirror. X starts from the stock alone —
+     * existing entries do not count toward it — but the target list
+     * governs what each group does. A **done**
      * (crossed-out) entry with the same key is a purchase already
      * made but not yet inventoried: it is never amended, and its
      * amount counts as covered — the group writes only the remainder
@@ -256,7 +263,7 @@ final class MealPlan {
      * @param array<int, array<string, mixed>> $listEntries     the target list's current entries (/api/objects/shopping_list, filtered by shopping_list_id)
      * @param string $today         reference date, `Y-m-d`
      * @param int $amountDecimals   the instance's stock_decimal_places_amounts
-     * @return list<array{product_id: string, amount: string, note: string, qu_id: string, update_id: string|null, action: string, covered: string}> what each group does — in product-name order and, within a product, in the order the parts were computed (the rows, then the minimum). `amount` is the amount written (a skip: the group's need), `covered` the done entries' summed amount with the same key, `action` 'add', 'update' or 'skip', and `update_id` the active entry an update amends (null for an add and a skip).
+     * @return list<array{product_id: string, amount: string, note: string, qu_id: string, update_id: string|null, action: string, covered: string}> what each group does — in product-name order and, within a product, in the order the parts were computed (the rows, then the minimum). `amount` is the amount written, in the display unit the entry carries (`qu_id`) (a skip: the group's need), `covered` the done entries' summed amount with the same key, in that unit, `action` 'add', 'update' or 'skip', and `update_id` the active entry an update amends (null for an add and a skip).
      */
     public static function shoppingEntries(
         array $mealPlan,
@@ -363,6 +370,25 @@ final class MealPlan {
             $product['id'] = $productId;
             $quId = $displayUnit($product);
 
+            // The display unit the addition writes is the product's
+            // purchase unit, else its stock unit — and the written
+            // amount is converted from the stock unit into it through
+            // the product's resolved stock-unit → display-unit
+            // conversion (exact decimal arithmetic). When no such
+            // conversion exists the amount cannot be expressed in the
+            // purchase unit, so the addition writes the stock unit
+            // instead — the amount and its unit always agree (Grocy's
+            // own below-minimum auto-add writes the stock-unit amount
+            // under the purchase unit; this does not mirror that).
+            $stockQu = (string)($product['qu_id_stock'] ?? '');
+            $displayFactor = null;
+            if ($quId !== '' && $quId !== '0' && $stockQu !== '' && $stockQu !== '0' && $quId !== $stockQu) {
+                $displayFactor = self::factorFor($factors, $productId, $stockQu, $quId);
+                if ($displayFactor === null) {
+                    $quId = $stockQu;
+                }
+            }
+
             // X: the counted stock — the screen's "available" total.
             // (The rows' amounts arrive as the API's exact strings or
             // as numbers; parse them like the lots() rule does.)
@@ -414,17 +440,22 @@ final class MealPlan {
                 if (bccomp($need, '0', 20) === 0) {
                     continue; // an entry of zero is never added (nor zeroed)
                 }
-                // The done entries with the same key: the purchases
-                // already made (but not yet inventoried) — counted as
-                // covered, never amended.
+                // The written amount, in the display unit: the stock-
+                // unit need times the conversion factor (1 when no
+                // conversion applies — the display unit is the stock
+                // unit). The done entries with the same key carry the
+                // display unit, so their amounts compare against it
+                // directly: the purchases already made (but not yet
+                // inventoried) — counted as covered, never amended.
+                $needDisplay = self::quantize(Decimal::mul($need, $displayFactor ?? '1'), $amountDecimals);
                 $covered = self::quantize($doneBy[$key] ?? '0', $amountDecimals);
-                $remaining = bcsub($need, $covered, 20);
+                $remaining = bcsub($needDisplay, $covered, 20);
                 if (bccomp($remaining, '0', 20) <= 0) {
                     // A done entry already covers the need: nothing to
                     // write (the done entry stays as it is).
                     $out[] = [
                         'product_id' => $productId,
-                        'amount' => $need,
+                        'amount' => $needDisplay,
                         'note' => $note,
                         'qu_id' => $quId,
                         'update_id' => null,

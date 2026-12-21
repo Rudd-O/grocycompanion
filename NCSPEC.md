@@ -760,15 +760,25 @@ nothing. An entry of zero is never added. X starts from the stock alone
 — existing shopping-list entries do not count toward it — but they
 govern the writes: the additions are grouped by (product, display
 unit, note), the display unit being the one the addition would write
-(the product's purchase unit, else its stock unit); the parts of one
-group are summed into a single amount (two rows of the same source and
-day for one product land in one entry). The search is the target
-list's — entries in Grocy's other lists are left alone.
+(the product's purchase unit, else its stock unit — and the stock
+unit whenever no resolved conversion expresses the amount in the
+purchase unit); the parts of one group are summed into a single
+amount (two rows of the same source and day for one product land in
+one entry). The written amount is the stock-unit amount converted
+into the display unit through the product's resolved stock-unit →
+display-unit conversion (exact decimal arithmetic, quantized to the
+instance's decimal places), so the amount and its unit always agree —
+Grocy's own below-minimum auto-add writes the stock-unit amount under
+the purchase unit, which this deliberately does not mirror. The
+search is the target list's — entries in Grocy's other lists are left
+alone.
 
 A **done** (crossed-out) entry with the group's key is a purchase
 already made but not yet inventoried: it is **never amended**, and its
 amount counts as **covered** — the group writes only the remainder
-(need − covered). The remainder goes to the list's **active** entry
+(need − covered), both in the display unit (the done entry carries
+the group's display unit; the need is converted into it). The
+remainder goes to the list's **active** entry
 with the same key (the first in entry-id order when a list anomalously
 carries two; its amount set, in place), or to a new active entry when
 the list carries none; a done entry covering the whole need skips the
@@ -787,11 +797,11 @@ recomputes from a fresh fetch (a list that moved between the listing
 and the write is updated in place, never duplicated into) and
 writes the entries to the shopping list with the smallest id — Grocy's
 default list — erroring when the instance has none: a new entry is a
-Grocy shopping-list entry with the amount in the product's stock unit,
-the display unit the product's purchase unit (the stock unit when it
-has none — Grocy's shopping-form default) and the note above; a
-matched active entry is updated in place (Grocy's PUT, the amount
-only). The response carries the added, updated and skipped counts and
+Grocy shopping-list entry with the amount in the display unit
+(converted from the stock unit as above), the display unit the
+product's purchase unit (the stock unit when it has none — Grocy's
+shopping-form default) and the note above; a matched active entry is
+updated in place (Grocy's PUT, the amount only). The response carries the added, updated and skipped counts and
 the list's name.
 
 ## 5. Input: the queue rows

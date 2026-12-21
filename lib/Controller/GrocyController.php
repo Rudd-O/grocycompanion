@@ -905,9 +905,10 @@ class GrocyController extends Controller {
                         mb_substr((string)$body, 0, 200),
                     ));
                 }
-                // New: the amount in the product's stock unit, the
-                // display unit the addition writes, the note, in the
-                // target list.
+                // New: the amount in the display unit the addition
+                // writes (converted from the stock unit when that
+                // unit differs and a resolved conversion exists), the
+                // display unit itself, the note, in the target list.
                 $quId = (int)$addition['qu_id'];
                 $quPart = $quId > 0 ? sprintf('"qu_id": %d, ', $quId) : '';
                 ['status' => $status, 'body' => $body] = $grocy->post(

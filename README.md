@@ -93,10 +93,15 @@ is read-only; the cart button writes).
   the reason ("Needed for … on …" after the plan entry that caused it,
   or "Needed for minimum stock"), and what will happen to the entry:
   add, update, or no change. For each product the plan's needs are
-  counted against the stock you have, and what the stock does not
-  cover becomes an entry — plus a top-up to the product's minimum
-  stock when it has one. Products the plan never mentions but that sit
-  below their minimum stock are listed the same way.
+  counted against the stock you have — your own lots plus the lots of
+  its sub products — and what the stock does not cover becomes an
+  entry — plus a top-up to the product's minimum stock when it has
+  one. Products the plan never mentions but that sit below their
+  minimum stock are listed the same way. The amount an entry carries
+  is written in the unit it names: your Grocy's conversions express
+  it in the product's purchase unit (converted exactly) when they can,
+  and its stock unit otherwise — the amount and its unit always
+  agree.
 - **Crossed-out entries are left alone** — they count as bought and on
   their way, and only what they do not cover is added; the covered
   amount shows under the row's amount.

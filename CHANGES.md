@@ -22,7 +22,14 @@ as a purchase in transit, and its group writes only the remainder
 need being skipped — while a matching active entry is updated in
 place, so pressing the button twice updates the same entries instead
 of duplicating them. The list also covers products outside the plan
-window that sit below their minimum stock.
+window that sit below their minimum stock. Additions write the amount
+converted into the unit they carry — the purchase unit when Grocy's
+resolved conversions express it (exact decimal arithmetic), else the
+stock unit — never the stock-unit amount under a purchase-unit label
+(Grocy's own below-minimum auto-add writes that; this does not mirror
+it). A product outside the plan window counts its stock the same way
+a window product's does: its own lots plus its active direct sub
+products' lots.
 
 Meal plan: the two metric cards are the list's view tabs now —
 "Products" (everything the next 15 days need) and "To shop for" (only

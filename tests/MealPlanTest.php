@@ -1181,4 +1181,52 @@ function test_meal_plan(): void {
         $additions5,
         'shopping entries: minimum stock outside the plan window tops up too — a sub product\'s lot counts toward its parent, a done entry covers its part, a product at or above its minimum gets nothing, an inactive product is skipped',
     );
+
+    // The written amount's unit (NCSPEC.md §4.5): an addition writes
+    // the product's purchase unit when the resolved conversions can
+    // express the stock-unit amount in it — converted exactly — else
+    // the stock unit, so the amount and its unit always agree. Flour:
+    // purchase kilograms, stock grams, min 2000 g, stock 500 g — the
+    // need 1500 g writes 1.5 kilograms. Quinoa pops: purchase bags,
+    // stock grams, no conversion defined — the need 35 g writes 35
+    // grams (the stock unit). Soup mix: purchase kilograms, stock
+    // grams, conversion exists; min 3000 g, stock 0 — the need 3 kg;
+    // the done entry 1 kilogram covers it, the active entry takes the
+    // remainder 2 kilograms (the covered amount is in the display
+    // unit, like the written one).
+    $shopProducts6 = [
+        ['id' => 71, 'name' => 'Flour', 'active' => 1, 'qu_id_purchase' => 5, 'qu_id_stock' => 4, 'min_stock_amount' => 2000],
+        ['id' => 72, 'name' => 'Quinoa pops', 'active' => 1, 'qu_id_purchase' => 10, 'qu_id_stock' => 4, 'min_stock_amount' => 50],
+        ['id' => 73, 'name' => 'Soup mix', 'active' => 1, 'qu_id_purchase' => 5, 'qu_id_stock' => 4, 'min_stock_amount' => 3000],
+    ];
+    $shopStock6 = [
+        '71' => [
+            ['id' => 9, 'product_id' => 71, 'amount' => 500, 'location_id' => 1, 'purchased_date' => '2026-12-01', 'best_before_date' => ''],
+        ],
+        '72' => [
+            ['id' => 10, 'product_id' => 72, 'amount' => 15, 'location_id' => 1, 'purchased_date' => '2026-12-01', 'best_before_date' => ''],
+        ],
+    ];
+    $shopConversions6 = [
+        ['product_id' => 71, 'from_qu_id' => 4, 'to_qu_id' => 5, 'factor' => 0.001],
+        ['product_id' => 71, 'from_qu_id' => 5, 'to_qu_id' => 4, 'factor' => 1000],
+        ['product_id' => 73, 'from_qu_id' => 4, 'to_qu_id' => 5, 'factor' => 0.001],
+        ['product_id' => 73, 'from_qu_id' => 5, 'to_qu_id' => 4, 'factor' => 1000],
+        // Product 72 carries no conversion — the fallback to the stock
+        // unit (the amount and its unit always agree).
+    ];
+    $shopListEntries6 = [
+        ['id' => 90, 'product_id' => 73, 'amount' => 1, 'qu_id' => 5, 'shopping_list_id' => 1, 'done' => 1, 'note' => 'Needed for minimum stock'],
+        ['id' => 91, 'product_id' => 73, 'amount' => 0.5, 'qu_id' => 5, 'shopping_list_id' => 1, 'done' => 0, 'note' => 'Needed for minimum stock'],
+    ];
+    $additions6 = MealPlan::shoppingEntries([], [], [], [], $shopProducts6, $units, $shopConversions6, $shopStock6, $shopListEntries6, $shopToday, 4);
+    t_eq(
+        [
+            ['product_id' => '71', 'amount' => '1.5', 'note' => 'Needed for minimum stock', 'qu_id' => '5', 'update_id' => null, 'action' => 'add', 'covered' => '0'],
+            ['product_id' => '72', 'amount' => '35', 'note' => 'Needed for minimum stock', 'qu_id' => '4', 'update_id' => null, 'action' => 'add', 'covered' => '0'],
+            ['product_id' => '73', 'amount' => '2', 'note' => 'Needed for minimum stock', 'qu_id' => '5', 'update_id' => '91', 'action' => 'update', 'covered' => '1'],
+        ],
+        $additions6,
+        'shopping entries: the written amount is converted into the display unit exactly — the purchase unit when a resolved conversion expresses it, else the stock unit — and the done entries cover it in the display unit',
+    );
 }
