@@ -80,6 +80,13 @@ test.describe('shortfall screen', () => {
 		const beforeAmounts = new Map(before!.map((row) => [String(row.id), row.amount]))
 
 		try {
+			// What the press would write, before it does: the adds are
+			// the creations to expect (a list that already carries the
+			// groups expects none — the press then updates in place).
+			const before0 = await preview(page)
+			const expectedAdds = before0.entries.filter(
+				(entry: any) => entry.action === 'add').length
+
 			// The first press: the status line reports the addition and
 			// the table is re-fetched — the groups now have entries on
 			// the list, so they read as updates, not additions.
@@ -91,12 +98,12 @@ test.describe('shortfall screen', () => {
 				/^(Added \d+ entr(y|ies)( and updated \d+ entr(y|ies))?|Updated \d+ entr(y|ies)) in “.+.”$|^Nothing to add/,
 			)
 
-			// The writes landed: at least one entry was created (the
-			// seeded plan misses products), noted "Needed for …".
+			// The writes landed: exactly the previewed adds were created
+			// (noted "Needed for …"), and every group is on the list.
 			const after = await grocyShoppingList()
 			expect(after).not.toBeNull()
 			const created = after!.filter((row) => !beforeIds.has(String(row.id)))
-			expect(created.length, 'the missing products were added').toBeGreaterThanOrEqual(1)
+			expect(created.length, 'the previewed adds were created').toBe(expectedAdds)
 			for (const row of created) {
 				expect(String(row.note)).toMatch(/^Needed for /)
 				expect(Number(row.amount)).toBeGreaterThan(0)

@@ -470,13 +470,27 @@ final class MealPlanHttpTest extends FunctionalTestCase {
             sort($ids2);
             $this->assertSame($ids1, $ids2, 'no entry was duplicated by the second press');
 
-            // The crossed-out entry: one created entry is checked off —
-            // a purchase already made but not yet inventoried. The
-            // group it covers is skipped: the preview shows the skip
-            // with the covered amount, the confirmation writes nothing
-            // for it, and the entry is never amended.
-            $doneId = (string)array_key_first($created);
-            $this->assertNotSame('', $doneId, 'the first press created an entry to cross off');
+            // The crossed-out entry: the list's active entry for one
+            // group is checked off — a purchase already made but not
+            // yet inventoried (the group's entry: created by the first
+            // press, or already on the list). The group it covers is
+            // skipped: the preview shows the skip with the covered
+            // amount, the confirmation writes nothing for it, and the
+            // entry is never amended.
+            $doneId = null;
+            foreach ($after2 as $row) {
+                if ((int)($row['shopping_list_id'] ?? 0) !== $listId || (int)($row['done'] ?? 0) !== 0) {
+                    continue;
+                }
+                foreach ($expected as $group) {
+                    if ((string)$group['product_id'] === (string)$row['product_id']
+                        && trim((string)($row['note'] ?? '')) === $group['note']) {
+                        $doneId = (string)$row['id'];
+                        break 2;
+                    }
+                }
+            }
+            $this->assertNotNull($doneId, 'a group\'s entry is on the list to cross off');
             $doneAmount = (string)$byId[$doneId]['amount'];
             [$status] = $this->grocy('PUT', "objects/shopping_list/$doneId", ['done' => 1]);
             $this->assertSame(204, $status);
@@ -550,18 +564,24 @@ final class MealPlanHttpTest extends FunctionalTestCase {
         } finally {
             // Restore the stack, best effort: every entry the presses
             // created is removed — the first press's creations and the
-            // shortfall press's remainder — and the baseline entries'
-            // amounts are put back.
+            // shortfall press's remainder — and the baseline entries
+            // are put back as they were (amount and done state).
             [$status, $final] = $this->grocy('GET', 'objects/shopping_list');
             if ($status === 200) {
                 foreach ($final as $row) {
-                    if (!isset($baseline[(string)$row['id']])) {
-                        $this->grocy('DELETE', 'objects/shopping_list/' . (string)$row['id']);
+                    $id = (string)$row['id'];
+                    if (!isset($baseline[$id])) {
+                        $this->grocy('DELETE', 'objects/shopping_list/' . $id);
+                        continue;
+                    }
+                    $orig = $baseline[$id];
+                    if ((int)($row['done'] ?? 0) !== (int)($orig['done'] ?? 0)) {
+                        $this->grocy('PUT', "objects/shopping_list/$id", ['done' => (int)($orig['done'] ?? 0)]);
+                    }
+                    if ((string)($row['amount'] ?? '') !== (string)($orig['amount'] ?? '')) {
+                        $this->grocy('PUT', "objects/shopping_list/$id", ['amount' => $orig['amount']]);
                     }
                 }
-            }
-            foreach ($baseline as $id => $row) {
-                $this->grocy('PUT', "objects/shopping_list/$id", ['amount' => $row['amount']]);
             }
         }
     }
