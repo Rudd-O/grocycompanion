@@ -22,6 +22,10 @@ not in stock.
 you (1) double-check inventory of the products you'll need (2) add
 missing products to your shopping lists.
 
+**Shortfall** — the shopping-list screen: it lists exactly what the
+cart button would write — the entries the plan still misses and the
+minimum-stock top-ups — and its header bar's cart button writes them.
+
 **Bulk import** — lets you create an **import queue** — a grid of text
 boxes you type your rows into — and transfers them to a Grocy instance
 as stock entries (product lots, `transaction_type: purchase`), making
@@ -80,15 +84,24 @@ from Grocy, writes nothing).
   default order is the pantry's (default location, then name), so
   checking walks one location at a time. After changing the meal plan
   or a shopping list in Grocy, press **Refresh**.
-- **To shopping list** — the cart button next to **Refresh** adds the
-  products the plan still misses to the Grocy shopping list: for each
-  product the plan's needs are counted against the stock you have, and
-  what the stock does not cover becomes a shopping-list entry — noted
-  "Needed for … on …" after the plan entry that caused it — plus a
-  top-up to the product's minimum stock when it has one. Entries that
-  already match are updated in place, so pressing the button twice
-  duplicates nothing; the screen then re-fetches itself, and the new
-  entries show in the boxes.
+
+**Shortfall — what the plan still misses, entry by entry** (the table
+is read-only; the cart button writes).
+
+- **One row per shopping-list entry to be written** — the product, the
+  amount (an update shows the amount it replaces, "500 → 700 grams"),
+  the reason ("Needed for … on …" after the plan entry that caused it,
+  or "Needed for minimum stock"), and what will happen to the entry:
+  add, update, or no change. For each product the plan's needs are
+  counted against the stock you have, and what the stock does not
+  cover becomes an entry — plus a top-up to the product's minimum
+  stock when it has one.
+- **Crossed-out entries are left alone** — they count as bought and on
+  their way, and only what they do not cover is added; the covered
+  amount shows under the row's amount.
+- **The cart button** writes the listed entries into the Grocy
+  shopping list, then reloads the table. Entries that already match are
+  updated in place, so pressing the button twice duplicates nothing.
 
 **Bulk import — your shopping list or a delivery, as stock entries,
 with a full preview before anything is written.**

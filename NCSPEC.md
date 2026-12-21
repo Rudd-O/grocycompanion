@@ -18,7 +18,7 @@ necessary).
 
 ## 1. Purpose
 
-The app has three screens, reached from the app's sidebar:
+The app has four screens, reached from the app's sidebar:
 
 - **Overview** (the main screen, route `/`): a read-only summary of the
   user's Grocy — the total number of products, the products that carry
@@ -33,6 +33,12 @@ The app has three screens, reached from the app's sidebar:
   remaining stock lots, its shopping-list entries, and the shortfall to
   shop for (stock and the shopping list both count toward the need)
   (§4.4);
+- **Shortfall** (route `/shortfall`): the shopping-list additions the
+  window's plan still misses — a table of exactly what the cart button
+  would write (the entries to add, the entries to amend in place, the
+  groups a checked-off entry covers), and the cart button in its header
+  bar, which writes them into the Grocy shopping list and re-fetches
+  the table (§4.5);
 - **Bulk import** (route `/bulk-import`): the import surface — the app
   keeps a per-user **import queue**, a grid of rows with five columns
   (`Product`, `Quantity`, `Unit`, `Location`, `Note`), and transfers
@@ -130,7 +136,7 @@ value is missing, each screen shows a short message naming exactly
 which value(s) are missing and linking to the settings page — the form
 is never rendered in the app, but the Bulk import grid stays fully
 usable (typeahead is disabled until the Grocy reference data can be
-fetched, and the Overview and Meal plan screens show the
+fetched, and the Overview, Meal plan and Shortfall screens show the
 configuration-needed state instead of data).
 
 **Settings page layout** — the section renders in the standard personal
@@ -143,16 +149,17 @@ collapsed `<details>` block so the page stays compact.
 
 ## 4. User interface
 
-The app (Vue 3, `@nextcloud/vue`) has three screens — **Overview** (the
+The app (Vue 3, `@nextcloud/vue`) has four screens — **Overview** (the
 default main screen), **Meal plan** (the next-15-days needs + stock
-view) and **Bulk import** (the queue/preview/import surface) —
+view), **Shortfall** (the shopping-list additions the plan still
+misses) and **Bulk import** (the queue/preview/import surface) —
 selected by the app's sidebar; none has a configuration form (§3).
 
 **Page layout** — the Vue app mounts onto the core-provided `#content`
 element (`app.mount('#content')` in `src/main.js`; the app template
 outputs no static markup) and its root component is
 `<NcContent app-name="grocycompanion">` wrapping `<NcAppNavigation>`
-(the standard sidebar, with the three screen links) and the active
+(the standard sidebar, with the four screen links) and the active
 screen — the structure current Nextcloud apps use. Each screen
 renders its own `<NcAppContent>` with a `page-heading` (the screen's
 name — it drives the document title and a visually hidden `h1`, as
@@ -164,7 +171,8 @@ Every screen opens with a top row laid out like the Files app's:
 the sidebar toggle (rendered by `NcAppNavigation` at the top-left of
 the content), then the page heading on the row (one line, body size,
 medium weight), then the right-aligned actions — a symbolic
-**Refresh** icon button on Overview and Meal plan, the primary
+**Refresh** icon button on Overview and Meal plan, the shopping-cart
+"To shopping list" icon button on Shortfall, the primary
 "Preview requests" on Bulk import. Where a screen has descriptive
 copy, it is body copy below the row, not part of the heading. The
 row stays in place while the screen scrolls, using the Files app's
@@ -319,11 +327,13 @@ Endpoints (all under `/apps/grocycompanion/`):
 |---|---|---|
 | `/` | GET | the Overview screen (template `main`, initial state `view: overview`) |
 | `/meal-plan` | GET | the Meal plan screen (same template; initial state `view: meal_plan`) |
+| `/shortfall` | GET | the Shortfall screen (same template; initial state `view: shortfall`) |
 | `/bulk-import` | GET | the Bulk import screen (same template; initial state `view: import` + the stored queue) |
 | `/overview` | GET | the Overview screen's Grocy summary (§4.1; NoCSRF — read-only) |
 | `/product` | GET | the Overview screen's product search: one product's lots, or "not in stock", or `product: null` (§4.1; NoCSRF — read-only) |
 | `/meal-plan-data` | GET | the Meal plan screen's Grocy summary (§4.4; NoCSRF — read-only) |
-| `/meal-plan/shop-missing` | POST | add the meal plan's missing products to the Grocy shopping list, updating matching entries in place; the screen re-fetches its document on success (§4.4; CSRF) |
+| `/meal-plan/shop-missing/preview` | GET | the Shortfall screen's table: one row per group — the action, the amount to write, the covered amount, the entry an update amends (§4.5; NoCSRF — read-only) |
+| `/meal-plan/shop-missing` | POST | write the listed additions into the Grocy shopping list (a checked-off entry is never amended); the Shortfall screen re-fetches its table on success (§4.5; CSRF) |
 | `/reference` | GET | Grocy reference data for the typeahead: active products (id, name, default purchase unit, default storage area — the id keys the per-product unit pool), quantity-unit names, location names, and the per-product convertible unit names keyed by product id (NoCSRF — read-only) |
 | `/rows` | GET | the user's stored queue rows (NoCSRF) |
 | `/rows` | POST | replace the stored queue with the grid's rows (CSRF) |
@@ -676,21 +686,46 @@ missing, the screen shows which value(s) are still missing and links
 to the settings page ("Open settings", same-tab navigation). The
 **Refresh** icon button re-fetches the document.
 
-**To shopping list** — a shopping-cart icon button next to **Refresh**
-(shown whenever **Refresh** is; accessible name "To shopping list";
+The shopping-list additions the plan still misses — the listed table,
+the crossed-off rule and the routes — live on the **Shortfall** screen
+(§4.5): its table lists exactly what the cart button would write, and
+the cart button writes them and re-fetches the table. The Meal plan
+screen itself never writes.
+
+### 4.5 The Shortfall screen
+
+The shopping-list additions the window's plan still misses — a table
+of exactly what the cart button would write, so the list can be
+inspected before it is touched. The rows come from the app's own
+`GET /meal-plan/shop-missing/preview` endpoint (NoCSRF — it fetches
+from Grocy but writes nothing), fetched on load and again after every
+write. One row per group: the product's name, the amount to write (an
+update shows the amount it replaces, "500 → 700 grams"), the note, and
+the action — **Add**, **Update** or **No change**. A group a
+checked-off entry covers is the muted "No change" row, and every row a
+checked-off entry partially covers carries, under the amount, the
+covered amount ("150 grams already on the list (checked off)"). An
+intro line names the target list and states the checked-off rule
+("Checked-off entries are never changed — they count as bought and on
+their way, so only what they do not cover is added"). An empty list
+reads "Nothing to add — the plan is covered by stock." The heading
+carries the window as an italic, subdued annotation — "for the next 15
+days" (the Meal plan screen's window).
+
+The header bar's **cart button** (accessible name "To shopping list";
 its title doubles as the tooltip — the products the plan still misses,
 and the minimum-stock top-ups, are added to the Grocy shopping list),
-disabled
-while its request is in flight; on success a status line reports how
-many entries were added and updated, and to which list (e.g. `Added
-2 entries and updated 1 in “Shopping list”`; `Nothing to add` when the
-plan is fully covered by stock), **and the screen re-fetches its
-document** — the same fetch the **Refresh** button performs, not a
-page reload, the status line surviving it — so the written entries
-show up in the boxes' shopping-list tables and clauses; on failure the
-error note.
-It covers every product of the document — the view tabs filter the
-list, not the addition.
+disabled while its request is in flight. Pressing it writes the listed
+additions (`POST /meal-plan/shop-missing`) and re-fetches the table —
+so the table then shows what the list now carries (the written groups
+read as updates). On success a status line reports how many entries
+were added and updated, and to which list (e.g. `Added 2 entries and
+updated 1 in “Shopping list”`; `Nothing to add — the plan is covered
+by stock.` when the plan is fully covered by stock; `Nothing to add —
+checked-off entries on the list cover the plan.` when only checked-off
+entries cover it); on failure the error note. The screen never reloads
+the page. It covers every product of the meal plan's window — the Meal
+plan screen's view tabs filter their list, not the addition.
 
 The additions are computed server-side at click time from a fresh
 Grocy fetch (the screen's document recomputed — never a stale page),
@@ -717,23 +752,37 @@ govern the writes: the additions are grouped by (product, display
 unit, note), the display unit being the one the addition would write
 (the product's purchase unit, else its stock unit); the parts of one
 group are summed into a single amount (two rows of the same source and
-day for one product land in one entry), and each group then updates,
-in place, the target list's existing entry with the same key — setting
-its amount to the group's amount — or creates a new entry when the
-list carries none. The search is the target list's (entries in Grocy's
-other lists are left alone; the first match in entry-id order wins
-when a list anomalously carries two), and a matched entry keeps its
-done state — the button writes the amount only, so pressing the button
-twice updates the same entries instead of duplicating them.
+day for one product land in one entry). The search is the target
+list's — entries in Grocy's other lists are left alone.
 
-The route (`POST /meal-plan/shop-missing`, CSRF) writes the entries to
-the shopping list with the smallest id — Grocy's default list — and
-errors when the instance has none: a matched entry is updated in place
-(Grocy's PUT, the amount only), a new one is created — a Grocy
-shopping-list entry with the amount in the product's stock unit, the
-display unit the product's purchase unit (the stock unit when it has
-none — Grocy's shopping-form default) and the note above. The response
-carries the added count, the updated count and the list's name.
+A **done** (crossed-out) entry with the group's key is a purchase
+already made but not yet inventoried: it is **never amended**, and its
+amount counts as **covered** — the group writes only the remainder
+(need − covered). The remainder goes to the list's **active** entry
+with the same key (the first in entry-id order when a list anomalously
+carries two; its amount set, in place), or to a new active entry when
+the list carries none; a done entry covering the whole need skips the
+group — the crossed-out entry stays as it is. An active entry with the
+key is updated in place (the amount set, not added), so pressing the
+button twice updates the same entries instead of duplicating them.
+
+The routes: `GET /meal-plan/shop-missing/preview` (no CSRF — read-only)
+answers with the target list's name and one entry per group — the
+action (`add` / `update` / `skip`), the product's id and name, the
+amount to write, the covered amount, the amount an update replaces
+(`current_amount`), the entry an update amends (`update_id`), the
+display unit's singular and plural name, and the note — and writes
+nothing. `POST /meal-plan/shop-missing` (CSRF) — the cart button —
+recomputes from a fresh fetch (a list that moved between the listing
+and the write is updated in place, never duplicated into) and
+writes the entries to the shopping list with the smallest id — Grocy's
+default list — erroring when the instance has none: a new entry is a
+Grocy shopping-list entry with the amount in the product's stock unit,
+the display unit the product's purchase unit (the stock unit when it
+has none — Grocy's shopping-form default) and the note above; a
+matched active entry is updated in place (Grocy's PUT, the amount
+only). The response carries the added, updated and skipped counts and
+the list's name.
 
 ## 5. Input: the queue rows
 
@@ -1194,7 +1243,8 @@ networking cannot be attached to a network later, which is why the
 
 The full app behaviour (the Overview screen — metrics, product search
 with lot listing and "not in stock" — the Meal plan screen: view
-tabs, per-product needs + stock breakdown, the sidebar — and the
+tabs, per-product needs + stock breakdown — the Shortfall screen: the
+listed additions and the cart button's write — the sidebar — and the
 Bulk import screen: queue editing + typeahead, autosave, preview,
 import, partial failure, delete-imported) is exercised against this
 stack in a browser: exact POST bodies, stop-at-first-failure with the

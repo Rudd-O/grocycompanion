@@ -19,13 +19,14 @@ use OCP\IURLGenerator;
 use OCP\IUserSession;
 
 /**
- * Renders the app's three screens — the Overview (the default main
- * screen), Meal plan (the next-15-days needs + stock view) and Bulk
- * import (the queue/preview/import surface) — and hands the Vue front
- * end its initial state: which screen the route is, the stored
- * configuration, the app's three sidebar link URLs, and — for Bulk
- * import — the user's stored import queue (so the grid can restore the
- * rows the user typed earlier).
+ * Renders the app's four screens — the Overview (the default main
+ * screen), Meal plan (the next-15-days needs + stock view), Shortfall
+ * (the shopping-list additions the plan still misses) and Bulk import
+ * (the queue/preview/import surface) — and hands the Vue front end its
+ * initial state: which screen the route is, the stored configuration,
+ * the app's four sidebar link URLs, and — for Bulk import — the user's
+ * stored import queue (so the grid can restore the rows the user typed
+ * earlier).
  */
 class PageController extends Controller {
     public function __construct(
@@ -112,6 +113,30 @@ class PageController extends Controller {
     }
 
     /**
+     * The Shortfall screen: the shopping-list additions the window's
+     * plan still misses (the groups the /meal-plan/shop-missing/preview
+     * endpoint answers with), and the cart button that writes them. The
+     * screen's data comes from that endpoint; only the configuration is
+     * needed up front.
+     *
+     * @NoAdminRequired
+     * @NoCSRFRequired
+     */
+    public function shortfall(): TemplateResponse {
+        $userId = $this->userSession->getUser()?->getUID() ?? '';
+        $config = $this->configService->forUser($userId);
+
+        $this->initialState->provideInitialState('view', 'shortfall');
+        $this->initialState->provideInitialState('config', [
+            'grocy_base_url' => $config['grocy_base_url'],
+            'has_api_key' => $config['grocy_api_key'] !== '',
+        ]);
+        $this->provideNavigationAndSettings($userId);
+
+        return new TemplateResponse('grocycompanion', 'main');
+    }
+
+    /**
      * The sidebar link URLs (every screen renders the same sidebar, so
      * the active item is a plain link to the other screens' routes) and
      * the personal-settings deep link.
@@ -120,6 +145,7 @@ class PageController extends Controller {
         $this->initialState->provideInitialState('navUrls', [
             'overview' => $this->urlGenerator->linkToRoute('grocycompanion.page.index'),
             'mealPlan' => $this->urlGenerator->linkToRoute('grocycompanion.page.mealPlan'),
+            'shortfall' => $this->urlGenerator->linkToRoute('grocycompanion.page.shortfall'),
             'import' => $this->urlGenerator->linkToRoute('grocycompanion.page.bulkImport'),
         ]);
         try {

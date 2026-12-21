@@ -1,0 +1,149 @@
+/**
+ * The Shortfall screen: the shopping-list additions the window's plan
+ * still misses — one row per group (product, display unit, note): the
+ * amount to write (an update shows the amount it replaces), the note
+ * and the action (Add / Update / No change; a group a checked-off entry
+ * covers is the muted "No change" row) — and the header bar's cart
+ * button, which writes the listed additions into the Grocy shopping
+ * list and re-fetches the table (so the table then shows the updates
+ * instead of the additions).
+ */
+import { test, expect } from '@playwright/test'
+import {
+	login,
+	requireStack,
+	resetUserState,
+	grocyShoppingList,
+	grocyShoppingWrite,
+	BASE_URL,
+} from './helpers'
+
+/** The preview endpoint's answer (the table's own source). */
+async function preview(page: any): Promise<any> {
+	const res = await page.request.get(`${BASE_URL}/apps/grocycompanion/meal-plan/shop-missing/preview`)
+	expect(res.status(), 'the preview endpoint must answer').toBe(200)
+	const body = await res.json()
+	expect(body.status, 'the preview must be ok').toBe('ok')
+	return body
+}
+
+test.describe('shortfall screen', () => {
+	test.beforeEach(async ({ page }) => {
+		await requireStack()
+		await login(page)
+		await resetUserState(page)
+	})
+
+	test('the screen lists what the cart would write', async ({ page }) => {
+		await page.goto('/apps/grocycompanion/shortfall', { waitUntil: 'load' })
+
+		await expect(page.locator('.grocycompanion__header h2')).toHaveText('Shortfall')
+		await expect(page.locator('.grocycompanion__mealplan-window')).toHaveText('for the next 15 days')
+
+		// The cart button in the header bar: the accessible name and the
+		// tooltip explaining the write.
+		const button = page.getByRole('button', { name: 'To shopping list' })
+		await expect(button).toBeVisible({ timeout: 20_000 })
+		await expect(button).toHaveAttribute(
+			'title',
+			'The products the plan still misses, and the minimum-stock top-ups, are added to the Grocy shopping list',
+		)
+
+		// The table: one row per preview entry — the product, the amount
+		// (containing it), the note and the action in the endpoint's
+		// words.
+		const data = await preview(page)
+		expect(data.entries.length, 'the seeded plan misses products').toBeGreaterThan(0)
+		const table = page.locator('.grocycompanion__shop-table')
+		const rows = table.locator('tbody tr')
+		await expect(rows, { timeout: 20_000 }).toHaveCount(data.entries.length)
+		for (const [i, entry] of data.entries.entries()) {
+			const cells = rows.nth(i).locator('td')
+			await expect(cells.nth(0)).toHaveText(String(entry.product_name))
+			await expect(cells.nth(1)).toContainText(String(entry.amount))
+			await expect(cells.nth(2)).toHaveText(String(entry.note))
+			const action = entry.action === 'add' ? 'Add' : entry.action === 'update' ? 'Update' : 'No change'
+			await expect(cells.nth(3)).toHaveText(action)
+		}
+	})
+
+	test('the cart button writes the additions, then re-fetches the table', async ({ page }) => {
+		await page.goto('/apps/grocycompanion/shortfall', { waitUntil: 'load' })
+		const table = page.locator('.grocycompanion__shop-table')
+		await expect(table.locator('tbody tr').first(), { timeout: 20_000 }).toBeVisible()
+
+		// The baseline: the shopping list as it is (host side), so the
+		// test can verify the writes and restore the stack afterwards.
+		const before = await grocyShoppingList()
+		expect(before, 'the shopping list must be reachable from the host').not.toBeNull()
+		const beforeIds = new Set(before!.map((row) => String(row.id)))
+		const beforeAmounts = new Map(before!.map((row) => [String(row.id), row.amount]))
+
+		try {
+			// The first press: the status line reports the addition and
+			// the table is re-fetched — the groups now have entries on
+			// the list, so they read as updates, not additions.
+			await page.getByRole('button', { name: 'To shopping list' }).click()
+			const status = page.locator('.grocycompanion__banner')
+			await expect(status).toBeVisible({ timeout: 20_000 })
+			const statusText = ((await status.textContent()) ?? '').trim()
+			expect(statusText).toMatch(
+				/^(Added \d+ entr(y|ies)( and updated \d+ entr(y|ies))?|Updated \d+ entr(y|ies)) in “.+.”$|^Nothing to add/,
+			)
+
+			// The writes landed: at least one entry was created (the
+			// seeded plan misses products), noted "Needed for …".
+			const after = await grocyShoppingList()
+			expect(after).not.toBeNull()
+			const created = after!.filter((row) => !beforeIds.has(String(row.id)))
+			expect(created.length, 'the missing products were added').toBeGreaterThanOrEqual(1)
+			for (const row of created) {
+				expect(String(row.note)).toMatch(/^Needed for /)
+				expect(Number(row.amount)).toBeGreaterThan(0)
+			}
+
+			// The re-fetched table: the additions are on the list now,
+			// so no row reads "Add" any more.
+			await expect
+				.poll(async () => table.locator('tbody tr td:nth-child(4)').allTextContents(), { timeout: 20_000 })
+				.every((text) => text !== 'Add')
+
+			// The second press: the same entries are updated in place —
+			// the status reports updates, and nothing is duplicated.
+			await page.getByRole('button', { name: 'To shopping list' }).click()
+			await expect(status).toContainText(/Updated \d+ entr/, { timeout: 20_000 })
+			const after2 = await grocyShoppingList()
+			expect(after2).not.toBeNull()
+			const ids1 = after!.map((row) => String(row.id)).sort()
+			const ids2 = after2!.map((row) => String(row.id)).sort()
+			expect(ids2).toEqual(ids1)
+		} finally {
+			// Restore the stack: the created entries are removed and the
+			// touched baseline entries' amounts are put back.
+			const current = await grocyShoppingList()
+			for (const row of current ?? []) {
+				const id = String(row.id)
+				if (!beforeIds.has(id)) {
+					await grocyShoppingWrite('DELETE', id)
+				} else if (String(beforeAmounts.get(id)) !== String(row.amount)) {
+					await grocyShoppingWrite('PUT', id, { amount: beforeAmounts.get(id) })
+				}
+			}
+		}
+	})
+
+	test('the sidebar links to the screen below Meal plan', async ({ page }) => {
+		await page.goto('/apps/grocycompanion/meal-plan', { waitUntil: 'load' })
+
+		// The sidebar order: Overview, Meal plan, Shortfall, Bulk import.
+		const links = page.getByRole('navigation', { name: 'Grocy companion' }).getByRole('link')
+		const names = await links.allTextContents()
+		const order = names.map((name) => name.trim()).filter((name) =>
+			['Overview', 'Meal plan', 'Shortfall', 'Bulk import'].includes(name))
+		expect(order).toEqual(['Overview', 'Meal plan', 'Shortfall', 'Bulk import'])
+
+		await page.getByRole('link', { name: 'Shortfall' }).click()
+		await page.waitForURL(/shortfall/)
+		await expect(page.locator('.grocycompanion__header h2')).toHaveText('Shortfall')
+	})
+})

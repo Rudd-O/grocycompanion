@@ -226,15 +226,19 @@ final class MealPlan {
      * would write (the product's purchase unit, else its stock unit,
      * '' when the product has neither) — and the parts of one group
      * are summed into a single amount, so two rows of the same source
-     * and day for one product land in one entry. Each group then
-     * updates, in place, the target list's existing entry with the
-     * same key (the first match in entry-id order; its amount only —
-     * the done state stays), or is created new when the list carries
-     * none: pressing the button twice updates the same entries
-     * instead of duplicating them. X starts from the stock alone —
-     * existing entries do not count toward it — and a group whose
-     * summed amount is zero is never written (an entry of zero is
-     * never added).
+     * and day for one product land in one entry. X starts from the
+     * stock alone — existing entries do not count toward it — but the
+     * target list governs what each group does. A **done**
+     * (crossed-out) entry with the same key is a purchase already
+     * made but not yet inventoried: it is never amended, and its
+     * amount counts as covered — the group writes only the remainder
+     * (need − covered), to the list's **active** entry with the same
+     * key (the first in entry-id order; its amount set, in place) or
+     * to a new active entry when the list carries none. A done entry
+     * covering the whole need skips the group (action 'skip'). A
+     * group whose summed amount is zero is never written (an entry of
+     * zero is never added). Pressing the button twice updates the
+     * same entries instead of duplicating them.
      *
      * @param array<int, array<string, mixed>> $mealPlan        /api/objects/meal_plan
      * @param array<int, array<string, mixed>> $recipes         /api/objects/recipes
@@ -247,7 +251,7 @@ final class MealPlan {
      * @param array<int, array<string, mixed>> $listEntries     the target list's current entries (/api/objects/shopping_list, filtered by shopping_list_id)
      * @param string $today         reference date, `Y-m-d`
      * @param int $amountDecimals   the instance's stock_decimal_places_amounts
-     * @return list<array{product_id: string, amount: string, note: string, qu_id: string, update_id: string|null}> the writes — in product-name order and, within a product, in the order the parts were computed (the rows, then the minimum)
+     * @return list<array{product_id: string, amount: string, note: string, qu_id: string, update_id: string|null, action: string, covered: string}> what each group does — in product-name order and, within a product, in the order the parts were computed (the rows, then the minimum). `amount` is the amount written (a skip: the group's need), `covered` the done entries' summed amount with the same key, `action` 'add', 'update' or 'skip', and `update_id` the active entry an update amends (null for an add and a skip).
      */
     public static function shoppingEntries(
         array $mealPlan,
@@ -278,9 +282,13 @@ final class MealPlan {
         $factors = self::conversionFactors($conversions);
 
         // The target list's current entries, keyed for the match:
-        // (product, display unit, note) → the entry id, the first in
-        // entry-id order when a list anomalously carries two.
-        $byKey = [];
+        // (product, display unit, note) → the summed amounts of the
+        // done entries (purchases already made but not yet inventoried
+        // — never amended, counted as covered), and the first active
+        // entry in entry-id order (the update's target, when a list
+        // anomalously carries two).
+        $doneBy = [];
+        $activeById = [];
         foreach ($listEntries as $entry) {
             $productId = (string)($entry['product_id'] ?? '');
             $id = (string)($entry['id'] ?? '');
@@ -288,8 +296,11 @@ final class MealPlan {
                 continue;
             }
             $key = self::entryKey($productId, $entry['qu_id'] ?? null, $entry['note'] ?? null);
-            if (!isset($byKey[$key]) || (int)$id < (int)$byKey[$key]) {
-                $byKey[$key] = $id;
+            if (self::flagOn($entry['done'] ?? null)) {
+                $done = Decimal::parseQuantity($entry['amount'] ?? null) ?? '0';
+                $doneBy[$key] = bcadd($doneBy[$key] ?? '0', $done, 20);
+            } elseif (!isset($activeById[$key]) || (int)$id < (int)$activeById[$key]) {
+                $activeById[$key] = $id;
             }
         }
 
@@ -372,16 +383,41 @@ final class MealPlan {
             }
 
             foreach ($groupOrder as $note) {
-                $amount = self::quantize($groups[$note], $amountDecimals);
-                if ($amount === '0') {
+                $key = self::entryKey($productId, $quId, $note);
+                $need = self::quantize($groups[$note], $amountDecimals);
+                if (bccomp($need, '0', 20) === 0) {
                     continue; // an entry of zero is never added (nor zeroed)
                 }
+                // The done entries with the same key: the purchases
+                // already made (but not yet inventoried) — counted as
+                // covered, never amended.
+                $covered = self::quantize($doneBy[$key] ?? '0', $amountDecimals);
+                $remaining = bcsub($need, $covered, 20);
+                if (bccomp($remaining, '0', 20) <= 0) {
+                    // A done entry already covers the need: nothing to
+                    // write (the done entry stays as it is).
+                    $out[] = [
+                        'product_id' => $productId,
+                        'amount' => $need,
+                        'note' => $note,
+                        'qu_id' => $quId,
+                        'update_id' => null,
+                        'action' => 'skip',
+                        'covered' => $covered,
+                    ];
+                    continue;
+                }
+                // The remainder: to the list's active entry with the
+                // same key (its amount set, in place), or a new entry.
+                $updateId = $activeById[$key] ?? null;
                 $out[] = [
                     'product_id' => $productId,
-                    'amount' => $amount,
+                    'amount' => self::quantize($remaining, $amountDecimals),
                     'note' => $note,
                     'qu_id' => $quId,
-                    'update_id' => $byKey[self::entryKey($productId, $quId, $note)] ?? null,
+                    'update_id' => $updateId,
+                    'action' => $updateId !== null ? 'update' : 'add',
+                    'covered' => $covered,
                 ];
             }
         }

@@ -12,10 +12,6 @@ import { unitForm } from '../units.js'
 // fill path, scaled to the icon slot's 20 px).
 const REFRESH_ICON = 'M17.65 6.35C16.2 4.9 14.21 4 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08c-.82 2.33-3.04 4-5.65 4-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z'
 
-// The material-design shopping cart — the "To shopping list" button's
-// icon (the same 24×24 fill-path convention).
-const CART_ICON = 'M7 18c-1.1 0-1.99.9-1.99 2S5.9 22 7 22s2-.9 2-2-.9-2-2-2zM1 2v2h2l3.6 7.59-1.35 2.45c-.16.28-.25.61-.25.96 0 1.1.9 2 2 2h12v-2H7.42c-.14 0-.25-.11-.25-.25l.03-.12.9-1.63h7.45c.75 0 1.41-.41 1.75-1.03l3.58-6.49c.08-.14.12-.31.12-.48 0-.55-.45-1-1-1H5.21l-.94-2H1zm16 16c-1.1 0-1.99.9-1.99 2s.89 2 1.99 2 2-.9 2-2-.9-2-2-2z'
-
 const props = defineProps({
 	initialConfig: { type: Object, default: () => ({}) },
 	settingsUrl: { type: String, default: '' },
@@ -38,12 +34,6 @@ const config = ref({
 const data = ref(null)
 const loading = ref(false)
 const error = ref('')
-
-// The "To shopping list" button: its request state and the status line
-// it leaves behind (the success message; cleared by the next action —
-// the addition's own document re-fetch keeps it).
-const shopLoading = ref(false)
-const shopStatus = ref('')
 
 // The collapsed product rows (product id → true) — the rows are open by
 // default — and the list's view tab: "all" (everything the window needs)
@@ -74,46 +64,9 @@ async function fetchMealPlan() {
 	}
 }
 
-/** The Refresh button: a manual refresh clears the shopping status
- * line (the addition's own document re-fetch keeps it). */
+/** The Refresh button: re-fetches the document. */
 function refresh() {
-	shopStatus.value = ''
 	fetchMealPlan()
-}
-
-/** The "To shopping list" button: the server adds the window's missing
- * products (and the minimum-stock top-ups) to the Grocy shopping list,
- * updating matching entries in place — then the document is re-fetched
- * (no page reload), so the written entries show up in the boxes'
- * shopping-list tables and clauses. */
-async function shopMissing() {
-	shopLoading.value = true
-	shopStatus.value = ''
-	error.value = ''
-	try {
-		const result = await api.shopMissing()
-		if (result.status !== 'ok') {
-			error.value = result.message
-			return
-		}
-		const added = result.added ?? 0
-		const updated = result.updated ?? 0
-		if (added === 0 && updated === 0) {
-			shopStatus.value = 'Nothing to add — the plan is covered by stock.'
-		} else {
-			const count = (n) => `${n} ${n === 1 ? 'entry' : 'entries'}`
-			shopStatus.value = added > 0
-				? (updated > 0
-					? `Added ${count(added)} and updated ${count(updated)} in “${result.list}”`
-					: `Added ${count(added)} in “${result.list}”`)
-				: `Updated ${count(updated)} in “${result.list}”`
-		}
-		await fetchMealPlan()
-	} catch (err) {
-		error.value = err.message
-	} finally {
-		shopLoading.value = false
-	}
 }
 
 onMounted(() => {
@@ -232,23 +185,6 @@ function sourceDetail(entry) {
 						<NcIconSvgWrapper v-else :path="REFRESH_ICON" />
 					</template>
 				</NcButton>
-				<!-- The "To shopping list" button: the window's missing
-					products (and the minimum-stock top-ups) into the Grocy
-					shopping list — matching entries are updated in place, so
-					pressing it twice does not duplicate them. Its title is
-					the tooltip (the accessible name carries the button's
-					name); disabled while its request is in flight. -->
-				<NcButton v-if="hasConfig"
-					variant="tertiary"
-					aria-label="To shopping list"
-					title="The products the plan still misses, and the minimum-stock top-ups, are added to the Grocy shopping list"
-					:disabled="shopLoading"
-					@click="shopMissing">
-					<template #icon>
-						<NcLoadingIcon v-if="shopLoading" :size="20" />
-						<NcIconSvgWrapper v-else :path="CART_ICON" />
-					</template>
-				</NcButton>
 			</div>
 		</div>
 
@@ -279,14 +215,6 @@ function sourceDetail(entry) {
 					</div>
 
 					<template v-if="data">
-						<!-- The result of the "To shopping list" button: the
-							addition's counts and the target list. It survives the
-							addition's own document re-fetch and is cleared by the
-							next Refresh or addition. -->
-						<div v-if="shopStatus" class="grocycompanion__banner">
-							<NcNoteCard type="success" :text="shopStatus" />
-						</div>
-
 						<!-- The two view tabs: everything the window needs and
 							only what needs shopping — each carrying the count of
 							the list it switches to (they replace the old metric

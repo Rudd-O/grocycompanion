@@ -953,3 +953,67 @@
 	background: var(--color-primary-element);
 	color: var(--color-primary-text);
 }
+
+/* The Shortfall screen's table: the intro line, the table of what the
+   addition writes (the mini tables' conventions), the covered hint
+   under the amount and the muted skip rows (a checked-off entry covers
+   the need). */
+.grocycompanion__shop-preview-loading {
+	display: flex;
+	justify-content: center;
+	padding: 32px 0;
+}
+
+.grocycompanion__shop-preview-intro {
+	margin: 0;
+	font-size: 13px;
+	color: var(--color-text-maxcontrast);
+}
+
+.grocycompanion__shop-table {
+	width: 100%;
+	border-collapse: collapse;
+	/* the core table rule (white-space: nowrap) would otherwise stop
+	   the cells from wrapping long names and notes */
+	white-space: normal;
+}
+
+.grocycompanion__shop-table th,
+.grocycompanion__shop-table td {
+	padding: 6px 8px;
+	border-bottom: 1px solid var(--color-border);
+	font-size: 13px;
+	text-align: left;
+	overflow-wrap: anywhere;
+}
+
+.grocycompanion__shop-table th {
+	color: var(--color-text-maxcontrast);
+}
+
+.grocycompanion__shop-table tbody tr:last-child td {
+	border-bottom: 0;
+}
+
+.grocycompanion__shop-table .num {
+	text-align: right;
+}
+
+.grocycompanion__shop-cell {
+	display: inline-block;
+}
+
+/* The covered hint: the amount the checked-off entries already carry
+   for the row, under the amount to write. */
+.grocycompanion__shop-covered {
+	display: block;
+	margin-top: 2px;
+	font-size: 12px;
+	color: var(--color-text-maxcontrast);
+}
+
+/* The skip rows: a checked-off entry covers the need — nothing
+   happens to them. */
+.grocycompanion__shop-table tr.is-skip td {
+	color: var(--color-text-maxcontrast);
+}

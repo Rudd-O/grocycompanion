@@ -638,16 +638,38 @@ class GrocyController extends Controller {
 
     /**
      * @NoAdminRequired
+     * @NoCSRFRequired
+     */
+    public function shopMissingPreview(): DataResponse {
+        // The meal plan screen's "To shopping list" button opens the
+        // preview: what the button would write — the entries to add,
+        // the entries it would amend in place, and the groups a
+        // checked-off entry already covers — computed from a fresh
+        // Grocy fetch at click time. Nothing is written.
+        return $this->shopMissingResponse(true);
+    }
+
+    /**
+     * @NoAdminRequired
      */
     public function shopMissing(): DataResponse {
-        // The meal plan screen's "To shopping list" button: the window's
-        // missing products, computed server-side at click time from a
-        // fresh Grocy fetch (the screen's document recomputed — never a
-        // stale page), by the pure MealPlan::shoppingEntries, and
-        // written into the Grocy shopping list with the smallest id —
-        // a matching entry is updated in place (the amount only), a new
-        // one created. The screen re-fetches its document on success
-        // (the front end; no page reload).
+        // The preview's confirmation: the same computation, fresh — a
+        // shopping list that moved between the preview and the
+        // confirmation is updated in place, never duplicated into.
+        return $this->shopMissingResponse(false);
+    }
+
+    /**
+     * The "To shopping list" flow behind both routes: the fresh fetch,
+     * the pure `MealPlan::shoppingEntries()` computation, and — for
+     * the confirmation — the writes into the shopping list with the
+     * smallest id (Grocy's default). The preview answers with the
+     * entries (what each row of the confirmation table shows); the
+     * confirmation writes the adds and the updates — a group a
+     * checked-off entry covers is skipped, the entry never amended —
+     * and answers with the counts.
+     */
+    private function shopMissingResponse(bool $preview): DataResponse {
         $userId = $this->userSession->getUser()?->getUID();
         if ($userId === null) {
             return new DataResponse(['status' => 'setup_error', 'message' => 'No user is logged in.']);
@@ -793,9 +815,60 @@ class GrocyController extends Controller {
                 $amountDecimals,
             );
 
+            // The preview's rows: what each group does, with the names
+            // the confirmation table shows — the product's name, the
+            // display unit's forms, and the amount an update would
+            // replace (the entry it amends' current amount).
+            $productsById = [];
+            foreach ($products as $product) {
+                $productsById[(string)($product['id'] ?? '')] = $product;
+            }
+            $unitForms = [];
+            foreach ($quantityUnits as $unit) {
+                $name = trim((string)($unit['name'] ?? ''));
+                $plural = trim((string)($unit['name_plural'] ?? ''));
+                $unitForms[(string)($unit['id'] ?? '')] = [$name, $plural !== '' ? $plural : $name];
+            }
+            $listAmounts = [];
+            foreach ($listEntries as $row) {
+                $listAmounts[(string)($row['id'] ?? '')] = (string)($row['amount'] ?? '');
+            }
+            $entries = [];
+            foreach ($additions as $addition) {
+                $entries[] = [
+                    'action' => (string)$addition['action'],
+                    'product_id' => (string)$addition['product_id'],
+                    'product_name' => (string)($productsById[(string)$addition['product_id']]['name'] ?? ''),
+                    'amount' => (string)$addition['amount'],
+                    'covered' => (string)$addition['covered'],
+                    'current_amount' => $addition['update_id'] !== null
+                        ? ($listAmounts[(string)$addition['update_id']] ?? null)
+                        : null,
+                    'update_id' => $addition['update_id'],
+                    'unit' => $unitForms[(string)$addition['qu_id']][0] ?? '',
+                    'unit_plural' => $unitForms[(string)$addition['qu_id']][1] ?? '',
+                    'note' => (string)$addition['note'],
+                ];
+            }
+            if ($preview) {
+                return new DataResponse([
+                    'status' => 'ok',
+                    'list' => $listName,
+                    'entries' => $entries,
+                ]);
+            }
+
+            // The confirmation: the adds and the updates; a group a
+            // checked-off entry covers is skipped (the entry is never
+            // amended).
             $added = 0;
             $updated = 0;
+            $skipped = 0;
             foreach ($additions as $addition) {
+                if ($addition['action'] === 'skip') {
+                    $skipped++;
+                    continue;
+                }
                 $amount = Decimal::toJsonLiteral((string)$addition['amount']);
                 $updateId = $addition['update_id'];
                 if ($updateId !== null) {
@@ -847,6 +920,7 @@ class GrocyController extends Controller {
                 'status' => 'ok',
                 'added' => $added,
                 'updated' => $updated,
+                'skipped' => $skipped,
                 'list' => $listName,
             ]);
         } catch (SetupException $e) {

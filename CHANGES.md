@@ -5,19 +5,23 @@ Updated on every release (see `AGENTS.md` → Releasing).
 
 ## Unreleased
 
-Meal plan: the "To shopping list" button next to Refresh —
-`POST /meal-plan/shop-missing` adds the window's missing products and
-the minimum-stock top-ups to the Grocy shopping list, computed
-server-side at click time by the pure `MealPlan::shoppingEntries`: per
-product the plan's needs are counted against the stock, each need that
-drives the stock below zero becomes an entry ("Needed for <source> on
-<day>"), and a non-zero minimum stock above the remainder adds a
-top-up ("Needed for minimum stock"). The additions are grouped by
-(product, display unit, note) and a matching entry is updated in place
-(the amount only, its done state kept), so pressing the button twice
-updates the same entries instead of duplicating them; on success the
-screen re-fetches its document and the status line reports the added
-and updated counts.
+Meal plan / Shortfall: a new **Shortfall** screen (sidebar, below Meal
+plan) lists what the plan still misses — one row per shopping-list
+entry to be written: the amount, the note, and the action (Add /
+Update / No change) — and its header bar's cart button writes them:
+`GET /meal-plan/shop-missing/preview` lists the groups (computed
+server-side by the pure `MealPlan::shoppingEntries`: per product the
+plan's needs are counted against the stock, each need that drives the
+stock below zero becomes an entry "Needed for <source> on <day>", and
+a non-zero minimum stock above the remainder adds a top-up "Needed for
+minimum stock"), and `POST /meal-plan/shop-missing` writes them and
+the screen re-fetches its table. Additions are grouped by (product,
+display unit, note); a crossed-out entry is never amended — it counts
+as a purchase in transit, and its group writes only the remainder
+(need − covered) to the list's active entry or a new one, a covered
+need being skipped — while a matching active entry is updated in
+place, so pressing the button twice updates the same entries instead
+of duplicating them.
 
 Meal plan: the two metric cards are the list's view tabs now —
 "Products" (everything the next 15 days need) and "To shop for" (only

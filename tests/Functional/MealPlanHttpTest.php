@@ -6,11 +6,14 @@ declare(strict_types=1);
  * The Meal plan screen's endpoints over HTTP, against the seeded stack:
  * GET /meal-plan-data (the per-product needs of the next 15 days —
  * direct entries plus recipe entries expanded to their positions — with
- * each product's stock breakdown and shopping-list entries) and
- * POST /meal-plan/shop-missing (the "To shopping list" button: the
+ * each product's stock breakdown and shopping-list entries),
+ * GET /meal-plan/shop-missing/preview (the "To shopping list" button's
+ * preview: the entries the addition would write) and
+ * POST /meal-plan/shop-missing (the preview's confirmation: the
  * window's missing products into the shopping list, matching entries
- * updated in place — the test presses it twice to pin the
- * idempotence, and restores the list afterwards).
+ * updated in place — the test previews, presses twice to pin the
+ * idempotence, crosses an entry off to pin the skip, halves it to pin
+ * the shortfall, and restores the list afterwards).
  *
  * The expected document is not hard-coded: each test re-reads the same
  * data through Grocy's own REST API (host side) and recomputes it with
@@ -313,37 +316,96 @@ final class MealPlanHttpTest extends FunctionalTestCase {
             $stock[$productId] = $entries;
         }
 
-        // The expected writes, recomputed with the pure service.
-        $expected = MealPlan::shoppingEntries(
-            $mealPlan,
-            $recipes,
-            $positions,
-            $nestings,
-            $products,
-            $units,
-            $conversions,
-            $stock,
-            $listEntries,
-            $today,
-            $amountDecimals,
-        );
-        $expectedAdded = 0;
-        foreach ($expected as $write) {
-            if ($write['update_id'] === null) {
-                $expectedAdded++;
+        // The recompute: the pure service over the target list's current
+        // entries — the endpoint and the test must agree whatever the
+        // list carries (the done entries included).
+        $recompute = function (array $listRows) use ($mealPlan, $recipes, $positions, $nestings, $products, $units, $conversions, $stock, $today, $amountDecimals): array {
+            return MealPlan::shoppingEntries(
+                $mealPlan,
+                $recipes,
+                $positions,
+                $nestings,
+                $products,
+                $units,
+                $conversions,
+                $stock,
+                $listRows,
+                $today,
+                $amountDecimals,
+            );
+        };
+        $currentRows = function () use ($listId): array {
+            [$status, $shopping] = $this->grocy('GET', 'objects/shopping_list');
+            $this->assertSame(200, $status);
+            $rows = [];
+            foreach ($shopping as $row) {
+                if ((int)($row['shopping_list_id'] ?? 0) === $listId) {
+                    $rows[] = $row;
+                }
             }
-        }
+            return $rows;
+        };
+        // The preview's assertions: one row per group, in the endpoint's
+        // own words — the action, the amount to write, the covered
+        // amount, and the entry an update amends (with the amount it
+        // replaces).
+        $assertPreview = function (array $expected, array $listRows) use ($listName): void {
+            $resp = $this->http('GET', $this->appPath('/meal-plan/shop-missing/preview'));
+            $this->assertSame(200, $resp['status']);
+            $this->assertSame('ok', $resp['json']['status'], 'the preview must succeed: ' . ($resp['json']['message'] ?? ''));
+            $this->assertSame($listName, $resp['json']['list']);
+            $this->assertCount(count($expected), $resp['json']['entries'], 'the preview lists every group exactly once');
+            $byKey = [];
+            foreach ($resp['json']['entries'] as $entry) {
+                $byKey[(string)$entry['product_id'] . '|' . (string)$entry['note']] = $entry;
+            }
+            $amountsById = [];
+            foreach ($listRows as $row) {
+                $amountsById[(string)$row['id']] = (string)$row['amount'];
+            }
+            foreach ($expected as $group) {
+                $key = (string)$group['product_id'] . '|' . (string)$group['note'];
+                $this->assertArrayHasKey($key, $byKey, 'the preview carries the group: ' . $group['note']);
+                $entry = $byKey[$key];
+                $this->assertSame($group['action'], $entry['action'], 'the preview action: ' . $group['note']);
+                $this->assertSame(0, bccomp((string)$group['amount'], (string)$entry['amount'], 6), 'the preview amount: ' . $group['note']);
+                $this->assertSame(0, bccomp((string)$group['covered'], (string)$entry['covered'], 6), 'the preview covered: ' . $group['note']);
+                $this->assertSame(
+                    $group['update_id'] === null ? null : (string)$group['update_id'],
+                    $entry['update_id'] === null ? null : (string)$entry['update_id'],
+                    'the preview update target: ' . $group['note'],
+                );
+                if ($group['action'] === 'update') {
+                    $this->assertArrayHasKey((string)$group['update_id'], $amountsById, 'the update targets a list entry');
+                    $this->assertSame(0, bccomp($amountsById[(string)$group['update_id']], (string)$entry['current_amount'], 6), 'the preview carries the amount the update replaces: ' . $group['note']);
+                }
+                $this->assertIsString($entry['product_name']);
+                $this->assertNotSame('', $entry['product_name'], 'the preview names the product');
+                $this->assertIsString($entry['unit']);
+                $this->assertIsString($entry['unit_plural']);
+            }
+        };
+
+        $expected = $recompute($listEntries);
+        $writes = array_values(array_filter($expected, static fn (array $group): bool => $group['action'] !== 'skip'));
+        $expectedAdded = count(array_filter($writes, static fn (array $group): bool => $group['action'] === 'add'));
 
         $created = [];
         $byId = [];
         try {
+            // The preview first: what the first press would write —
+            // the groups, their actions and amounts — before anything
+            // is touched.
+            $assertPreview($expected, $listEntries);
+
             // The first press: the endpoint's counts must match the
             // recompute, and the writes must have landed.
             $resp = $this->http('POST', $this->appPath('/meal-plan/shop-missing'));
             $this->assertSame(200, $resp['status']);
             $this->assertSame('ok', $resp['json']['status'], 'shop-missing must succeed: ' . ($resp['json']['message'] ?? ''));
             $this->assertSame($expectedAdded, $resp['json']['added']);
-            $this->assertSame(count($expected) - $expectedAdded, $resp['json']['updated']);
+            $this->assertSame(count($writes) - $expectedAdded, $resp['json']['updated']);
+            $this->assertSame(count($expected) - count($writes), $resp['json']['skipped']);
             $this->assertSame($listName, $resp['json']['list']);
 
             [$status, $after] = $this->grocy('GET', 'objects/shopping_list');
@@ -358,8 +420,22 @@ final class MealPlanHttpTest extends FunctionalTestCase {
             }
             // Every expected write is on the list now: the creations
             // with their amount, the updates set to their amount (the
-            // entry the update targeted, by id).
+            // entry the update targeted, by id); a skipped group has no
+            // active entry, and the done entry covering it keeps its
+            // amount.
             foreach ($expected as $write) {
+                if ($write['action'] === 'skip') {
+                    foreach ($byId as $row) {
+                        if ((int)($row['shopping_list_id'] ?? 0) !== $listId
+                            || (string)$row['product_id'] !== $write['product_id']
+                            || trim((string)($row['note'] ?? '')) !== $write['note']
+                            || (int)($row['done'] ?? 0) === 0) {
+                            continue;
+                        }
+                        $this->assertSame(0, bccomp((string)$row['amount'], (string)($baseline[(string)$row['id']]['amount'] ?? $row['amount']), 6), 'the done entry covering a skipped group keeps its amount');
+                    }
+                    continue;
+                }
                 $matched = false;
                 foreach ($byId as $row) {
                     if ((string)$row['product_id'] !== $write['product_id']
@@ -385,7 +461,7 @@ final class MealPlanHttpTest extends FunctionalTestCase {
             $this->assertSame(200, $resp['status']);
             $this->assertSame('ok', $resp['json']['status'], 'the second press must succeed: ' . ($resp['json']['message'] ?? ''));
             $this->assertSame(0, $resp['json']['added'], 'the second press adds nothing new');
-            $this->assertSame(count($expected), $resp['json']['updated'], 'the second press updates every entry in place');
+            $this->assertSame(count($writes), $resp['json']['updated'], 'the second press updates every entry in place');
             [$status, $after2] = $this->grocy('GET', 'objects/shopping_list');
             $this->assertSame(200, $status);
             $ids1 = array_map('strval', array_keys($byId));
@@ -393,17 +469,98 @@ final class MealPlanHttpTest extends FunctionalTestCase {
             $ids2 = array_map(static fn (array $row): string => (string)$row['id'], $after2);
             sort($ids2);
             $this->assertSame($ids1, $ids2, 'no entry was duplicated by the second press');
-        } finally {
-            // Restore the stack: the entries the presses created are
-            // removed, and the touched entries' baseline amounts are
-            // put back.
-            foreach (array_keys($created) as $id) {
-                $this->grocy('DELETE', "objects/shopping_list/$id");
+
+            // The crossed-out entry: one created entry is checked off —
+            // a purchase already made but not yet inventoried. The
+            // group it covers is skipped: the preview shows the skip
+            // with the covered amount, the confirmation writes nothing
+            // for it, and the entry is never amended.
+            $doneId = (string)array_key_first($created);
+            $this->assertNotSame('', $doneId, 'the first press created an entry to cross off');
+            $doneAmount = (string)$byId[$doneId]['amount'];
+            [$status] = $this->grocy('PUT', "objects/shopping_list/$doneId", ['done' => 1]);
+            $this->assertSame(204, $status);
+
+            $listDone = $currentRows();
+            $expected = $recompute($listDone);
+            $writes = array_values(array_filter($expected, static fn (array $group): bool => $group['action'] !== 'skip'));
+            $assertPreview($expected, $listDone);
+
+            $resp = $this->http('POST', $this->appPath('/meal-plan/shop-missing'));
+            $this->assertSame(200, $resp['status']);
+            $this->assertSame('ok', $resp['json']['status'], 'the press after crossing off must succeed: ' . ($resp['json']['message'] ?? ''));
+            $this->assertSame(0, $resp['json']['added'], 'the crossed-off group is not re-added');
+            $this->assertSame(count($writes), $resp['json']['updated'], 'the other entries are updated in place');
+            $this->assertSame(count($expected) - count($writes), $resp['json']['skipped'], 'the crossed-off group is skipped');
+            [$status, $afterDone] = $this->grocy('GET', 'objects/shopping_list');
+            $this->assertSame(200, $status);
+            $this->assertCount(count($byId), $afterDone, 'the crossed-off press creates nothing');
+            foreach ($afterDone as $row) {
+                if ((string)$row['id'] === $doneId) {
+                    $this->assertSame(1, (int)$row['done'], 'the entry stays crossed out');
+                    $this->assertSame(0, bccomp((string)$row['amount'], $doneAmount, 6), 'the crossed-off entry is never amended');
+                }
             }
-            foreach ($baseline as $id => $row) {
-                if (!isset($byId[$id]) || (string)($byId[$id]['amount'] ?? '') === (string)$row['amount']) {
+
+            // The shortfall: the crossed-off entry's amount is halved —
+            // the purchase in transit no longer covers the full need.
+            // The remainder is added fresh (no active entry carries the
+            // group's key), and the crossed-off entry is still never
+            // amended.
+            $half = bcdiv($doneAmount, '2', 10);
+            [$status] = $this->grocy('PUT', "objects/shopping_list/$doneId", ['amount' => $half]);
+            $this->assertSame(204, $status);
+
+            $listHalf = $currentRows();
+            $expected = $recompute($listHalf);
+            $writes = array_values(array_filter($expected, static fn (array $group): bool => $group['action'] !== 'skip'));
+            $expectedAdded = count(array_filter($writes, static fn (array $group): bool => $group['action'] === 'add'));
+            $assertPreview($expected, $listHalf);
+
+            $resp = $this->http('POST', $this->appPath('/meal-plan/shop-missing'));
+            $this->assertSame(200, $resp['status']);
+            $this->assertSame('ok', $resp['json']['status'], 'the shortfall press must succeed: ' . ($resp['json']['message'] ?? ''));
+            $this->assertSame($expectedAdded, $resp['json']['added'], 'the remainder is added fresh');
+            $this->assertSame(count($writes) - $expectedAdded, $resp['json']['updated'], 'the other entries are updated in place');
+
+            // The crossed-off entry still carries its halved amount;
+            // the new entry carries the remainder.
+            [$status, $afterHalf] = $this->grocy('GET', 'objects/shopping_list');
+            $this->assertSame(200, $status);
+            $remainder = false;
+            foreach ($afterHalf as $row) {
+                if ((string)$row['id'] === $doneId) {
+                    $this->assertSame(1, (int)$row['done'], 'the entry stays crossed out');
+                    $this->assertSame(0, bccomp((string)$row['amount'], $half, 6), 'the crossed-off entry keeps its halved amount');
                     continue;
                 }
+                if ((int)($row['shopping_list_id'] ?? 0) !== $listId || isset($baseline[(string)$row['id']])) {
+                    continue;
+                }
+                foreach ($expected as $group) {
+                    if ($group['action'] === 'add'
+                        && (string)$group['product_id'] === (string)$row['product_id']
+                        && trim((string)($row['note'] ?? '')) === $group['note']) {
+                        $this->assertSame(0, bccomp((string)$row['amount'], $group['amount'], 6), 'the remainder entry carries the computed amount');
+                        $remainder = true;
+                    }
+                }
+            }
+            $this->assertTrue($remainder, 'the remainder was added as a new entry');
+        } finally {
+            // Restore the stack, best effort: every entry the presses
+            // created is removed — the first press's creations and the
+            // shortfall press's remainder — and the baseline entries'
+            // amounts are put back.
+            [$status, $final] = $this->grocy('GET', 'objects/shopping_list');
+            if ($status === 200) {
+                foreach ($final as $row) {
+                    if (!isset($baseline[(string)$row['id']])) {
+                        $this->grocy('DELETE', 'objects/shopping_list/' . (string)$row['id']);
+                    }
+                }
+            }
+            foreach ($baseline as $id => $row) {
                 $this->grocy('PUT', "objects/shopping_list/$id", ['amount' => $row['amount']]);
             }
         }

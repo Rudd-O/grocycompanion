@@ -987,7 +987,7 @@ function test_meal_plan(): void {
     $additions = MealPlan::shoppingEntries($shopPlan, $shopRecipes, $shopPositions, [], $shopProducts, $units, [], $shopStock, [], $shopToday, 4);
     t_eq(
         [
-            ['product_id' => '50', 'amount' => '200', 'note' => 'Needed for Carrot cake (1 serving) on 2026-12-16', 'qu_id' => '4', 'update_id' => null],
+            ['product_id' => '50', 'amount' => '200', 'note' => 'Needed for Carrot cake (1 serving) on 2026-12-16', 'qu_id' => '4', 'update_id' => null, 'action' => 'add', 'covered' => '0'],
         ],
         $additions,
         'shopping entries: the spec\'s Karotten example — one entry for the row that drives the stock below zero',
@@ -1017,7 +1017,7 @@ function test_meal_plan(): void {
     $additions2 = MealPlan::shoppingEntries($shopPlan2, $shopRecipes2, $shopPositions2, [], $shopProducts2, $units, [], $shopStock2, [], $shopToday, 4);
     t_eq(
         [
-            ['product_id' => '51', 'amount' => '50', 'note' => 'Needed for minimum stock', 'qu_id' => '6', 'update_id' => null],
+            ['product_id' => '51', 'amount' => '50', 'note' => 'Needed for minimum stock', 'qu_id' => '6', 'update_id' => null, 'action' => 'add', 'covered' => '0'],
         ],
         $additions2,
         'shopping entries: the spec\'s Milk example — the minimum-stock top-up only',
@@ -1031,11 +1031,11 @@ function test_meal_plan(): void {
     // joins the source in quotes and the minimum top-up follows the
     // rows (Cream); the parts of one (product, display unit, note)
     // group are summed within the run (Flour: two identical rows, one
-    // entry for 300); and an addition updates the target list's
-    // existing entry with the same key in place — the amount set, not
-    // added (Cream's minimum matches the done entry 77: 999 -> 100) —
-    // while an entry with a different display unit does not match
-    // (entry 78, in liters, leaves Cream's row part a creation).
+    // entry for 300); a done entry with the group's key counts as
+    // covered and is never amended (Cream's minimum: the done entry 77
+    // carries 999 against the need 100 — the group is skipped); and an
+    // entry with a different display unit does not match (entry 78, in
+    // liters, leaves Cream's row part a creation).
     $shopProducts3 = [
         ['id' => 52, 'name' => 'Paprika', 'active' => 1, 'qu_id_stock' => 4, 'min_stock_amount' => 0],
         ['id' => 53, 'name' => 'Cream', 'active' => 1, 'qu_id_stock' => 6, 'min_stock_amount' => 100],
@@ -1075,22 +1075,68 @@ function test_meal_plan(): void {
         ],
     ];
     $shopListEntries = [
-        // The target list's current entries: Cream's minimum matches
-        // (done — the match stands, the amount is set, not added), and
-        // Cream's row-part note exists in liters — a different display
-        // unit, so no match.
+        // The target list's current entries: Cream's minimum is covered
+        // by the done entry 77 (999 against the need 100 — skipped, the
+        // entry never amended), and Cream's row-part note exists in
+        // liters — a different display unit, so no match.
         ['id' => 77, 'product_id' => 53, 'amount' => 999, 'qu_id' => 6, 'shopping_list_id' => 1, 'done' => 1, 'note' => 'Needed for minimum stock'],
         ['id' => 78, 'product_id' => 53, 'amount' => 50, 'qu_id' => 7, 'shopping_list_id' => 1, 'done' => 0, 'note' => 'Needed for Soup (1 serving) · “for the soup” on 2026-12-05'],
     ];
     $additions3 = MealPlan::shoppingEntries($shopPlan3, $shopRecipes3, $shopPositions3, [], $shopProducts3, $units, [], $shopStock3, $shopListEntries, $shopToday, 4);
     t_eq(
         [
-            ['product_id' => '53', 'amount' => '100', 'note' => 'Needed for Soup (1 serving) · “for the soup” on 2026-12-05', 'qu_id' => '6', 'update_id' => null],
-            ['product_id' => '53', 'amount' => '100', 'note' => 'Needed for minimum stock', 'qu_id' => '6', 'update_id' => '77'],
-            ['product_id' => '56', 'amount' => '300', 'note' => 'Needed for Bread (1 serving) · “batch” on 2026-12-06', 'qu_id' => '4', 'update_id' => null],
-            ['product_id' => '55', 'amount' => '10.1235', 'note' => 'Needed for Meal plan on 2026-12-05', 'qu_id' => '4', 'update_id' => null],
+            ['product_id' => '53', 'amount' => '100', 'note' => 'Needed for Soup (1 serving) · “for the soup” on 2026-12-05', 'qu_id' => '6', 'update_id' => null, 'action' => 'add', 'covered' => '0'],
+            ['product_id' => '53', 'amount' => '100', 'note' => 'Needed for minimum stock', 'qu_id' => '6', 'update_id' => null, 'action' => 'skip', 'covered' => '999'],
+            ['product_id' => '56', 'amount' => '300', 'note' => 'Needed for Bread (1 serving) · “batch” on 2026-12-06', 'qu_id' => '4', 'update_id' => null, 'action' => 'add', 'covered' => '0'],
+            ['product_id' => '55', 'amount' => '10.1235', 'note' => 'Needed for Meal plan on 2026-12-05', 'qu_id' => '4', 'update_id' => null, 'action' => 'add', 'covered' => '0'],
         ],
         $additions3,
-        'shopping entries: unconvertible rows count zero, covered products get nothing, product entries note "Meal plan", amounts quantize, same-group parts sum, matching entries update in place (a different display unit does not match)',
+        'shopping entries: unconvertible rows count zero, covered products get nothing, product entries note "Meal plan", amounts quantize, same-group parts sum, a done entry covers its group (skipped, never amended), a different display unit does not match',
+    );
+
+    // The crossed-out entries in every shape (NCSPEC.md §4.4): a done
+    // entry with the group's key is a purchase already made but not yet
+    // inventoried — never amended, counted as covered. Butter's need
+    // 700 with 300 covered: the remainder 400 is added (no active entry
+    // with the key). Cheese's need 500 with 200 covered and an active
+    // entry 82 with the key: the remainder 300 updates entry 82 in
+    // place. Honey's need 100 with 150 covered: skipped (the done entry
+    // stays as it is). Oil's done entry carries a different note: no
+    // match, the full need 100 is added.
+    $shopProducts4 = [
+        ['id' => 57, 'name' => 'Butter', 'active' => 1, 'qu_id_stock' => 4, 'min_stock_amount' => 0],
+        ['id' => 58, 'name' => 'Cheese', 'active' => 1, 'qu_id_stock' => 4, 'min_stock_amount' => 0],
+        ['id' => 59, 'name' => 'Honey', 'active' => 1, 'qu_id_stock' => 4, 'min_stock_amount' => 0],
+        ['id' => 60, 'name' => 'Oil', 'active' => 1, 'qu_id_stock' => 6, 'min_stock_amount' => 0],
+    ];
+    $shopRecipes4 = [
+        ['id' => 65, 'name' => 'Pancakes', 'base_servings' => 1, 'type' => ''],
+    ];
+    $shopPositions4 = [
+        ['id' => 7, 'recipe_id' => 65, 'product_id' => 57, 'amount' => 700, 'qu_id' => 4, 'round_up' => 0],
+        ['id' => 8, 'recipe_id' => 65, 'product_id' => 58, 'amount' => 500, 'qu_id' => 4, 'round_up' => 0],
+        ['id' => 9, 'recipe_id' => 65, 'product_id' => 59, 'amount' => 100, 'qu_id' => 4, 'round_up' => 0],
+        ['id' => 10, 'recipe_id' => 65, 'product_id' => 60, 'amount' => 100, 'qu_id' => 6, 'round_up' => 0],
+    ];
+    $shopPlan4 = [
+        ['id' => 9, 'day' => '2026-12-10', 'type' => 'recipe', 'product_id' => '', 'product_amount' => '', 'recipe_id' => 65, 'recipe_servings' => 1, 'done' => 0, 'note' => ''],
+    ];
+    $shopListEntries4 = [
+        ['id' => 80, 'product_id' => 57, 'amount' => 300, 'qu_id' => 4, 'shopping_list_id' => 1, 'done' => 1, 'note' => 'Needed for Pancakes (1 serving) on 2026-12-10'],
+        ['id' => 81, 'product_id' => 58, 'amount' => 200, 'qu_id' => 4, 'shopping_list_id' => 1, 'done' => 1, 'note' => 'Needed for Pancakes (1 serving) on 2026-12-10'],
+        ['id' => 82, 'product_id' => 58, 'amount' => 999, 'qu_id' => 4, 'shopping_list_id' => 1, 'done' => 0, 'note' => 'Needed for Pancakes (1 serving) on 2026-12-10'],
+        ['id' => 83, 'product_id' => 59, 'amount' => 150, 'qu_id' => 4, 'shopping_list_id' => 1, 'done' => 1, 'note' => 'Needed for Pancakes (1 serving) on 2026-12-10'],
+        ['id' => 84, 'product_id' => 60, 'amount' => 500, 'qu_id' => 6, 'shopping_list_id' => 1, 'done' => 1, 'note' => 'Needed for something else on 2026-12-10'],
+    ];
+    $additions4 = MealPlan::shoppingEntries($shopPlan4, $shopRecipes4, $shopPositions4, [], $shopProducts4, $units, [], [], $shopListEntries4, $shopToday, 4);
+    t_eq(
+        [
+            ['product_id' => '57', 'amount' => '400', 'note' => 'Needed for Pancakes (1 serving) on 2026-12-10', 'qu_id' => '4', 'update_id' => null, 'action' => 'add', 'covered' => '300'],
+            ['product_id' => '58', 'amount' => '300', 'note' => 'Needed for Pancakes (1 serving) on 2026-12-10', 'qu_id' => '4', 'update_id' => '82', 'action' => 'update', 'covered' => '200'],
+            ['product_id' => '59', 'amount' => '100', 'note' => 'Needed for Pancakes (1 serving) on 2026-12-10', 'qu_id' => '4', 'update_id' => null, 'action' => 'skip', 'covered' => '150'],
+            ['product_id' => '60', 'amount' => '100', 'note' => 'Needed for Pancakes (1 serving) on 2026-12-10', 'qu_id' => '6', 'update_id' => null, 'action' => 'add', 'covered' => '0'],
+        ],
+        $additions4,
+        'shopping entries: crossed-out entries are never amended and count as covered — the remainder is added or updates the active entry, a covered need is skipped, a different note does not match',
     );
 }
