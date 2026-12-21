@@ -3,7 +3,7 @@
 Concise change log. Newest first; a few literal lines per entry.
 Updated on every release (see `AGENTS.md` → Releasing).
 
-## Unreleased
+## 1.4.0 (app) — 2026-12-21
 
 Meal plan / Shortfall: a new **Shortfall** screen (sidebar, below Meal
 plan) lists what the plan still misses — one row per shopping-list
@@ -24,20 +24,28 @@ as a purchase in transit, and its group writes only the remainder
 (need − covered) to the list's active entry or a new one, a covered
 need being skipped — while a matching active entry is updated in
 place, so pressing the button twice updates the same entries instead
-of duplicating them. The list also covers products outside the plan
-window that sit below their minimum stock. Additions write the amount
-converted into the unit they carry — the purchase unit when Grocy's
-resolved conversions express it (exact decimal arithmetic), else the
-stock unit — never the stock-unit amount under a purchase-unit label
-(Grocy's own below-minimum auto-add writes that; this does not mirror
-it). A product outside the plan window counts its stock the same way
-a window product's does: its own lots plus its active direct sub
-products' lots. The screens are responsive: below 720 px the Meal plan
-and Shortfall tables re-stack into vertical cards (the Meal plan
-screen's mini-table pattern — headers hidden, one card per row, label /
-value lines sharing one value track), the Overview's detail lines wrap
-and the import queue grid scrolls horizontally within its own region;
-the Shortfall action column never breaks mid-word.
+of duplicating them.
+
+The list also covers products outside the plan window that sit below
+their minimum stock, counting their stock the same way a window
+product's does: its own lots plus its active direct sub products'
+lots. Additions write the amount converted into the unit they carry —
+the purchase unit when Grocy's resolved conversions express it (exact
+decimal arithmetic), else the stock unit — never the stock-unit amount
+under a purchase-unit label (Grocy's own below-minimum auto-add writes
+that; this does not mirror it).
+
+The screens are responsive: below 720 px the Meal plan and Shortfall
+tables re-stack into vertical cards (the Meal plan screen's
+mini-table pattern — headers hidden, one card per row, label / value
+lines sharing one value track), the Overview's detail lines wrap and
+the import queue grid scrolls horizontally within its own region; the
+Shortfall action column never breaks mid-word.
+
+The screens' help copy was reworded and unified: the Shortfall intro
+lists what the table holds and what the cart button amends, the Bulk
+import subtitle describes the queue → **Preview requests** flow, and
+both share the Overview's body-copy subtitle style.
 
 Meal plan: the two metric cards are the list's view tabs now —
 "Products" (everything the next 15 days need) and "To shop for" (only
