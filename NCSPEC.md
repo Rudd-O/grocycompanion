@@ -770,10 +770,11 @@ unconvertible row counts zero) — in the row order the screen lists
 them (day, then source, then note, then the larger counted amount).
 When a row drives X negative, a shopping entry is added for `abs(X)`
 — quantized half-up to the instance's decimal places — with the note
-`Needed for <source> on <day>`: `<source>` the row's Source-cell text
-as the screen shows it (the recipe or "Meal plan", with its servings;
-the entry's note in quotes when it carries one), `<day>` the row's day
-— and X is zeroed. After the rows, when the product's
+`Needed for <source> on <day>`: `<source>` the recipe's name or
+"Meal plan" — the Source-cell text without the servings parenthetical,
+so the note (part of the match key below) survives a plan entry's
+servings being edited — plus the entry's note in quotes when it
+carries one; `<day>` the row's day — and X is zeroed. After the rows, when the product's
 `min_stock_amount` is non-zero and X is below it, one further entry is
 added for `min_stock_amount − X` with the note `Needed for minimum
 stock` (the product's own minimum only — Grocy's

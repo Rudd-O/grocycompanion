@@ -12,8 +12,11 @@ Update / Keep / No change) — and its header bar's cart button writes them:
 `GET /meal-plan/shop-missing/preview` lists the groups (computed
 server-side by the pure `MealPlan::shoppingEntries`: per product the
 plan's needs are counted against the stock, each need that drives the
-stock below zero becomes an entry "Needed for <source> on <day>", and
-a non-zero minimum stock above the remainder adds a top-up "Needed for
+stock below zero becomes an entry "Needed for <source> on <day>"
+(the recipe named without its servings count, so the note — part of
+the match key — survives a plan entry's servings changing later in
+the week), and a non-zero minimum stock above the remainder adds a
+top-up "Needed for
 minimum stock"), and `POST /meal-plan/shop-missing` writes them and
 the screen re-fetches its table. Additions are grouped by (product,
 display unit, note); a crossed-out entry is never amended — it counts

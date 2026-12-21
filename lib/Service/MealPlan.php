@@ -215,8 +215,10 @@ final class MealPlan {
      * screen lists the rows (day, then source, then note, then the
      * larger counted amount), and a row driving X negative adds a part
      * for `abs(X)` with the note "Needed for <source> on <day>" —
-     * `<source>` the Source-cell text as the screen shows it (the
-     * entry's note in quotes when it carries one) — zeroing X. After
+     * `<source>` the recipe's name or "Meal plan", without the Source
+     * cell's servings parenthetical, so the note — part of the match
+     * key — survives a plan entry's servings being edited (the entry's
+     * note in quotes when it carries one) — zeroing X. After
      * the rows, a non-zero `min_stock_amount` above X adds one more
      * part for `min_stock_amount − X` with the note "Needed for
      * minimum stock". The loop walks the products the plan window
@@ -419,9 +421,10 @@ final class MealPlan {
                 if (bccomp($x, '0', 20) >= 0) {
                     continue;
                 }
+                $source = self::noteSource($entry['source']);
                 $source = $entry['note'] !== ''
-                    ? $entry['source'] . ' · “' . $entry['note'] . '”'
-                    : $entry['source'];
+                    ? $source . ' · “' . $entry['note'] . '”'
+                    : $source;
                 $addPart(
                     'Needed for ' . $source . ' on ' . $entry['day'],
                     self::quantize(bcsub('0', $x, 20), $amountDecimals),
@@ -827,7 +830,8 @@ final class MealPlan {
 
     /**
      * The "source" label of a recipe entry: the recipe name plus the
-     * entry's servings ("Oat porridge (2 servings)").
+     * entry's servings ("Oat porridge (2 servings)"). The shopping-
+     * list note uses the name alone — see `noteSource()`.
      *
      * @param array<string, mixed> $recipe
      */
@@ -838,6 +842,21 @@ final class MealPlan {
         }
         $plural = bccomp($servings, '1', 20) === 0 ? 'serving' : 'servings';
         return $name . ' (' . self::trimZeros($servings) . ' ' . $plural . ')';
+    }
+
+    /**
+     * The source inside a shopping-list note: the Source-cell text
+     * without the servings parenthetical ("Oat porridge (2 servings)"
+     * → "Oat porridge"). The note is part of the (product, display
+     * unit, note) match key, and it must survive a plan entry's
+     * servings being edited — the same recipe writes the same note at
+     * any servings, so the entry written earlier in the week still
+     * matches. Strips exactly the suffix `recipeSourceName()` appended
+     * (end-anchored), so a recipe name that itself carries a
+     * parenthetical is untouched.
+     */
+    private static function noteSource(string $source): string {
+        return preg_replace('/ \(\d+(?:\.\d+)? (?:serving|servings)\)$/', '', $source) ?? $source;
     }
 
     /**

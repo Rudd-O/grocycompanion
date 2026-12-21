@@ -85,8 +85,8 @@ OCP types resolve through the `nextcloud/ocp` static-analysis package
 (`^34.0`, `composer.json` `autoload-dev` maps `OCP\` to it); PHPUnit is
 pinned to a PHP 8.1 platform (NC 30 compatibility).
 
-**Run:** `make test` (424 assertions) · `composer run test:unit`
-(PHUnit: 8 tests, 446 assertions). Both run the identical code.
+**Run:** `make test` (426 assertions) · `composer run test:unit`
+(PHUnit: 8 tests, 450 assertions). Both run the identical code.
 
 ### L2 — Integration tests (in-process, real Nextcloud server)
 
@@ -338,8 +338,8 @@ checks).
 | Layer | Suite | Result |
 |---|---|---|
 | L0 | `make lint` | all files clean |
-| L1 | `make test` | 424/424 assertions |
-| L1 | PHPUnit Unit (`phpunit.xml`) | 8 tests, 446 assertions |
+| L1 | `make test` | 426/426 assertions |
+| L1 | PHPUnit Unit (`phpunit.xml`) | 8 tests, 450 assertions |
 | L2 | Integration, in-container (`phpunit-integration.xml`) | 27 tests, 139 assertions |
 | L3 | Functional, host (`phpunit-functional.xml`) | 26 tests, 566 assertions |
 | L4 | Playwright E2E | 30 passed (11.3 min) |
@@ -404,7 +404,7 @@ make lint                     # php -l over the app
 make verify                   # package layout
 
 # L1 — always
-make test                     # standalone runner → 300 assertions
+make test                     # standalone runner → 426 assertions
 composer run test:unit        # PHPUnit, no server
 
 # L2/L3/L4 — need the local stack

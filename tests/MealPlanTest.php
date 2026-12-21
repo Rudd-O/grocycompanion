@@ -987,7 +987,7 @@ function test_meal_plan(): void {
     $additions = MealPlan::shoppingEntries($shopPlan, $shopRecipes, $shopPositions, [], $shopProducts, $units, [], $shopStock, [], $shopToday, 4);
     t_eq(
         [
-            ['product_id' => '50', 'amount' => '200', 'note' => 'Needed for Carrot cake (1 serving) on 2026-12-16', 'qu_id' => '4', 'update_id' => null, 'action' => 'add', 'covered' => '0'],
+            ['product_id' => '50', 'amount' => '200', 'note' => 'Needed for Carrot cake on 2026-12-16', 'qu_id' => '4', 'update_id' => null, 'action' => 'add', 'covered' => '0'],
         ],
         $additions,
         'shopping entries: the spec\'s Karotten example — one entry for the row that drives the stock below zero',
@@ -1080,14 +1080,14 @@ function test_meal_plan(): void {
         // entry never amended), and Cream's row-part note exists in
         // liters — a different display unit, so no match.
         ['id' => 77, 'product_id' => 53, 'amount' => 999, 'qu_id' => 6, 'shopping_list_id' => 1, 'done' => 1, 'note' => 'Needed for minimum stock'],
-        ['id' => 78, 'product_id' => 53, 'amount' => 50, 'qu_id' => 7, 'shopping_list_id' => 1, 'done' => 0, 'note' => 'Needed for Soup (1 serving) · “for the soup” on 2026-12-05'],
+        ['id' => 78, 'product_id' => 53, 'amount' => 50, 'qu_id' => 7, 'shopping_list_id' => 1, 'done' => 0, 'note' => 'Needed for Soup · “for the soup” on 2026-12-05'],
     ];
     $additions3 = MealPlan::shoppingEntries($shopPlan3, $shopRecipes3, $shopPositions3, [], $shopProducts3, $units, [], $shopStock3, $shopListEntries, $shopToday, 4);
     t_eq(
         [
-            ['product_id' => '53', 'amount' => '100', 'note' => 'Needed for Soup (1 serving) · “for the soup” on 2026-12-05', 'qu_id' => '6', 'update_id' => null, 'action' => 'add', 'covered' => '0'],
+            ['product_id' => '53', 'amount' => '100', 'note' => 'Needed for Soup · “for the soup” on 2026-12-05', 'qu_id' => '6', 'update_id' => null, 'action' => 'add', 'covered' => '0'],
             ['product_id' => '53', 'amount' => '100', 'note' => 'Needed for minimum stock', 'qu_id' => '6', 'update_id' => null, 'action' => 'skip', 'covered' => '999'],
-            ['product_id' => '56', 'amount' => '300', 'note' => 'Needed for Bread (1 serving) · “batch” on 2026-12-06', 'qu_id' => '4', 'update_id' => null, 'action' => 'add', 'covered' => '0'],
+            ['product_id' => '56', 'amount' => '300', 'note' => 'Needed for Bread · “batch” on 2026-12-06', 'qu_id' => '4', 'update_id' => null, 'action' => 'add', 'covered' => '0'],
             ['product_id' => '55', 'amount' => '10.1235', 'note' => 'Needed for Meal plan on 2026-12-05', 'qu_id' => '4', 'update_id' => null, 'action' => 'add', 'covered' => '0'],
         ],
         $additions3,
@@ -1122,19 +1122,19 @@ function test_meal_plan(): void {
         ['id' => 9, 'day' => '2026-12-10', 'type' => 'recipe', 'product_id' => '', 'product_amount' => '', 'recipe_id' => 65, 'recipe_servings' => 1, 'done' => 0, 'note' => ''],
     ];
     $shopListEntries4 = [
-        ['id' => 80, 'product_id' => 57, 'amount' => 300, 'qu_id' => 4, 'shopping_list_id' => 1, 'done' => 1, 'note' => 'Needed for Pancakes (1 serving) on 2026-12-10'],
-        ['id' => 81, 'product_id' => 58, 'amount' => 200, 'qu_id' => 4, 'shopping_list_id' => 1, 'done' => 1, 'note' => 'Needed for Pancakes (1 serving) on 2026-12-10'],
-        ['id' => 82, 'product_id' => 58, 'amount' => 999, 'qu_id' => 4, 'shopping_list_id' => 1, 'done' => 0, 'note' => 'Needed for Pancakes (1 serving) on 2026-12-10'],
-        ['id' => 83, 'product_id' => 59, 'amount' => 150, 'qu_id' => 4, 'shopping_list_id' => 1, 'done' => 1, 'note' => 'Needed for Pancakes (1 serving) on 2026-12-10'],
+        ['id' => 80, 'product_id' => 57, 'amount' => 300, 'qu_id' => 4, 'shopping_list_id' => 1, 'done' => 1, 'note' => 'Needed for Pancakes on 2026-12-10'],
+        ['id' => 81, 'product_id' => 58, 'amount' => 200, 'qu_id' => 4, 'shopping_list_id' => 1, 'done' => 1, 'note' => 'Needed for Pancakes on 2026-12-10'],
+        ['id' => 82, 'product_id' => 58, 'amount' => 999, 'qu_id' => 4, 'shopping_list_id' => 1, 'done' => 0, 'note' => 'Needed for Pancakes on 2026-12-10'],
+        ['id' => 83, 'product_id' => 59, 'amount' => 150, 'qu_id' => 4, 'shopping_list_id' => 1, 'done' => 1, 'note' => 'Needed for Pancakes on 2026-12-10'],
         ['id' => 84, 'product_id' => 60, 'amount' => 500, 'qu_id' => 6, 'shopping_list_id' => 1, 'done' => 1, 'note' => 'Needed for something else on 2026-12-10'],
     ];
     $additions4 = MealPlan::shoppingEntries($shopPlan4, $shopRecipes4, $shopPositions4, [], $shopProducts4, $units, [], [], $shopListEntries4, $shopToday, 4);
     t_eq(
         [
-            ['product_id' => '57', 'amount' => '400', 'note' => 'Needed for Pancakes (1 serving) on 2026-12-10', 'qu_id' => '4', 'update_id' => null, 'action' => 'add', 'covered' => '300'],
-            ['product_id' => '58', 'amount' => '300', 'note' => 'Needed for Pancakes (1 serving) on 2026-12-10', 'qu_id' => '4', 'update_id' => '82', 'action' => 'update', 'covered' => '200'],
-            ['product_id' => '59', 'amount' => '100', 'note' => 'Needed for Pancakes (1 serving) on 2026-12-10', 'qu_id' => '4', 'update_id' => null, 'action' => 'skip', 'covered' => '150'],
-            ['product_id' => '60', 'amount' => '100', 'note' => 'Needed for Pancakes (1 serving) on 2026-12-10', 'qu_id' => '6', 'update_id' => null, 'action' => 'add', 'covered' => '0'],
+            ['product_id' => '57', 'amount' => '400', 'note' => 'Needed for Pancakes on 2026-12-10', 'qu_id' => '4', 'update_id' => null, 'action' => 'add', 'covered' => '300'],
+            ['product_id' => '58', 'amount' => '300', 'note' => 'Needed for Pancakes on 2026-12-10', 'qu_id' => '4', 'update_id' => '82', 'action' => 'update', 'covered' => '200'],
+            ['product_id' => '59', 'amount' => '100', 'note' => 'Needed for Pancakes on 2026-12-10', 'qu_id' => '4', 'update_id' => null, 'action' => 'skip', 'covered' => '150'],
+            ['product_id' => '60', 'amount' => '100', 'note' => 'Needed for Pancakes on 2026-12-10', 'qu_id' => '6', 'update_id' => null, 'action' => 'add', 'covered' => '0'],
         ],
         $additions4,
         'shopping entries: crossed-out entries are never amended and count as covered — the remainder is added or updates the active entry, a covered need is skipped, a different note does not match',
@@ -1228,5 +1228,49 @@ function test_meal_plan(): void {
         ],
         $additions6,
         'shopping entries: the written amount is converted into the display unit exactly — the purchase unit when a resolved conversion expresses it, else the stock unit — and the done entries cover it in the display unit',
+    );
+
+    // The note survives a servings edit (NCSPEC.md §4.5): the note is
+    // part of the (product, display unit, note) match key, so the
+    // recipe's servings count stays out of it — the same plan at 1 and
+    // at 3 servings notes the same entry, and the entry written at 1
+    // serving updates in place at 3 servings (no duplicate).
+    $shopProducts7 = [
+        ['id' => 74, 'name' => 'Cake mix', 'active' => 1, 'qu_id_stock' => 4, 'min_stock_amount' => 0],
+    ];
+    $shopRecipes7 = [
+        ['id' => 75, 'name' => 'Serve-agnostic cake', 'base_servings' => 1, 'type' => ''],
+    ];
+    $shopPositions7 = [
+        ['id' => 11, 'recipe_id' => 75, 'product_id' => 74, 'amount' => 200, 'qu_id' => 4, 'round_up' => 0],
+    ];
+    $shopPlanAt1 = [
+        ['id' => 12, 'day' => '2026-12-05', 'type' => 'recipe', 'product_id' => '', 'product_amount' => '', 'recipe_id' => 75, 'recipe_servings' => 1, 'done' => 0, 'note' => ''],
+    ];
+    $shopPlanAt3 = [
+        ['id' => 13, 'day' => '2026-12-05', 'type' => 'recipe', 'product_id' => '', 'product_amount' => '', 'recipe_id' => 75, 'recipe_servings' => 3, 'done' => 0, 'note' => ''],
+    ];
+    $additionsAt1 = MealPlan::shoppingEntries($shopPlanAt1, $shopRecipes7, $shopPositions7, [], $shopProducts7, $units, [], [], [], $shopToday, 4);
+    t_eq(
+        [
+            ['product_id' => '74', 'amount' => '200', 'note' => 'Needed for Serve-agnostic cake on 2026-12-05', 'qu_id' => '4', 'update_id' => null, 'action' => 'add', 'covered' => '0'],
+        ],
+        $additionsAt1,
+        'shopping entries: the note carries the recipe name without the servings count',
+    );
+    // The plan entry's servings change to 3 later in the week: the
+    // note is unchanged, so the entry written above (id 95, active,
+    // 200 at 1 serving) matches the group — it updates in place to
+    // 600 instead of a second entry being added.
+    $listWrittenAt1Serving = [
+        ['id' => 95, 'product_id' => 74, 'amount' => 200, 'qu_id' => 4, 'shopping_list_id' => 1, 'done' => 0, 'note' => $additionsAt1[0]['note']],
+    ];
+    $additionsAt3 = MealPlan::shoppingEntries($shopPlanAt3, $shopRecipes7, $shopPositions7, [], $shopProducts7, $units, [], [], $listWrittenAt1Serving, $shopToday, 4);
+    t_eq(
+        [
+            ['product_id' => '74', 'amount' => '600', 'note' => 'Needed for Serve-agnostic cake on 2026-12-05', 'qu_id' => '4', 'update_id' => '95', 'action' => 'update', 'covered' => '0'],
+        ],
+        $additionsAt3,
+        'shopping entries: the note survives a servings edit — the entry written at 1 serving updates in place at 3 servings, no duplicate',
     );
 }
