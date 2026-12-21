@@ -2,7 +2,7 @@
  * The Shortfall screen: the shopping-list additions the window's plan
  * still misses — one row per group (product, display unit, note): the
  * amount to write (an update shows the amount it replaces), the note
- * and the action (Add / Update / No change; a group a checked-off entry
+ * and the action (Add / Update / Keep / No change; a group a checked-off entry
  * covers is the muted "No change" row) — and the header bar's cart
  * button, which writes the listed additions into the Grocy shopping
  * list and re-fetches the table (so the table then shows the updates
@@ -25,6 +25,21 @@ async function preview(page: any): Promise<any> {
 	const body = await res.json()
 	expect(body.status, 'the preview must be ok').toBe('ok')
 	return body
+}
+
+/** The action label the Shortfall screen shows for a preview entry:
+ * an update whose written amount equals the amount the list already
+ * carries reads "Keep". */
+function actionOf(entry: any): string {
+	if (entry.action === 'add') {
+		return 'Add'
+	}
+	if (entry.action === 'skip') {
+		return 'No change'
+	}
+	return entry.current_amount !== null && entry.current_amount !== undefined && Number(entry.current_amount) === Number(entry.amount)
+		? 'Keep'
+		: 'Update'
 }
 
 test.describe('shortfall screen', () => {
@@ -62,7 +77,7 @@ test.describe('shortfall screen', () => {
 			await expect(cells.nth(0)).toHaveText(String(entry.product_name))
 			await expect(cells.nth(1)).toContainText(String(entry.amount))
 			await expect(cells.nth(2)).toHaveText(String(entry.note))
-			const action = entry.action === 'add' ? 'Add' : entry.action === 'update' ? 'Update' : 'No change'
+			const action = actionOf(entry)
 			await expect(cells.nth(3)).toHaveText(action)
 		}
 	})
@@ -119,6 +134,13 @@ test.describe('shortfall screen', () => {
 			// the status reports updates, and nothing is duplicated.
 			await page.getByRole('button', { name: 'To shopping list' }).click()
 			await expect(status).toContainText(/Updated \d+ entr/, { timeout: 20_000 })
+			// The re-fetched table: the written amounts are on the list
+			// now, so the update rows read "Keep" (their amount no
+			// longer changes).
+			const data2 = await preview(page)
+			await expect
+				.poll(async () => table.locator('tbody tr td:nth-child(4)').allTextContents(), { timeout: 20_000 })
+				.toEqual(data2.entries.map(actionOf))
 			const after2 = await grocyShoppingList()
 			expect(after2).not.toBeNull()
 			const ids1 = after!.map((row) => String(row.id)).sort()

@@ -8,7 +8,7 @@ Updated on every release (see `AGENTS.md` → Releasing).
 Meal plan / Shortfall: a new **Shortfall** screen (sidebar, below Meal
 plan) lists what the plan still misses — one row per shopping-list
 entry to be written: the amount, the note, and the action (Add /
-Update / No change) — and its header bar's cart button writes them:
+Update / Keep / No change) — and its header bar's cart button writes them:
 `GET /meal-plan/shop-missing/preview` lists the groups (computed
 server-side by the pure `MealPlan::shoppingEntries`: per product the
 plan's needs are counted against the stock, each need that drives the

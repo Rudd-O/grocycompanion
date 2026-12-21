@@ -718,8 +718,11 @@ app's own
 `GET /meal-plan/shop-missing/preview` endpoint (NoCSRF — it fetches
 from Grocy but writes nothing), fetched on load and again after every
 write. One row per group: the product's name, the amount to write (an
-update shows the amount it replaces, "500 → 700 grams"), the note, and
-the action — **Add**, **Update** or **No change**. A group a
+update shows the amount it replaces, "500 → 700 grams" — a single
+amount when the list already carries exactly that), the note, and
+the action — **Add**, **Update**, **Keep** or **No change**: an
+update whose written amount equals the amount the list carries reads
+**Keep**. A group a
 checked-off entry covers is the muted "No change" row, and every row a
 checked-off entry partially covers carries, under the amount, the
 covered amount ("150 grams already on the list (checked off)"). An

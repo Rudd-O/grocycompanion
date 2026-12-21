@@ -103,10 +103,11 @@ onMounted(() => {
 const rows = computed(() => data.value?.entries ?? [])
 
 /** A row's amount cell: what the addition writes — an update shows the
- * amount it replaces ("500 → 700 grams"). */
+ * amount it replaces ("500 → 700 grams"); a single amount when the
+ * list already carries exactly that. */
 function amountLabel(entry) {
 	const form = unitLabel(entry.amount, entry.unit, entry.unit_plural)
-	if (entry.action === 'update' && entry.current_amount !== null && entry.current_amount !== undefined) {
+	if (entry.action === 'update' && entry.current_amount !== null && entry.current_amount !== undefined && Number(entry.current_amount) !== Number(entry.amount)) {
 		return `${entry.current_amount} → ${entry.amount} ${form}`.trim()
 	}
 	return `${entry.amount} ${form}`.trim()
@@ -127,8 +128,18 @@ function unitLabel(amount, unit, plural) {
 	return amount === '1' ? unit : (plural || unit)
 }
 
+/** The action label: an update whose written amount equals the amount
+ * the list already carries reads "Keep". */
 function actionLabel(entry) {
-	return entry.action === 'add' ? 'Add' : entry.action === 'update' ? 'Update' : 'No change'
+	if (entry.action === 'add') {
+		return 'Add'
+	}
+	if (entry.action === 'skip') {
+		return 'No change'
+	}
+	return entry.current_amount !== null && entry.current_amount !== undefined && Number(entry.current_amount) === Number(entry.amount)
+		? 'Keep'
+		: 'Update'
 }
 </script>
 
