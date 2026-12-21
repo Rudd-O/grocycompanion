@@ -310,7 +310,21 @@ final class MealPlanHttpTest extends FunctionalTestCase {
             $amountDecimals,
         );
         $stock = [];
-        foreach (array_unique(array_column($summary['products'], 'id')) as $productId) {
+        // The stock fetch mirrors the endpoint's: the window's needs
+        // plus every product with a non-zero min_stock_amount (the walk
+        // itself skips inactive products; the fetch does not).
+        $stockIds = array_map('strval', array_unique(array_column($summary['products'], 'id')));
+        foreach ($products as $product) {
+            $id = (string)($product['id'] ?? '');
+            if ($id === '' || in_array($id, $stockIds, true)) {
+                continue;
+            }
+            $min = Decimal::parseQuantity($product['min_stock_amount'] ?? 0) ?? '0';
+            if (bccomp($min, '0', 20) !== 0) {
+                $stockIds[] = $id;
+            }
+        }
+        foreach ($stockIds as $productId) {
             [$status, $entries] = $this->grocy('GET', "stock/products/$productId/entries?include_sub_products=true");
             $this->assertSame(200, $status);
             $stock[$productId] = $entries;

@@ -220,9 +220,11 @@ final class MealPlan {
      * the rows, a non-zero `min_stock_amount` above X adds one more
      * part for `min_stock_amount − X` with the note "Needed for
      * minimum stock". The loop walks the products the plan window
-     * requires plus every other product with a non-zero
+     * requires plus every other active product with a non-zero
      * `min_stock_amount` — a product below its minimum that the plan
-     * never mentions still tops up (no row subtracts from its X).
+     * never mentions still tops up (its counted stock, the own lots
+     * and the active direct sub products' lots, decides; no row
+     * subtracts from it).
      *
      * The parts are the writes' raw material: they are grouped by
      * (product, display unit, note) — the display unit the addition
@@ -323,12 +325,15 @@ final class MealPlan {
         };
 
         // The products the loop walks: the window's needs, plus every
-        // other product whose min_stock_amount is non-zero — a product
-        // below its minimum that the plan never mentions still tops
-        // up (its X starts at the stock; no row subtracts from it).
-        // The name order the document lists them in, so the writes are
-        // deterministic. (The need accumulator is keyed by product id:
-        // PHP coerces numeric-string keys to int, as in summarize().)
+        // other active product whose min_stock_amount is non-zero — a
+        // product below its minimum that the plan never mentions still
+        // tops up (its X starts at the counted stock — the own lots and
+        // the active direct sub products' lots — and no row subtracts
+        // from it). Inactive products are skipped: Grocy's stock
+        // overview hides them, and so does this list. The name order
+        // the document lists them in, so the writes are deterministic.
+        // (The need accumulator is keyed by product id: PHP coerces
+        // numeric-string keys to int, as in summarize().)
         $inWindow = [];
         foreach ($needs as $needsProductId => $_) {
             $inWindow[(string)$needsProductId] = true;
@@ -336,7 +341,7 @@ final class MealPlan {
         $order = array_keys($needs);
         foreach ($products as $product) {
             $id = (string)($product['id'] ?? '');
-            if ($id === '' || isset($inWindow[$id])) {
+            if ($id === '' || isset($inWindow[$id]) || !self::flagOn($product['active'] ?? null)) {
                 continue;
             }
             $min = Decimal::parseQuantity($product['min_stock_amount'] ?? 0) ?? '0';

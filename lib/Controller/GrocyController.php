@@ -764,9 +764,6 @@ class GrocyController extends Controller {
             }
 
             $today = date('Y-m-d');
-            // The stock fetches target exactly the products the window
-            // needs (summarize is pure and cheap — the same products the
-            // screen's document lists).
             $summary = MealPlan::summarize(
                 $mealPlan,
                 $recipes,
@@ -778,8 +775,27 @@ class GrocyController extends Controller {
                 $today,
                 $amountDecimals,
             );
+            // The stock fetches cover the window's needs plus every
+            // product with a non-zero min_stock_amount — a min-only
+            // product's stock (its own lots and its active direct sub
+            // products' lots, as the entries endpoint answers them)
+            // decides whether it tops up at all. The walk itself skips
+            // inactive products (as Grocy's stock overview does); their
+            // fetched stock goes unused — the fetch set never being
+            // narrower than the walk.
+            $stockIds = array_map('strval', array_unique(array_column($summary['products'], 'id')));
+            foreach ($products as $product) {
+                $id = (string)($product['id'] ?? '');
+                if ($id === '' || in_array($id, $stockIds, true)) {
+                    continue;
+                }
+                $min = Decimal::parseQuantity($product['min_stock_amount'] ?? 0) ?? '0';
+                if (bccomp($min, '0', 20) !== 0) {
+                    $stockIds[] = $id;
+                }
+            }
             $entries = [];
-            foreach (array_unique(array_column($summary['products'], 'id')) as $productId) {
+            foreach ($stockIds as $productId) {
                 $lots = $grocy->get("stock/products/$productId/entries?include_sub_products=true", 'Grocy');
                 if (!is_array($lots)) {
                     throw new SetupException('Grocy: /stock/products/' . $productId . '/entries did not return a list');

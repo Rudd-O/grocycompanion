@@ -1142,14 +1142,20 @@ function test_meal_plan(): void {
 
     // Minimum stock outside the plan window (NCSPEC.md §4.5): a product
     // the plan never mentions but whose min_stock_amount sits above the
-    // counted stock still tops up. Olive oil: min 100, stock 40, and the
+    // counted stock still tops up. Filter pack: min 2, no lots of its
+    // own, but its active direct sub product Filter refills carries 1.5
+    // — the counted stock is 1.5, so 0.5 tops up (the sub product's lot
+    // counts toward the parent). Olive oil: min 100, stock 40, and the
     // done entry 85 covers 30 of the 60 needed — the remainder 30 is
     // added. Sugar: min 100, stock 0 — 100 is added. Vinegar: min 50,
-    // stock 200 — nothing.
+    // stock 200 — nothing. Discontinued spice: inactive, min 9 — skipped.
     $shopProducts5 = [
         ['id' => 61, 'name' => 'Sugar', 'active' => 1, 'qu_id_stock' => 4, 'min_stock_amount' => 100],
         ['id' => 62, 'name' => 'Vinegar', 'active' => 1, 'qu_id_stock' => 6, 'min_stock_amount' => 50],
         ['id' => 63, 'name' => 'Olive oil', 'active' => 1, 'qu_id_stock' => 6, 'min_stock_amount' => 100],
+        ['id' => 64, 'name' => 'Filter pack', 'active' => 1, 'qu_id_stock' => 6, 'min_stock_amount' => 2],
+        ['id' => 65, 'name' => 'Filter refills', 'active' => 1, 'parent_product_id' => 64, 'qu_id_stock' => 6, 'min_stock_amount' => 0],
+        ['id' => 66, 'name' => 'Discontinued spice', 'active' => 0, 'qu_id_stock' => 4, 'min_stock_amount' => 9],
     ];
     $shopStock5 = [
         '63' => [
@@ -1158,6 +1164,9 @@ function test_meal_plan(): void {
         '62' => [
             ['id' => 7, 'product_id' => 62, 'amount' => 200, 'location_id' => 1, 'purchased_date' => '2026-12-01', 'best_before_date' => ''],
         ],
+        '64' => [
+            ['id' => 8, 'product_id' => 65, 'amount' => 1.5, 'location_id' => 1, 'purchased_date' => '2026-12-01', 'best_before_date' => ''],
+        ],
     ];
     $shopListEntries5 = [
         ['id' => 85, 'product_id' => 63, 'amount' => 30, 'qu_id' => 6, 'shopping_list_id' => 1, 'done' => 1, 'note' => 'Needed for minimum stock'],
@@ -1165,10 +1174,11 @@ function test_meal_plan(): void {
     $additions5 = MealPlan::shoppingEntries([], [], [], [], $shopProducts5, $units, [], $shopStock5, $shopListEntries5, $shopToday, 4);
     t_eq(
         [
+            ['product_id' => '64', 'amount' => '0.5', 'note' => 'Needed for minimum stock', 'qu_id' => '6', 'update_id' => null, 'action' => 'add', 'covered' => '0'],
             ['product_id' => '63', 'amount' => '30', 'note' => 'Needed for minimum stock', 'qu_id' => '6', 'update_id' => null, 'action' => 'add', 'covered' => '30'],
             ['product_id' => '61', 'amount' => '100', 'note' => 'Needed for minimum stock', 'qu_id' => '4', 'update_id' => null, 'action' => 'add', 'covered' => '0'],
         ],
         $additions5,
-        'shopping entries: minimum stock outside the plan window tops up too — a done entry covers its part, a product at or above its minimum gets nothing',
+        'shopping entries: minimum stock outside the plan window tops up too — a sub product\'s lot counts toward its parent, a done entry covers its part, a product at or above its minimum gets nothing, an inactive product is skipped',
     );
 }

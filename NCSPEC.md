@@ -728,8 +728,8 @@ by stock.` when the plan is fully covered by stock; `Nothing to add —
 checked-off entries on the list cover the plan.` when only checked-off
 entries cover it); on failure the error note. The screen never reloads
 the page. It covers every product of the meal plan's window plus every
-product below its minimum stock, window or not — the Meal plan screen's
-view tabs filter their list, not the addition.
+active product below its minimum stock, window or not — the Meal plan
+screen's view tabs filter their list, not the addition.
 
 The additions are computed server-side at click time from a fresh
 Grocy fetch (the screen's document recomputed — never a stale page),
@@ -750,10 +750,13 @@ the entry's note in quotes when it carries one), `<day>` the row's day
 added for `min_stock_amount − X` with the note `Needed for minimum
 stock` (the product's own minimum only — Grocy's
 `cumulate_min_stock_amount_of_sub_products` alert setting is out of
-scope). The loop walks the window's products plus every other product
-with a non-zero `min_stock_amount`: a product below its minimum that
-the plan never mentions tops up the same way (no row subtracts from its
-X), and a product at or above its minimum adds nothing. An entry of zero is never added. X starts from the stock alone
+scope). The loop walks the window's products plus every other active
+product with a non-zero `min_stock_amount` (Grocy's stock overview
+hides inactive products, and so does this list): a product below its
+minimum that the plan never mentions tops up the same way — its counted
+stock, the own lots and the active direct sub products' lots, decides,
+no row subtracting from it — and a product at or above its minimum adds
+nothing. An entry of zero is never added. X starts from the stock alone
 — existing shopping-list entries do not count toward it — but they
 govern the writes: the additions are grouped by (product, display
 unit, note), the display unit being the one the addition would write
