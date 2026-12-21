@@ -36,9 +36,13 @@ const loading = ref(false)
 const error = ref('')
 
 // The collapsed product rows (product id → true) — the rows are open by
-// default, and the "only what needs shopping" filter.
+// default — and the list's view tab: "all" (everything the window needs)
+// or "short" (only what needs shopping). The two tabs' buttons (the
+// arrow-key navigation moves the focus between them).
 const collapsed = ref({})
-const onlyShort = ref(false)
+const view = ref('all')
+const tabAll = ref(null)
+const tabShort = ref(null)
 
 const hasConfig = computed(() =>
 	config.value.grocy_base_url !== '' && config.value.has_api_key === true)
@@ -70,15 +74,52 @@ function products() {
 	return data.value?.meal_plan?.products ?? []
 }
 
-/** The rows the list shows: the server's order, filtered by the
- * "only what needs shopping" check (a product with unconvertible
- * positions may need shopping even when its counted shortfall is 0). */
+/** The rows the list shows: the server's order, under the active tab —
+ * "short" keeps only the products that need shopping (a non-zero
+ * shortfall or unconvertible positions; the latter may need shopping
+ * while their counted shortfall is zero). */
 function rows() {
 	let list = products()
-	if (onlyShort.value) {
+	if (view.value === 'short') {
 		list = list.filter((p) => p.short !== '0' || p.unconverted.length > 0)
 	}
 	return list
+}
+
+/** The "To shop for" tab's count: the products the tab lists — the same
+ * predicate as rows(), so the number on the tab and the boxes below it
+ * always agree. */
+function shopCount() {
+	return products().filter((p) => p.short !== '0' || p.unconverted.length > 0).length
+}
+
+/** Switch the view tab, optionally moving the focus to its button (the
+ * arrow-key navigation). */
+function selectView(next, focus = false) {
+	view.value = next
+	if (focus) {
+		const el = next === 'all' ? tabAll.value : tabShort.value
+		if (el) {
+			el.focus()
+		}
+	}
+}
+
+/** The tab pattern's key navigation: the arrows move between the two
+ * tabs (switching the view and the focus), Home/End jump to the first/
+ * last tab. */
+function onTabKeydown(event) {
+	if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) {
+		return
+	}
+	event.preventDefault()
+	if (event.key === 'Home') {
+		selectView('all', true)
+	} else if (event.key === 'End') {
+		selectView('short', true)
+	} else {
+		selectView(view.value === 'all' ? 'short' : 'all', true)
+	}
 }
 
 function units() {
@@ -124,7 +165,10 @@ function sourceDetail(entry) {
 <template>
 	<NcAppContent page-heading="Meal plan">
 		<div class="grocycompanion__header">
-			<h2>Meal plan</h2>
+			<div class="grocycompanion__header-title">
+				<h2>Meal plan</h2>
+				<span class="grocycompanion__mealplan-window">for the next 15 days</span>
+			</div>
 			<div class="grocycompanion__actions">
 				<NcButton v-if="hasConfig"
 					variant="tertiary"
@@ -166,30 +210,54 @@ function sourceDetail(entry) {
 					</div>
 
 					<template v-if="data">
-						<div class="grocycompanion__metrics">
-							<div class="grocycompanion__metric">
-								<span class="grocycompanion__metric-value">{{ data.meal_plan.products_total }}</span>
-								<span class="grocycompanion__metric-label">Products</span>
-								<span class="grocycompanion__metric-sub">needed in the next 15 days</span>
-							</div>
-							<div class="grocycompanion__metric">
-								<span class="grocycompanion__metric-value">{{ data.meal_plan.products_with_shortfall }}</span>
-								<span class="grocycompanion__metric-label">To shop for</span>
-								<span class="grocycompanion__metric-sub">stock and the shopping list do not cover the need</span>
-							</div>
+						<!-- The two view tabs: everything the window needs and
+							only what needs shopping — each carrying the count of
+							the list it switches to (they replace the old metric
+							cards and the "only what needs shopping" checkbox).
+							The button-vue class exempts the buttons from the
+							server's plain-button reset, the same way
+							@nextcloud/vue buttons are exempted. -->
+						<div class="grocycompanion__mealplan-tabs" role="tablist" aria-label="Meal plan view">
+							<button type="button"
+								id="grocycompanion-mealplan-tab-all"
+								ref="tabAll"
+								class="button-vue grocycompanion__mealplan-tab"
+								:class="{ 'is-active': view === 'all' }"
+								role="tab"
+								:aria-selected="view === 'all' ? 'true' : 'false'"
+								aria-controls="grocycompanion-mealplan-panel"
+								:tabindex="view === 'all' ? 0 : -1"
+								@click="selectView('all')"
+								@keydown="onTabKeydown">
+								<span class="grocycompanion__mealplan-tab-count">{{ products().length }}</span>
+								<span class="grocycompanion__mealplan-tab-label">Products</span>
+							</button>
+							<button type="button"
+								id="grocycompanion-mealplan-tab-short"
+								ref="tabShort"
+								class="button-vue grocycompanion__mealplan-tab"
+								:class="{ 'is-active': view === 'short' }"
+								role="tab"
+								:aria-selected="view === 'short' ? 'true' : 'false'"
+								aria-controls="grocycompanion-mealplan-panel"
+								:tabindex="view === 'short' ? 0 : -1"
+								title="Stock and the shopping list do not cover the need"
+								@click="selectView('short')"
+								@keydown="onTabKeydown">
+								<span class="grocycompanion__mealplan-tab-count">{{ shopCount() }}</span>
+								<span class="grocycompanion__mealplan-tab-label">To shop for</span>
+							</button>
 						</div>
 
-						<p v-if="products().length === 0" class="grocycompanion__overview-empty">
+						<p v-if="products().length === 0" class="grocycompanion__overview-empty"
+							id="grocycompanion-mealplan-panel" role="tabpanel"
+							:aria-labelledby="view === 'all' ? 'grocycompanion-mealplan-tab-all' : 'grocycompanion-mealplan-tab-short'">
 							Nothing is planned for {{ data.today }} – {{ data.window_end }}.
 						</p>
 
-						<div v-else class="grocycompanion__mealplan">
-							<label v-if="data.meal_plan.products_with_shortfall > 0"
-								class="grocycompanion__mealplan-filter">
-								<input type="checkbox" v-model="onlyShort">
-								<span>Only what needs shopping</span>
-							</label>
-
+						<div v-else class="grocycompanion__mealplan"
+							id="grocycompanion-mealplan-panel" role="tabpanel"
+							:aria-labelledby="view === 'all' ? 'grocycompanion-mealplan-tab-all' : 'grocycompanion-mealplan-tab-short'">
 							<p v-if="rows().length === 0" class="grocycompanion__overview-empty">
 								Everything needed is in stock — nothing to shop for.
 							</p>

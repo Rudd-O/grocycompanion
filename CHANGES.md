@@ -3,6 +3,17 @@
 Concise change log. Newest first; a few literal lines per entry.
 Updated on every release (see `AGENTS.md` → Releasing).
 
+## Unreleased
+
+Meal plan: the two metric cards are the list's view tabs now —
+"Products" (everything the next 15 days need) and "To shop for" (only
+what needs shopping: a non-zero shortfall or unconvertible positions)
+— each carrying the count of the list it switches to, so the number on
+a tab and the boxes below it always agree; they replace the cards and
+the "Only what needs shopping" checkbox. The heading carries the
+window as an italic, subdued annotation — "for the next 15 days".
+Pinned by the meal-plan E2E spec.
+
 ## 1.3.10 (app) — 2026-12-21
 
 Meal plan: a recipe's `base_servings` is no longer truncated to an

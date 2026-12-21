@@ -48,6 +48,23 @@
 	font-weight: 500;
 }
 
+/* The heading and its annotation (the Meal plan screen's "for the next
+   15 days"): one line, the annotation next to the heading — italic and
+   subdued. */
+.grocycompanion__header-title {
+	display: flex;
+	align-items: baseline;
+	gap: 8px;
+	min-width: 0;
+}
+
+.grocycompanion__mealplan-window {
+	font-style: italic;
+	font-weight: 400;
+	color: var(--color-text-maxcontrast);
+	white-space: nowrap;
+}
+
 .grocycompanion__subtitle {
 	margin: 0 0 16px;
 	color: var(--color-text-maxcontrast);
@@ -555,15 +572,47 @@
 
 /* --- Meal plan list ---------------------------------------------------- */
 
-/* The filter above the list: a plain checkbox, secondary text. */
-.grocycompanion__mealplan-filter {
-	display: inline-flex;
-	align-items: center;
-	gap: 6px;
+/* The view tabs above the list: the two counts — everything the window
+   needs, and only what needs shopping — as the tab bar that switches
+   the list below (they replace the old metric cards and the "only what
+   needs shopping" checkbox). The active tab carries the underline; the
+   tab's count is the length of the list it shows. */
+.grocycompanion__mealplan-tabs {
+	display: flex;
+	gap: 4px;
+	max-width: 900px;
 	margin-top: 12px;
+	border-bottom: 1px solid var(--color-border);
+}
+
+.grocycompanion__mealplan-tab {
+	display: flex;
+	align-items: baseline;
+	gap: 6px;
+	padding: 8px 12px;
+	border: 0;
+	border-bottom: 2px solid transparent;
+	/* Sit on the tablist's border line. */
+	margin-bottom: -1px;
+	background: none;
+	font: inherit;
 	font-size: 14px;
 	color: var(--color-text-maxcontrast);
 	cursor: pointer;
+	white-space: nowrap;
+}
+
+.grocycompanion__mealplan-tab:hover {
+	color: var(--color-main-text);
+}
+
+.grocycompanion__mealplan-tab.is-active {
+	color: var(--color-main-text);
+	border-bottom-color: var(--color-main-text);
+}
+
+.grocycompanion__mealplan-tab-count {
+	font-weight: bold;
 }
 
 /* One box per needed product, stacked vertically. */

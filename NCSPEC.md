@@ -607,10 +607,15 @@ the grandparent). Sub product lots carry the sub product's name
 
 **The screen** renders:
 
-- **Metric cards** — the number of products needed in the next 15
-  days (`products_total`) and the number that stock and the shopping
-  list do not cover (`products_with_shortfall` — the "to shop for"
-  count, with that sub-text);
+- **View tabs** — a two-tab tab bar under the heading switches the list
+  below: "Products" (everything the window needs) and "To shop for"
+  (only the products that need shopping — a non-zero shortfall or
+  unconvertible positions; the latter may need shopping while their
+  counted shortfall is zero). Each tab carries the count of the list it
+  shows — the same predicate as the list, so the number on a tab and
+  the boxes below it always agree. The heading ("Meal plan") carries
+  the window as an italic, subdued annotation next to it — "for the
+  next 15 days";
 - **One box per product** — the screen is a list of boxes, one per
   needed product, stacked vertically; the entire box header — the
   name and the need as a single sentence — is the discloser (a button
@@ -651,11 +656,6 @@ the grandparent). Sub product lots carry the sub product's name
   (product names, locations, notes, sources) wrap to the box width
   instead of stretching it; a name that carries no break
   opportunities breaks mid-name;
-- **Filter** — a checkbox above the list ("Only what needs shopping")
-  shows only the products with a non-zero shortfall or unconvertible
-  positions (the latter may need shopping while their counted
-  shortfall is zero; the checkbox appears only while such products
-  exist);
 - **Narrow screens** — below 720 px each box stacks: the name sits on
   its own line (the chevron pushed to the line's right end, so the
   name's left margin lines up with the sentence below it), the need
@@ -668,7 +668,7 @@ the grandparent). Sub product lots carry the sub product's name
   the values take the rest, so the values of every row start at the
   same place;
 - a plan with nothing in the window shows an empty-state line naming
-  the window (as does the filter, when it leaves nothing).
+  the window (as does the "To shop for" tab, when it leaves nothing).
 
 **Configuration needed** — while a Grocy value (base URL / API key) is
 missing, the screen shows which value(s) are still missing and links
@@ -1133,8 +1133,8 @@ networking cannot be attached to a network later, which is why the
 `Makefile` creates the containers with `--network grocy-net`.)
 
 The full app behaviour (the Overview screen — metrics, product search
-with lot listing and "not in stock" — the Meal plan screen: metric
-cards, per-product needs + stock breakdown, the sidebar — and the
+with lot listing and "not in stock" — the Meal plan screen: view
+tabs, per-product needs + stock breakdown, the sidebar — and the
 Bulk import screen: queue editing + typeahead, autosave, preview,
 import, partial failure, delete-imported) is exercised against this
 stack in a browser: exact POST bodies, stop-at-first-failure with the

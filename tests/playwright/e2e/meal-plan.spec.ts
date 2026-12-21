@@ -1,14 +1,14 @@
 /**
- * The Meal plan screen: the metric cards (products needed in the
- * 15-day window, products to shop for), the list of product boxes
- * (one box per product — and the entire box is the discloser button:
- * the name and the need as one sentence — "X <unit> needed", then
- * ", Y on shopping list" while the shopping list counts,
- * then ", Z short" in error red while short), the boxes (open by
- * default, collapsing on a click anywhere in the box; the plan's
+ * The Meal plan screen: the view tabs (everything the window needs,
+ * only what needs shopping — each tab carrying its count), the list of
+ * product boxes (one box per product — and the entire box is the
+ * discloser button: the name and the need as one sentence — "X <unit>
+ * needed", then ", Y on shopping list" while the shopping list
+ * counts, then ", Z short" in error red while short), the boxes (open
+ * by default, collapsing on a click anywhere in the box; the plan's
  * entries, the stock lots and the shopping-list entries as three
- * stacked mini tables), the "only what needs shopping" filter, the
- * sidebar navigation, and the "configuration needed" state.
+ * stacked mini tables), the tab switching, the sidebar navigation, and
+ * the "configuration needed" state.
  */
 import { test, expect, type Page } from '@playwright/test'
 import {
@@ -77,26 +77,42 @@ test.describe('meal plan screen', () => {
 		await resetUserState(page)
 	})
 
-	test('shows the metrics and the product boxes', async ({ page }) => {
+	test('shows the view tabs and the product boxes', async ({ page }) => {
 		const data = await mealPlan(page)
 		await page.goto('/apps/grocycompanion/meal-plan', { waitUntil: 'load' })
 
 		await expect(page.locator('.grocycompanion__header h2')).toHaveText('Meal plan')
+		// The window's annotation next to the heading.
+		await expect(page.locator('.grocycompanion__mealplan-window')).toHaveText('for the next 15 days')
 
-		// The metric cards show the API's numbers (the label is matched
-		// exactly).
-		const metric = (label: string) =>
-			page
-				.locator('.grocycompanion__metric', {
-					has: page.locator('.grocycompanion__metric-label', {
-						hasText: new RegExp(`^${label}$`),
-					}),
-				})
-				.locator('.grocycompanion__metric-value')
-		await expect(metric('Products')).toHaveText(String(data.meal_plan.products_total), {
-			timeout: 20_000,
-		})
-		await expect(metric('To shop for')).toHaveText(String(data.meal_plan.products_with_shortfall))
+		// The two view tabs: the heading labels with the counts of the
+		// lists they switch to — everything the window needs, and only
+		// what needs shopping (a non-zero shortfall or unconvertible
+		// positions, so the count matches the tab's own rows).
+		const tabs = page.getByRole('tablist', { name: 'Meal plan view' }).getByRole('tab')
+		await expect(tabs, { timeout: 20_000 }).toHaveCount(2)
+		const allTab = tabs.nth(0)
+		const shortTab = tabs.nth(1)
+		const shopCount = data.meal_plan.products.filter(
+			(p: any) => p.short !== '0' || p.unconverted.length > 0,
+		).length
+		await expect(allTab).toContainText(String(data.meal_plan.products_total))
+		await expect(allTab).toContainText('Products')
+		await expect(shortTab).toContainText(String(shopCount))
+		await expect(shortTab).toContainText('To shop for')
+		await expect(allTab).toHaveAttribute('aria-selected', 'true')
+		await expect(shortTab).toHaveAttribute('aria-selected', 'false')
+
+		// The arrow-key navigation: the arrows switch the view and move
+		// the focus between the two tabs.
+		await allTab.focus()
+		await page.keyboard.press('ArrowRight')
+		await expect(shortTab).toHaveAttribute('aria-selected', 'true')
+		await expect(shortTab).toBeFocused()
+		await expect(page.locator('.grocycompanion__mealplan-row')).toHaveCount(shopCount)
+		await page.keyboard.press('ArrowLeft')
+		await expect(allTab).toHaveAttribute('aria-selected', 'true')
+		await expect(allTab).toBeFocused()
 
 		// One box per needed product: the box's header is the
 		// discloser button (open by default), and the need as one
@@ -182,16 +198,19 @@ test.describe('meal plan screen', () => {
 		await expect(rowFor('Apple').locator('.is-short')).toHaveCount(0)
 		await expect(rowFor('Waxy potatoes').locator('.is-short')).toHaveCount(0)
 
-		// The filter: only the products with a shortfall (the seed
-		// stack's Apple is the one without).
-		const filter = page.locator('.grocycompanion__mealplan-filter')
-		await expect(filter).toBeVisible()
-		await filter.locator('input[type="checkbox"]').check()
+		// The "To shop for" tab: only the products with a shortfall
+		// (the seed stack's Apple is the one without), and back to the
+		// full list.
+		const shortTab = page.getByRole('tab', { name: /To shop for/ })
+		const allTab = page.getByRole('tab', { name: /Products/ })
+		await shortTab.click()
+		await expect(shortTab).toHaveAttribute('aria-selected', 'true')
 		await expect(rows).toHaveCount(
 			data.meal_plan.products.filter((p: any) => p.short !== '0').length,
 		)
 		await expect(rowFor('Apple')).toHaveCount(0)
-		await filter.locator('input[type="checkbox"]').uncheck()
+		await allTab.click()
+		await expect(allTab).toHaveAttribute('aria-selected', 'true')
 		await expect(rows).toHaveCount(5)
 	})
 

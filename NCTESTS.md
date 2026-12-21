@@ -205,7 +205,7 @@ tests/playwright/e2e/
                  #   third character updates the value AND opens the
                  #   dropdown (per keystroke); fully-empty row deleted
                  #   once focus leaves it
-  meal-plan.spec.ts # (6) metrics + the product boxes; the seeded
+  meal-plan.spec.ts # (6) view tabs + the product boxes; the seeded
                  #   plan's needs (including the shopping-list counts);
                  #   the rows open to the plan entries and the stock
                  #   lots; the whole box header is the discloser (a

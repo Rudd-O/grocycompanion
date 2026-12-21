@@ -60,12 +60,13 @@ from Grocy, writes nothing).
   15 days (today through +14): the need as a single sentence — "200
   grams needed" — how much is already on the shopping list (it counts
   toward the need, as Grocy's own stock check does), and the shortfall,
-  if any, in red — the amount to shop for. Two cards up top count the
-  products needed and the products that stock and the shopping list do
-  not cover. The amounts are exact — recipe positions scaled by
-  servings (nested recipes scale too), rounded up where flagged, in
-  the product's stock unit — so no arithmetic is left to you. Use it
-  to double-check inventory and to fill the shopping list.
+  if any, in red — the amount to shop for. Two tabs at the top switch
+  the list between everything the window needs and only what needs
+  shopping; each tab carries its count. The amounts are exact — recipe
+  positions scaled by servings (nested recipes scale too), rounded up
+  where flagged, in the product's stock unit — so no arithmetic is left
+  to you. Use it to double-check inventory and to fill the shopping
+  list.
 - **"Maybe short"** — an ingredient with no unit conversion into the
   product's stock unit (2 tablespoons of paprika, say) cannot be
   counted: the box flags it in red, so you check the pantry yourself.
@@ -75,8 +76,8 @@ from Grocy, writes nothing).
   counts its sub products' lots the way Grocy's own stock check does.
   Use it to see why a product is short before changing the plan or
   buying.
-- **"Only what needs shopping"** filters the list to the shortfalls;
-  the default order is the pantry's (default location, then name), so
+- The **To shop for** tab filters the list to the shortfalls; the
+  default order is the pantry's (default location, then name), so
   checking walks one location at a time. After changing the meal plan
   or a shopping list in Grocy, press **Refresh**.
 
