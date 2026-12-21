@@ -1139,4 +1139,36 @@ function test_meal_plan(): void {
         $additions4,
         'shopping entries: crossed-out entries are never amended and count as covered — the remainder is added or updates the active entry, a covered need is skipped, a different note does not match',
     );
+
+    // Minimum stock outside the plan window (NCSPEC.md §4.5): a product
+    // the plan never mentions but whose min_stock_amount sits above the
+    // counted stock still tops up. Olive oil: min 100, stock 40, and the
+    // done entry 85 covers 30 of the 60 needed — the remainder 30 is
+    // added. Sugar: min 100, stock 0 — 100 is added. Vinegar: min 50,
+    // stock 200 — nothing.
+    $shopProducts5 = [
+        ['id' => 61, 'name' => 'Sugar', 'active' => 1, 'qu_id_stock' => 4, 'min_stock_amount' => 100],
+        ['id' => 62, 'name' => 'Vinegar', 'active' => 1, 'qu_id_stock' => 6, 'min_stock_amount' => 50],
+        ['id' => 63, 'name' => 'Olive oil', 'active' => 1, 'qu_id_stock' => 6, 'min_stock_amount' => 100],
+    ];
+    $shopStock5 = [
+        '63' => [
+            ['id' => 6, 'product_id' => 63, 'amount' => 40, 'location_id' => 1, 'purchased_date' => '2026-12-01', 'best_before_date' => ''],
+        ],
+        '62' => [
+            ['id' => 7, 'product_id' => 62, 'amount' => 200, 'location_id' => 1, 'purchased_date' => '2026-12-01', 'best_before_date' => ''],
+        ],
+    ];
+    $shopListEntries5 = [
+        ['id' => 85, 'product_id' => 63, 'amount' => 30, 'qu_id' => 6, 'shopping_list_id' => 1, 'done' => 1, 'note' => 'Needed for minimum stock'],
+    ];
+    $additions5 = MealPlan::shoppingEntries([], [], [], [], $shopProducts5, $units, [], $shopStock5, $shopListEntries5, $shopToday, 4);
+    t_eq(
+        [
+            ['product_id' => '63', 'amount' => '30', 'note' => 'Needed for minimum stock', 'qu_id' => '6', 'update_id' => null, 'action' => 'add', 'covered' => '30'],
+            ['product_id' => '61', 'amount' => '100', 'note' => 'Needed for minimum stock', 'qu_id' => '4', 'update_id' => null, 'action' => 'add', 'covered' => '0'],
+        ],
+        $additions5,
+        'shopping entries: minimum stock outside the plan window tops up too — a done entry covers its part, a product at or above its minimum gets nothing',
+    );
 }

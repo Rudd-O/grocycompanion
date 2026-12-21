@@ -694,9 +694,11 @@ screen itself never writes.
 
 ### 4.5 The Shortfall screen
 
-The shopping-list additions the window's plan still misses — a table
-of exactly what the cart button would write, so the list can be
-inspected before it is touched. The rows come from the app's own
+The shopping-list additions the app would write — the window's missing
+products, the minimum-stock top-ups, and every product below its
+minimum stock — a table of exactly what the cart button would write, so
+the list can be inspected before it is touched. The rows come from the
+app's own
 `GET /meal-plan/shop-missing/preview` endpoint (NoCSRF — it fetches
 from Grocy but writes nothing), fetched on load and again after every
 write. One row per group: the product's name, the amount to write (an
@@ -714,7 +716,8 @@ days" (the Meal plan screen's window).
 
 The header bar's **cart button** (accessible name "To shopping list";
 its title doubles as the tooltip — the products the plan still misses,
-and the minimum-stock top-ups, are added to the Grocy shopping list),
+the minimum-stock top-ups, and the products below their minimum stock,
+are added to the Grocy shopping list),
 disabled while its request is in flight. Pressing it writes the listed
 additions (`POST /meal-plan/shop-missing`) and re-fetches the table —
 so the table then shows what the list now carries (the written groups
@@ -724,8 +727,9 @@ updated 1 in “Shopping list”`; `Nothing to add — the plan is covered
 by stock.` when the plan is fully covered by stock; `Nothing to add —
 checked-off entries on the list cover the plan.` when only checked-off
 entries cover it); on failure the error note. The screen never reloads
-the page. It covers every product of the meal plan's window — the Meal
-plan screen's view tabs filter their list, not the addition.
+the page. It covers every product of the meal plan's window plus every
+product below its minimum stock, window or not — the Meal plan screen's
+view tabs filter their list, not the addition.
 
 The additions are computed server-side at click time from a fresh
 Grocy fetch (the screen's document recomputed — never a stale page),
@@ -746,7 +750,10 @@ the entry's note in quotes when it carries one), `<day>` the row's day
 added for `min_stock_amount − X` with the note `Needed for minimum
 stock` (the product's own minimum only — Grocy's
 `cumulate_min_stock_amount_of_sub_products` alert setting is out of
-scope). An entry of zero is never added. X starts from the stock alone
+scope). The loop walks the window's products plus every other product
+with a non-zero `min_stock_amount`: a product below its minimum that
+the plan never mentions tops up the same way (no row subtracts from its
+X), and a product at or above its minimum adds nothing. An entry of zero is never added. X starts from the stock alone
 — existing shopping-list entries do not count toward it — but they
 govern the writes: the additions are grouped by (product, display
 unit, note), the display unit being the one the addition would write

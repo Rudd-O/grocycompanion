@@ -149,7 +149,7 @@ function actionLabel(entry) {
 				<NcButton v-if="hasConfig"
 					variant="tertiary"
 					aria-label="To shopping list"
-					title="The products the plan still misses, and the minimum-stock top-ups, are added to the Grocy shopping list"
+					title="The products the plan still misses, the minimum-stock top-ups, and the products below their minimum stock, are added to the Grocy shopping list"
 					:disabled="shopLoading"
 					@click="shopMissing">
 					<template #icon>
@@ -200,9 +200,10 @@ function actionLabel(entry) {
 					<template v-else-if="data">
 						<p class="grocycompanion__shop-preview-intro">
 							The entries below go to “{{ data.list }}” — the products the
-							plan still misses and the minimum-stock top-ups. Checked-off
-							entries are never changed — they count as bought and on their
-							way, so only what they do not cover is added.
+							plan still misses, the minimum-stock top-ups, and every
+							product below its minimum stock. Checked-off entries are
+							never changed — they count as bought and on their way, so
+							only what they do not cover is added.
 						</p>
 						<p v-if="rows.length === 0" class="grocycompanion__overview-empty">
 							Nothing to add — the plan is covered by stock.

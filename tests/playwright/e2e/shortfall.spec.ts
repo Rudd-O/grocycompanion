@@ -46,7 +46,7 @@ test.describe('shortfall screen', () => {
 		await expect(button).toBeVisible({ timeout: 20_000 })
 		await expect(button).toHaveAttribute(
 			'title',
-			'The products the plan still misses, and the minimum-stock top-ups, are added to the Grocy shopping list',
+			'The products the plan still misses, the minimum-stock top-ups, and the products below their minimum stock, are added to the Grocy shopping list',
 		)
 
 		// The table: one row per preview entry — the product, the amount

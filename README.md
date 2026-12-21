@@ -5,9 +5,9 @@ Your [Grocy](https://grocy.info) at a glance, what your meal plan's next
 as stock entries — directly from Nextcloud, with an on-screen preview of
 every request before anything is written.
 
-| Overview | Meal plan | Bulk import |
-|---|---|---|
-| <img src="docs/overview.png" alt="Overview screen" width="300"> | <img src="docs/meal-plan.png" alt="Meal plan screen" width="300"> | <img src="docs/bulk-import.png" alt="Bulk import screen" width="300"> |
+| Overview | Meal plan | Shortfall | Bulk import |
+|---|---|---|---|
+| <img src="docs/overview.png" alt="Overview screen" width="300"> | <img src="docs/meal-plan.png" alt="Meal plan screen" width="300"> | <img src="docs/shortfall.png" alt="Shortfall screen" width="300"> | <img src="docs/bulk-import.png" alt="Bulk import screen" width="300"> |
 
 Grocy companion has a few screens, reached from the app's sidebar:
 
@@ -95,7 +95,8 @@ is read-only; the cart button writes).
   add, update, or no change. For each product the plan's needs are
   counted against the stock you have, and what the stock does not
   cover becomes an entry — plus a top-up to the product's minimum
-  stock when it has one.
+  stock when it has one. Products the plan never mentions but that sit
+  below their minimum stock are listed the same way.
 - **Crossed-out entries are left alone** — they count as bought and on
   their way, and only what they do not cover is added; the covered
   amount shows under the row's amount.

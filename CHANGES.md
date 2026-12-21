@@ -21,7 +21,8 @@ as a purchase in transit, and its group writes only the remainder
 (need − covered) to the list's active entry or a new one, a covered
 need being skipped — while a matching active entry is updated in
 place, so pressing the button twice updates the same entries instead
-of duplicating them.
+of duplicating them. The list also covers products outside the plan
+window that sit below their minimum stock.
 
 Meal plan: the two metric cards are the list's view tabs now —
 "Products" (everything the next 15 days need) and "To shop for" (only

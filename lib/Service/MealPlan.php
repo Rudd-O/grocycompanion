@@ -206,20 +206,23 @@ final class MealPlan {
     }
 
     /**
-     * The shopping-list additions — the Meal plan screen's "To shopping
-     * list" button (NCSPEC.md §4.4): per product, X starts at the
-     * counted stock (the screen's "available": the product's own lots
-     * plus its active direct sub products' lots, in the product's
-     * stock unit); every "Needed from the plan" row of that product
-     * subtracts its counted stock-unit amount in the order the screen
-     * lists the rows (day, then source, then note, then the larger
-     * counted amount), and a row driving X negative adds a part for
-     * `abs(X)` with the note "Needed for <source> on <day>" —
+     * The shopping-list additions — the Shortfall screen's "To
+     * shopping list" button (NCSPEC.md §4.5): per product, X starts
+     * at the counted stock (the screen's "available": the product's
+     * own lots plus its active direct sub products' lots, in the
+     * product's stock unit); every "Needed from the plan" row of that
+     * product subtracts its counted stock-unit amount in the order the
+     * screen lists the rows (day, then source, then note, then the
+     * larger counted amount), and a row driving X negative adds a part
+     * for `abs(X)` with the note "Needed for <source> on <day>" —
      * `<source>` the Source-cell text as the screen shows it (the
      * entry's note in quotes when it carries one) — zeroing X. After
      * the rows, a non-zero `min_stock_amount` above X adds one more
      * part for `min_stock_amount − X` with the note "Needed for
-     * minimum stock".
+     * minimum stock". The loop walks the products the plan window
+     * requires plus every other product with a non-zero
+     * `min_stock_amount` — a product below its minimum that the plan
+     * never mentions still tops up (no row subtracts from its X).
      *
      * The parts are the writes' raw material: they are grouped by
      * (product, display unit, note) — the display unit the addition
@@ -319,11 +322,29 @@ final class MealPlan {
             return '';
         };
 
-        // The products in the name order the document lists them, so
-        // the writes are deterministic. (The need accumulator is keyed
-        // by product id: PHP coerces numeric-string keys to int, as in
-        // summarize().)
+        // The products the loop walks: the window's needs, plus every
+        // other product whose min_stock_amount is non-zero — a product
+        // below its minimum that the plan never mentions still tops
+        // up (its X starts at the stock; no row subtracts from it).
+        // The name order the document lists them in, so the writes are
+        // deterministic. (The need accumulator is keyed by product id:
+        // PHP coerces numeric-string keys to int, as in summarize().)
+        $inWindow = [];
+        foreach ($needs as $needsProductId => $_) {
+            $inWindow[(string)$needsProductId] = true;
+        }
         $order = array_keys($needs);
+        foreach ($products as $product) {
+            $id = (string)($product['id'] ?? '');
+            if ($id === '' || isset($inWindow[$id])) {
+                continue;
+            }
+            $min = Decimal::parseQuantity($product['min_stock_amount'] ?? 0) ?? '0';
+            if (bccomp($min, '0', 20) === 0) {
+                continue;
+            }
+            $order[] = $id;
+        }
         usort($order, static fn (int|string $a, int|string $b): int =>
             strcasecmp((string)($productsById[(string)$a]['name'] ?? ''), (string)($productsById[(string)$b]['name'] ?? ''))
             ?: strcmp((string)($productsById[(string)$a]['name'] ?? ''), (string)($productsById[(string)$b]['name'] ?? '')));
@@ -362,7 +383,7 @@ final class MealPlan {
                 $groups[$note] = bcadd($groups[$note], $amount, 20);
             };
 
-            foreach (self::sortEntries($needs[$productId]['entries']) as $entry) {
+            foreach (self::sortEntries($needs[$productId]['entries'] ?? []) as $entry) {
                 $x = bcsub($x, $entry['counted'], 20);
                 if (bccomp($x, '0', 20) >= 0) {
                     continue;
