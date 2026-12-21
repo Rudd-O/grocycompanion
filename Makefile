@@ -176,8 +176,13 @@ nc-deploy: package
 	podman exec $(NC_NAME) sh -c "rm -rf /var/www/html/apps/$(APP_ID) && tar -xzf /tmp/g.tar.gz -C /var/www/html/apps/ && rm /tmp/g.tar.gz"
 	# The reproducible package stamps file mtimes to 1970; without real
 	# mtimes Apache serves a constant ETag and browsers holding a
-	# same-version cache (?v= is unchanged) never revalidate.
-	podman exec $(NC_NAME) sh -c "find /var/www/html/apps/$(APP_ID)/js /var/www/html/apps/$(APP_ID)/css -type f -exec touch {} +"
+	# same-version cache (?v= is unchanged) never revalidate — and
+	# OPcache (validate_timestamps on, revalidate_freq 60) keeps a
+	# same-mtime stale routes.php/GrocyController.php compiled, so
+	# changed PHP files (new routes, new controller methods) never take
+	# effect until the container restarts. Real mtimes fix both: the
+	# browsers revalidate, and OPcache revalidates within the window.
+	podman exec $(NC_NAME) sh -c "find /var/www/html/apps/$(APP_ID) -type f -exec touch {} +"
 	-podman exec $(NC_NAME) php occ app:disable $(APP_ID)
 	podman exec $(NC_NAME) php occ app:enable $(APP_ID)
 	# Fresh cachebuster value = every asset URL on the stack changes =

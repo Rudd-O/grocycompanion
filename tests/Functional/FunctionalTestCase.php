@@ -152,6 +152,13 @@ abstract class FunctionalTestCase extends TestCase {
         if ($method === 'POST') {
             curl_setopt($ch, CURLOPT_POST, true);
             curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($json ?? []));
+        } elseif ($method !== 'GET') {
+            // PUT / DELETE (and anything else): the method as-is, with
+            // the JSON body when one is given.
+            curl_setopt($ch, CURLOPT_CUSTOMREQUEST, $method);
+            if ($json !== null) {
+                curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($json));
+            }
         }
         $raw = (string)curl_exec($ch);
         $status = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);

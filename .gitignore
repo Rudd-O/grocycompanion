@@ -7,5 +7,5 @@
 /test-results
 /playwright-report
 /.phpunit.cache
-grocy.db
+grocy*.db
 tmp-*

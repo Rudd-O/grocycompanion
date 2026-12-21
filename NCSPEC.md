@@ -677,9 +677,10 @@ to the settings page ("Open settings", same-tab navigation). The
 **Refresh** icon button re-fetches the document.
 
 **To shopping list** — a shopping-cart icon button next to **Refresh**
-(shown whenever **Refresh** is; title and accessible name "To shopping
-list"; tooltip: the products the plan still misses, and the
-minimum-stock top-ups, are added to the Grocy shopping list), disabled
+(shown whenever **Refresh** is; accessible name "To shopping list";
+its title doubles as the tooltip — the products the plan still misses,
+and the minimum-stock top-ups, are added to the Grocy shopping list),
+disabled
 while its request is in flight; on success a status line reports how
 many entries were added and updated, and to which list (e.g. `Added
 2 entries and updated 1 in “Shopping list”`; `Nothing to add` when the

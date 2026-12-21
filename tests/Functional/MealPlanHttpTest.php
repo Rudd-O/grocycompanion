@@ -3,10 +3,14 @@
 declare(strict_types=1);
 
 /**
- * The Meal plan screen's endpoint over HTTP, against the seeded stack:
+ * The Meal plan screen's endpoints over HTTP, against the seeded stack:
  * GET /meal-plan-data (the per-product needs of the next 15 days —
  * direct entries plus recipe entries expanded to their positions — with
- * each product's stock breakdown and shopping-list entries).
+ * each product's stock breakdown and shopping-list entries) and
+ * POST /meal-plan/shop-missing (the "To shopping list" button: the
+ * window's missing products into the shopping list, matching entries
+ * updated in place — the test presses it twice to pin the
+ * idempotence, and restores the list afterwards).
  *
  * The expected document is not hard-coded: each test re-reads the same
  * data through Grocy's own REST API (host side) and recomputes it with
@@ -221,6 +225,187 @@ final class MealPlanHttpTest extends FunctionalTestCase {
         foreach ($mushrooms['entries'] as $entry) {
             $this->assertSame('1', $entry['amount']);
             $this->assertSame('cup', $entry['unit']);
+        }
+    }
+
+    public function test_shop_missing_writes_in_place_and_is_idempotent(): void {
+        $this->requireGrocy();
+        $this->saveConfig();
+
+        // The app's own "today" (the container's clock) — the recompute
+        // below must use the same reference date.
+        $resp = $this->http('GET', $this->appPath('/meal-plan-data'));
+        $this->assertSame(200, $resp['status']);
+        $this->assertSame('ok', $resp['json']['status'], 'meal-plan-data must be ok: ' . ($resp['json']['message'] ?? ''));
+        $today = $resp['json']['today'];
+
+        // Everything the pure service needs, from Grocy's own API (host
+        // side) — the same way the meal plan document test does.
+        [$status, $mealPlan] = $this->grocy('GET', 'objects/meal_plan');
+        $this->assertSame(200, $status);
+        [$status, $recipes] = $this->grocy('GET', 'objects/recipes');
+        $this->assertSame(200, $status);
+        [$status, $positions] = $this->grocy('GET', 'objects/recipes_pos');
+        $this->assertSame(200, $status);
+        [$status, $nestings] = $this->grocy('GET', 'objects/recipes_nestings');
+        $this->assertSame(200, $status);
+        [$status, $products] = $this->grocy('GET', 'objects/products');
+        $this->assertSame(200, $status);
+        [$status, $units] = $this->grocy('GET', 'objects/quantity_units');
+        $this->assertSame(200, $status);
+        [$status, $conversions] = $this->grocy('GET', 'objects/quantity_unit_conversions_resolved');
+        $this->assertSame(200, $status);
+        [$status, $shoppingLists] = $this->grocy('GET', 'objects/shopping_lists');
+        $this->assertSame(200, $status);
+
+        // The instance's decimal places for stock amounts.
+        $amountDecimals = 4;
+        [$status, $setting] = $this->grocy('GET', 'user/settings/stock_decimal_places_amounts');
+        if ($status === 200 && is_array($setting) && array_key_exists('value', $setting)) {
+            $amountDecimals = (int)Decimal::toDecimalString($setting['value']);
+        }
+
+        // The target list: the smallest id (Grocy's default).
+        $listId = null;
+        $listName = '';
+        foreach ($shoppingLists as $list) {
+            $id = (int)($list['id'] ?? 0);
+            if ($id <= 0) {
+                continue;
+            }
+            if ($listId === null || $id < $listId) {
+                $listId = $id;
+                $listName = trim((string)($list['name'] ?? ''));
+            }
+        }
+        $this->assertNotNull($listId, 'the seeded stack carries a shopping list');
+
+        // The baseline: the whole shopping list — the match candidates
+        // and the cleanup's reference.
+        [$status, $shopping] = $this->grocy('GET', 'objects/shopping_list');
+        $this->assertSame(200, $status);
+        $baseline = [];
+        $listEntries = [];
+        foreach ($shopping as $row) {
+            $baseline[(string)$row['id']] = $row;
+            if ((int)($row['shopping_list_id'] ?? 0) === $listId) {
+                $listEntries[] = $row;
+            }
+        }
+
+        // The stock side, exactly as the controller fetches it (the
+        // products the window needs).
+        $summary = MealPlan::summarize(
+            $mealPlan,
+            $recipes,
+            $positions,
+            $nestings,
+            $products,
+            $units,
+            $conversions,
+            $today,
+            $amountDecimals,
+        );
+        $stock = [];
+        foreach (array_unique(array_column($summary['products'], 'id')) as $productId) {
+            [$status, $entries] = $this->grocy('GET', "stock/products/$productId/entries?include_sub_products=true");
+            $this->assertSame(200, $status);
+            $stock[$productId] = $entries;
+        }
+
+        // The expected writes, recomputed with the pure service.
+        $expected = MealPlan::shoppingEntries(
+            $mealPlan,
+            $recipes,
+            $positions,
+            $nestings,
+            $products,
+            $units,
+            $conversions,
+            $stock,
+            $listEntries,
+            $today,
+            $amountDecimals,
+        );
+        $expectedAdded = 0;
+        foreach ($expected as $write) {
+            if ($write['update_id'] === null) {
+                $expectedAdded++;
+            }
+        }
+
+        $created = [];
+        $byId = [];
+        try {
+            // The first press: the endpoint's counts must match the
+            // recompute, and the writes must have landed.
+            $resp = $this->http('POST', $this->appPath('/meal-plan/shop-missing'));
+            $this->assertSame(200, $resp['status']);
+            $this->assertSame('ok', $resp['json']['status'], 'shop-missing must succeed: ' . ($resp['json']['message'] ?? ''));
+            $this->assertSame($expectedAdded, $resp['json']['added']);
+            $this->assertSame(count($expected) - $expectedAdded, $resp['json']['updated']);
+            $this->assertSame($listName, $resp['json']['list']);
+
+            [$status, $after] = $this->grocy('GET', 'objects/shopping_list');
+            $this->assertSame(200, $status);
+            foreach ($after as $row) {
+                $byId[(string)$row['id']] = $row;
+            }
+            $created = array_diff_key($byId, $baseline);
+            $this->assertCount($expectedAdded, $created, 'the new entries were created');
+            foreach ($created as $row) {
+                $this->assertSame($listId, (int)$row['shopping_list_id'], 'the created entries are in the target list');
+            }
+            // Every expected write is on the list now: the creations
+            // with their amount, the updates set to their amount (the
+            // entry the update targeted, by id).
+            foreach ($expected as $write) {
+                $matched = false;
+                foreach ($byId as $row) {
+                    if ((string)$row['product_id'] !== $write['product_id']
+                        || trim((string)($row['note'] ?? '')) !== $write['note']) {
+                        continue;
+                    }
+                    if ($write['update_id'] !== null) {
+                        if ((string)$row['id'] === $write['update_id']) {
+                            $this->assertSame(0, bccomp((string)$row['amount'], $write['amount'], 6), 'the matched entry was updated in place to the computed amount');
+                            $matched = true;
+                        }
+                    } elseif (isset($created[(string)$row['id']])) {
+                        $this->assertSame(0, bccomp((string)$row['amount'], $write['amount'], 6), 'the created entry carries the computed amount');
+                        $matched = true;
+                    }
+                }
+                $this->assertTrue($matched, 'the write is on the list: ' . $write['note']);
+            }
+
+            // The second press: the same entries are updated in place —
+            // nothing new is created, nothing is duplicated.
+            $resp = $this->http('POST', $this->appPath('/meal-plan/shop-missing'));
+            $this->assertSame(200, $resp['status']);
+            $this->assertSame('ok', $resp['json']['status'], 'the second press must succeed: ' . ($resp['json']['message'] ?? ''));
+            $this->assertSame(0, $resp['json']['added'], 'the second press adds nothing new');
+            $this->assertSame(count($expected), $resp['json']['updated'], 'the second press updates every entry in place');
+            [$status, $after2] = $this->grocy('GET', 'objects/shopping_list');
+            $this->assertSame(200, $status);
+            $ids1 = array_map('strval', array_keys($byId));
+            sort($ids1);
+            $ids2 = array_map(static fn (array $row): string => (string)$row['id'], $after2);
+            sort($ids2);
+            $this->assertSame($ids1, $ids2, 'no entry was duplicated by the second press');
+        } finally {
+            // Restore the stack: the entries the presses created are
+            // removed, and the touched entries' baseline amounts are
+            // put back.
+            foreach (array_keys($created) as $id) {
+                $this->grocy('DELETE', "objects/shopping_list/$id");
+            }
+            foreach ($baseline as $id => $row) {
+                if (!isset($byId[$id]) || (string)($byId[$id]['amount'] ?? '') === (string)$row['amount']) {
+                    continue;
+                }
+                $this->grocy('PUT', "objects/shopping_list/$id", ['amount' => $row['amount']]);
+            }
         }
     }
 }

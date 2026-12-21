@@ -88,6 +88,13 @@ export const api = {
 	// The meal plan screen: per-product needs of the next 15 days (today
 	// through +14) with each product's stock breakdown. Read-only.
 	mealPlan: () => request('/apps/grocycompanion/meal-plan-data'),
+	// The meal plan screen's "To shopping list" button: the window's
+	// missing products (and the minimum-stock top-ups) into the Grocy
+	// shopping list, updating matching entries in place; the screen
+	// re-fetches its document on success.
+	shopMissing: () => request('/apps/grocycompanion/meal-plan/shop-missing', {
+		method: 'POST',
+	}),
 	// The user's stored queue rows (to refresh the grid, e.g. after an
 	// import removed rows).
 	rows: () => request('/apps/grocycompanion/rows'),

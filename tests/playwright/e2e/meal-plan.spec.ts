@@ -16,6 +16,8 @@ import {
 	requireStack,
 	resetUserState,
 	saveConfig,
+	grocyShoppingList,
+	grocyShoppingWrite,
 	BASE_URL,
 	GROCY_APP_URL,
 	GROCY_API_KEY,
@@ -403,5 +405,88 @@ test.describe('meal plan screen', () => {
 
 		// Leave the stack configured for the other specs.
 		await saveConfig(page, GROCY_APP_URL, GROCY_API_KEY)
+	})
+
+	test('the shopping list button adds the missing products, in place', async ({ page }) => {
+		await page.goto('/apps/grocycompanion/meal-plan', { waitUntil: 'load' })
+
+		// The button next to Refresh: the cart icon, the accessible
+		// name, the tooltip explaining the addition.
+		const button = page.getByRole('button', { name: 'To shopping list' })
+		await expect(button).toBeVisible({ timeout: 20_000 })
+		await expect(button).toHaveAttribute(
+			'title',
+			'The products the plan still misses, and the minimum-stock top-ups, are added to the Grocy shopping list',
+		)
+
+		// The baseline: the seed's shopping entries (host side), so the
+		// test can verify the writes and restore the stack afterwards.
+		const before = await grocyShoppingList()
+		expect(before, 'the shopping list must be reachable from the host').not.toBeNull()
+		const beforeAmounts = new Map(before!.map((row) => [String(row.id), row.amount]))
+		const beforeIds = new Set(beforeAmounts.keys())
+
+		try {
+			// The first press: the status line reports the addition, and
+			// the screen re-fetches its document — no page reload — so
+			// the written entries show up in the boxes' shopping tables.
+			await button.click()
+			const status = page.locator('.grocycompanion__banner')
+			await expect(status).toBeVisible({ timeout: 20_000 })
+			const statusText = ((await status.textContent()) ?? '').trim()
+			expect(statusText).toMatch(
+				/^(Added \d+ entr(y|ies)( and updated \d+ entr(y|ies))?|Updated \d+ entr(y|ies)) in “.+.”$|^Nothing to add/,
+			)
+
+			// The writes landed: the seed's Dried mushrooms are short
+			// (1 pack, no stock), so at least one entry was created —
+			// noted "Needed for …", all in one list.
+			const after = await grocyShoppingList()
+			expect(after).not.toBeNull()
+			const created = after!.filter((row) => !beforeIds.has(String(row.id)))
+			expect(created.length, 'the missing products were added').toBeGreaterThanOrEqual(1)
+			for (const row of created) {
+				expect(String(row.note)).toMatch(/^Needed for /)
+				expect(Number(row.amount)).toBeGreaterThan(0)
+			}
+			const lists = new Set(created.map((row) => String(row.shopping_list_id)))
+			expect(lists.size).toBe(1, 'the additions went to one list')
+
+			// The screen re-fetched its document: the payload now
+			// carries the new entries (they show in the boxes'
+			// shopping-list tables).
+			const data = await mealPlan(page)
+			let neededRows = 0
+			for (const product of data.meal_plan.products) {
+				for (const row of product.shopping) {
+					if (String(row.note).startsWith('Needed for ')) {
+						neededRows++
+					}
+				}
+			}
+			expect(neededRows).toBe(created.length)
+
+			// The second press: the same entries are updated in place —
+			// the status reports updates, and nothing is duplicated.
+			await button.click()
+			await expect(status).toContainText(/Updated \d+ entr/, { timeout: 20_000 })
+			const after2 = await grocyShoppingList()
+			expect(after2).not.toBeNull()
+			const ids1 = after!.map((row) => String(row.id)).sort()
+			const ids2 = after2!.map((row) => String(row.id)).sort()
+			expect(ids2).toEqual(ids1)
+		} finally {
+			// Restore the stack: the created entries are removed and the
+			// touched baseline entries' amounts are put back.
+			const current = await grocyShoppingList()
+			for (const row of current ?? []) {
+				const id = String(row.id)
+				if (!beforeIds.has(id)) {
+					await grocyShoppingWrite('DELETE', id)
+				} else if (String(beforeAmounts.get(id)) !== String(row.amount)) {
+					await grocyShoppingWrite('PUT', id, { amount: beforeAmounts.get(id) })
+				}
+			}
+		}
 	})
 })

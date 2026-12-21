@@ -85,8 +85,8 @@ OCP types resolve through the `nextcloud/ocp` static-analysis package
 (`^34.0`, `composer.json` `autoload-dev` maps `OCP\` to it); PHPUnit is
 pinned to a PHP 8.1 platform (NC 30 compatibility).
 
-**Run:** `make test` (300 assertions) · `composer run test:unit`
-(PHUnit: 7 tests, 324 assertions). Both run the identical code.
+**Run:** `make test` (421 assertions) · `composer run test:unit`
+(PHUnit: 8 tests, 445 assertions). Both run the identical code.
 
 ### L2 — Integration tests (in-process, real Nextcloud server)
 
@@ -205,14 +205,16 @@ tests/playwright/e2e/
                  #   third character updates the value AND opens the
                  #   dropdown (per keystroke); fully-empty row deleted
                  #   once focus leaves it
-  meal-plan.spec.ts # (6) view tabs + the product boxes; the seeded
+  meal-plan.spec.ts # (7) view tabs + the product boxes; the seeded
                  #   plan's needs (including the shopping-list counts);
                  #   the rows open to the plan entries and the stock
                  #   lots; the whole box header is the discloser (a
                  #   click anywhere toggles it); the mini tables
                  #   restack vertically on narrow screens; the sidebar
                  #   switches between the three screens; needs-config
-                 #   state
+                 #   state; the "To shopping list" button (the missing
+                 #   products are added, matching entries updated in
+                 #   place — the second press duplicates nothing)
   import.spec.ts    # (5) preview: plan, masked requests (POST Grocy +
                  #   DELETE queue row), writes nothing; a row without a
                  #   note falls back to "<qty> <unit>" and a duplicate
@@ -332,8 +334,8 @@ checks).
 | Layer | Suite | Result |
 |---|---|---|
 | L0 | `make lint` | all files clean |
-| L1 | `make test` | 300/300 assertions |
-| L1 | PHPUnit Unit (`phpunit.xml`) | 7 tests, 324 assertions |
+| L1 | `make test` | 421/421 assertions |
+| L1 | PHPUnit Unit (`phpunit.xml`) | 8 tests, 445 assertions |
 | L2 | Integration, in-container (`phpunit-integration.xml`) | 27 tests, 139 assertions |
 | L3 | Functional, host (`phpunit-functional.xml`) | 26 tests, 566 assertions |
 | L4 | Playwright E2E | 30 passed (11.3 min) |

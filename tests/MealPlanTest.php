@@ -9,9 +9,11 @@ declare(strict_types=1);
  * (servings scaling, nested recipes, round-up, Grocy's display rules —
  * the stock-unit amount shown in the position's display unit, variable
  * amounts, the single-unit flag — quantization), the stock breakdown
- * (lots, available, short) and the shopping-list side (entries and sub
+ * (lots, available, short), the shopping-list side (entries and sub
  * products' entries counting toward the need, the entry's own display
- * unit, the list names).
+ * unit, the list names) and the shopping-list additions behind the
+ * "To shopping list" button (the X algorithm, the (product, display
+ * unit, note) grouping, the in-place update of matching entries).
  *
  * The fixtures mirror the seeded test stack (ci/seed-grocy.sh) with
  * fixed dates: $today is 2026-12-04, so the results are deterministic.
@@ -951,5 +953,144 @@ function test_meal_plan(): void {
         ],
         $shopNoConv['products'][0]['shopping'],
         'shopping, no conversion to the display unit: the raw amount in the display unit',
+    );
+
+    // --- shoppingEntries(): the "To shopping list" button (NCSPEC.md
+    // §4.4) ---
+    // The spec's first example: 250 g of Karotten in stock, 200 g
+    // needed by Bourguignon on 2026-12-15 and 250 g by Carrot cake on
+    // 2026-12-16 — the stock covers the first need, drives the second
+    // 200 g below zero: one entry for 200 g, noted after the row that
+    // caused it, the stock zeroed for the rows after it. The display
+    // unit is the product's stock unit (it has no purchase unit).
+    $shopToday = '2026-12-04';
+    $shopProducts = [
+        ['id' => 50, 'name' => 'Karotten', 'active' => 1, 'qu_id_stock' => 4, 'min_stock_amount' => 0],
+    ];
+    $shopRecipes = [
+        ['id' => 60, 'name' => 'Bourguignon', 'base_servings' => 1, 'type' => ''],
+        ['id' => 61, 'name' => 'Carrot cake', 'base_servings' => 1, 'type' => ''],
+    ];
+    $shopPositions = [
+        ['id' => 1, 'recipe_id' => 60, 'product_id' => 50, 'amount' => 200, 'qu_id' => 4, 'round_up' => 0],
+        ['id' => 2, 'recipe_id' => 61, 'product_id' => 50, 'amount' => 250, 'qu_id' => 4, 'round_up' => 0],
+    ];
+    $shopPlan = [
+        ['id' => 1, 'day' => '2026-12-15', 'type' => 'recipe', 'product_id' => '', 'product_amount' => '', 'recipe_id' => 60, 'recipe_servings' => 1, 'done' => 0, 'note' => ''],
+        ['id' => 2, 'day' => '2026-12-16', 'type' => 'recipe', 'product_id' => '', 'product_amount' => '', 'recipe_id' => 61, 'recipe_servings' => 1, 'done' => 0, 'note' => ''],
+    ];
+    $shopStock = [
+        '50' => [
+            ['id' => 1, 'product_id' => 50, 'amount' => 250, 'location_id' => 1, 'purchased_date' => '2026-12-01', 'best_before_date' => '2026-12-30'],
+        ],
+    ];
+    $additions = MealPlan::shoppingEntries($shopPlan, $shopRecipes, $shopPositions, [], $shopProducts, $units, [], $shopStock, [], $shopToday, 4);
+    t_eq(
+        [
+            ['product_id' => '50', 'amount' => '200', 'note' => 'Needed for Carrot cake (1 serving) on 2026-12-16', 'qu_id' => '4', 'update_id' => null],
+        ],
+        $additions,
+        'shopping entries: the spec\'s Karotten example — one entry for the row that drives the stock below zero',
+    );
+
+    // The spec's second example: 500 ml of Milk in stock, a minimum of
+    // 250 ml, Chocolate cake needing 300 ml — the cake's row does not
+    // drive the stock below zero, but the minimum stock does: one
+    // entry for 50 ml, noted "Needed for minimum stock".
+    $shopProducts2 = [
+        ['id' => 51, 'name' => 'Milk', 'active' => 1, 'qu_id_stock' => 6, 'min_stock_amount' => 250],
+    ];
+    $shopRecipes2 = [
+        ['id' => 62, 'name' => 'Chocolate cake', 'base_servings' => 1, 'type' => ''],
+    ];
+    $shopPositions2 = [
+        ['id' => 3, 'recipe_id' => 62, 'product_id' => 51, 'amount' => 300, 'qu_id' => 6, 'round_up' => 0],
+    ];
+    $shopPlan2 = [
+        ['id' => 3, 'day' => '2026-12-05', 'type' => 'recipe', 'product_id' => '', 'product_amount' => '', 'recipe_id' => 62, 'recipe_servings' => 1, 'done' => 0, 'note' => ''],
+    ];
+    $shopStock2 = [
+        '51' => [
+            ['id' => 2, 'product_id' => 51, 'amount' => 500, 'location_id' => 1, 'purchased_date' => '2026-12-01', 'best_before_date' => '2026-12-30'],
+        ],
+    ];
+    $additions2 = MealPlan::shoppingEntries($shopPlan2, $shopRecipes2, $shopPositions2, [], $shopProducts2, $units, [], $shopStock2, [], $shopToday, 4);
+    t_eq(
+        [
+            ['product_id' => '51', 'amount' => '50', 'note' => 'Needed for minimum stock', 'qu_id' => '6', 'update_id' => null],
+        ],
+        $additions2,
+        'shopping entries: the spec\'s Milk example — the minimum-stock top-up only',
+    );
+
+    // The remaining rules in one scenario: an unconvertible row counts
+    // zero (Paprika — no entry, and no minimum either); a covered
+    // product with no minimum gets nothing (Salt); a product entry is
+    // noted "Meal plan" and its amount quantizes to the instance's
+    // decimal places (Yeast: 10.12346 -> 10.1235); the entry's note
+    // joins the source in quotes and the minimum top-up follows the
+    // rows (Cream); the parts of one (product, display unit, note)
+    // group are summed within the run (Flour: two identical rows, one
+    // entry for 300); and an addition updates the target list's
+    // existing entry with the same key in place — the amount set, not
+    // added (Cream's minimum matches the done entry 77: 999 -> 100) —
+    // while an entry with a different display unit does not match
+    // (entry 78, in liters, leaves Cream's row part a creation).
+    $shopProducts3 = [
+        ['id' => 52, 'name' => 'Paprika', 'active' => 1, 'qu_id_stock' => 4, 'min_stock_amount' => 0],
+        ['id' => 53, 'name' => 'Cream', 'active' => 1, 'qu_id_stock' => 6, 'min_stock_amount' => 100],
+        ['id' => 54, 'name' => 'Salt', 'active' => 1, 'qu_id_stock' => 8, 'min_stock_amount' => 0],
+        ['id' => 55, 'name' => 'Yeast', 'active' => 1, 'qu_id_stock' => 4, 'qu_id_purchase' => 4, 'min_stock_amount' => 0],
+        ['id' => 56, 'name' => 'Flour', 'active' => 1, 'qu_id_stock' => 4, 'min_stock_amount' => 0],
+    ];
+    $shopRecipes3 = [
+        ['id' => 63, 'name' => 'Soup', 'base_servings' => 1, 'type' => ''],
+        ['id' => 64, 'name' => 'Bread', 'base_servings' => 1, 'type' => ''],
+    ];
+    $shopPositions3 = [
+        // Soup: 2 pcs of Paprika checked as "any amount in stock" —
+        // pcs has no conversion into the stock unit g: unconvertible,
+        // counted zero. And 500 ml of Cream, counted as-is.
+        ['id' => 4, 'recipe_id' => 63, 'product_id' => 52, 'amount' => 2, 'qu_id' => 8, 'round_up' => 0, 'only_check_single_unit_in_stock' => 1],
+        ['id' => 5, 'recipe_id' => 63, 'product_id' => 53, 'amount' => 500, 'qu_id' => 6, 'round_up' => 0],
+        // Bread: 200 g of Flour per serving.
+        ['id' => 6, 'recipe_id' => 64, 'product_id' => 56, 'amount' => 200, 'qu_id' => 4, 'round_up' => 0],
+    ];
+    $shopPlan3 = [
+        ['id' => 4, 'day' => '2026-12-05', 'type' => 'recipe', 'product_id' => '', 'product_amount' => '', 'recipe_id' => 63, 'recipe_servings' => 1, 'done' => 0, 'note' => 'for the soup'],
+        ['id' => 5, 'day' => '2026-12-05', 'type' => 'product', 'product_id' => 54, 'product_amount' => 2, 'product_qu_id' => 8, 'recipe_id' => '', 'recipe_servings' => '', 'done' => 0, 'note' => ''],
+        ['id' => 6, 'day' => '2026-12-05', 'type' => 'product', 'product_id' => 55, 'product_amount' => '10.12346', 'product_qu_id' => 4, 'recipe_id' => '', 'recipe_servings' => '', 'done' => 0, 'note' => ''],
+        ['id' => 7, 'day' => '2026-12-06', 'type' => 'recipe', 'product_id' => '', 'product_amount' => '', 'recipe_id' => 64, 'recipe_servings' => 1, 'done' => 0, 'note' => 'batch'],
+        ['id' => 8, 'day' => '2026-12-06', 'type' => 'recipe', 'product_id' => '', 'product_amount' => '', 'recipe_id' => 64, 'recipe_servings' => 1, 'done' => 0, 'note' => 'batch'],
+    ];
+    $shopStock3 = [
+        '53' => [
+            ['id' => 3, 'product_id' => 53, 'amount' => 400, 'location_id' => 1, 'purchased_date' => '2026-12-01', 'best_before_date' => '2026-12-30'],
+        ],
+        '54' => [
+            ['id' => 4, 'product_id' => 54, 'amount' => 10, 'location_id' => 3, 'purchased_date' => '2026-12-01', 'best_before_date' => ''],
+        ],
+        '56' => [
+            ['id' => 5, 'product_id' => 56, 'amount' => 100, 'location_id' => 3, 'purchased_date' => '2026-12-01', 'best_before_date' => ''],
+        ],
+    ];
+    $shopListEntries = [
+        // The target list's current entries: Cream's minimum matches
+        // (done — the match stands, the amount is set, not added), and
+        // Cream's row-part note exists in liters — a different display
+        // unit, so no match.
+        ['id' => 77, 'product_id' => 53, 'amount' => 999, 'qu_id' => 6, 'shopping_list_id' => 1, 'done' => 1, 'note' => 'Needed for minimum stock'],
+        ['id' => 78, 'product_id' => 53, 'amount' => 50, 'qu_id' => 7, 'shopping_list_id' => 1, 'done' => 0, 'note' => 'Needed for Soup (1 serving) · “for the soup” on 2026-12-05'],
+    ];
+    $additions3 = MealPlan::shoppingEntries($shopPlan3, $shopRecipes3, $shopPositions3, [], $shopProducts3, $units, [], $shopStock3, $shopListEntries, $shopToday, 4);
+    t_eq(
+        [
+            ['product_id' => '53', 'amount' => '100', 'note' => 'Needed for Soup (1 serving) · “for the soup” on 2026-12-05', 'qu_id' => '6', 'update_id' => null],
+            ['product_id' => '53', 'amount' => '100', 'note' => 'Needed for minimum stock', 'qu_id' => '6', 'update_id' => '77'],
+            ['product_id' => '56', 'amount' => '300', 'note' => 'Needed for Bread (1 serving) · “batch” on 2026-12-06', 'qu_id' => '4', 'update_id' => null],
+            ['product_id' => '55', 'amount' => '10.1235', 'note' => 'Needed for Meal plan on 2026-12-05', 'qu_id' => '4', 'update_id' => null],
+        ],
+        $additions3,
+        'shopping entries: unconvertible rows count zero, covered products get nothing, product entries note "Meal plan", amounts quantize, same-group parts sum, matching entries update in place (a different display unit does not match)',
     );
 }

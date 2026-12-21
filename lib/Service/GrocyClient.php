@@ -90,6 +90,29 @@ final class GrocyClient {
     }
 
     /**
+     * POST a JSON body to an API path. The caller passes the exact JSON
+     * body (amounts kept as exact decimal literals); the response's
+     * status and body are returned for the caller to judge.
+     *
+     * @return array{status: int, body: string}
+     * @throws \RuntimeException when the connection itself fails
+     */
+    public function post(string $path, string $bodyJson): array {
+        return $this->write('POST', $path, $bodyJson);
+    }
+
+    /**
+     * PUT a JSON body to an API path — as post(), for the endpoints
+     * that edit an object in place.
+     *
+     * @return array{status: int, body: string}
+     * @throws \RuntimeException when the connection itself fails
+     */
+    public function put(string $path, string $bodyJson): array {
+        return $this->write('PUT', $path, $bodyJson);
+    }
+
+    /**
      * POST a stock entry. The caller passes the exact JSON body built by
      * RowPipeline::stockBodyJson (amount kept as an exact decimal literal).
      *
@@ -97,9 +120,17 @@ final class GrocyClient {
      * @throws \RuntimeException when the connection itself fails
      */
     public function addStock(string $productId, string $bodyJson): array {
-        $url = $this->url('stock/products/' . $productId . '/add');
+        return $this->write('POST', 'stock/products/' . $productId . '/add', $bodyJson);
+    }
+
+    /**
+     * @return array{status: int, body: string}
+     * @throws \RuntimeException when the connection itself fails
+     */
+    private function write(string $method, string $path, string $bodyJson): array {
+        $url = $this->url($path);
         try {
-            $response = $this->guzzle->request('POST', $url, [
+            $response = $this->guzzle->request($method, $url, [
                 'headers' => [
                     'GROCY-API-KEY' => $this->apiKey,
                     'Content-Type' => 'application/json',

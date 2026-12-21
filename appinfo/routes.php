@@ -16,6 +16,7 @@ return [
 		['name' => 'settings#saveConfig', 'url' => '/config', 'verb' => 'POST'],
 		['name' => 'grocy#overview', 'url' => '/overview', 'verb' => 'GET'],
 		['name' => 'grocy#mealPlan', 'url' => '/meal-plan-data', 'verb' => 'GET'],
+		['name' => 'grocy#shopMissing', 'url' => '/meal-plan/shop-missing', 'verb' => 'POST'],
 		['name' => 'grocy#product', 'url' => '/product', 'verb' => 'GET'],
 		['name' => 'grocy#preview', 'url' => '/preview', 'verb' => 'GET'],
 		['name' => 'grocy#import', 'url' => '/import', 'verb' => 'POST'],

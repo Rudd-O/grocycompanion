@@ -49,6 +49,11 @@ use OCP\IUserSession;
  *   GET  /apps/grocycompanion/meal-plan-data — the meal plan screen's
  *        Grocy summary (per-product needs of the next 15 days + the
  *        stock breakdown of each needed product)
+ *   POST /apps/grocycompanion/meal-plan/shop-missing — the meal plan
+ *        screen's "To shopping list" button: the window's missing
+ *        products into the Grocy shopping list (a matching entry is
+ *        updated in place), the screen re-fetching its document on
+ *        success
  *   GET  /apps/grocycompanion/rows           — the user's stored queue rows
  *   POST /apps/grocycompanion/rows           — replace the user's stored
  *        queue with the grid's current rows (the draft autosave)
@@ -620,6 +625,229 @@ class GrocyController extends Controller {
                 'today' => $today,
                 'window_end' => $plan['window_end'],
                 'meal_plan' => $plan,
+            ]);
+        } catch (SetupException $e) {
+            return new DataResponse(['status' => 'setup_error', 'message' => $e->getMessage()]);
+        } catch (\Throwable $e) {
+            return new DataResponse([
+                'status' => 'setup_error',
+                'message' => 'Unexpected error: ' . $e->getMessage(),
+            ]);
+        }
+    }
+
+    /**
+     * @NoAdminRequired
+     */
+    public function shopMissing(): DataResponse {
+        // The meal plan screen's "To shopping list" button: the window's
+        // missing products, computed server-side at click time from a
+        // fresh Grocy fetch (the screen's document recomputed — never a
+        // stale page), by the pure MealPlan::shoppingEntries, and
+        // written into the Grocy shopping list with the smallest id —
+        // a matching entry is updated in place (the amount only), a new
+        // one created. The screen re-fetches its document on success
+        // (the front end; no page reload).
+        $userId = $this->userSession->getUser()?->getUID();
+        if ($userId === null) {
+            return new DataResponse(['status' => 'setup_error', 'message' => 'No user is logged in.']);
+        }
+        try {
+            $config = $this->configService->forUser($userId);
+            if (trim($config['grocy_base_url']) === '' || trim($config['grocy_api_key']) === '') {
+                return new DataResponse([
+                    'status' => 'setup_error',
+                    'message' => 'Configure the Grocy base URL and API key first.',
+                ]);
+            }
+            $grocy = new GrocyClient($config['grocy_base_url'], $config['grocy_api_key']);
+
+            // The target list: the shopping list with the smallest id
+            // (Grocy's default).
+            $shoppingLists = $grocy->get('objects/shopping_lists', 'Grocy');
+            if (!is_array($shoppingLists)) {
+                throw new SetupException('Grocy: /objects/shopping_lists did not return a list');
+            }
+            $listId = null;
+            $listName = '';
+            foreach ($shoppingLists as $list) {
+                $id = (int)($list['id'] ?? 0);
+                if ($id <= 0) {
+                    continue;
+                }
+                if ($listId === null || $id < $listId) {
+                    $listId = $id;
+                    $listName = trim((string)($list['name'] ?? ''));
+                }
+            }
+            if ($listId === null) {
+                throw new SetupException('Grocy has no shopping list — create one in Grocy first');
+            }
+
+            // The fresh fetch — the same entities the screen's document
+            // is built from.
+            $mealPlan = $grocy->get('objects/meal_plan', 'Grocy');
+            if (!is_array($mealPlan)) {
+                throw new SetupException('Grocy: /objects/meal_plan did not return a list');
+            }
+            $recipes = $grocy->get('objects/recipes', 'Grocy');
+            if (!is_array($recipes)) {
+                throw new SetupException('Grocy: /objects/recipes did not return a list');
+            }
+            $recipePositions = $grocy->get('objects/recipes_pos', 'Grocy');
+            if (!is_array($recipePositions)) {
+                throw new SetupException('Grocy: /objects/recipes_pos did not return a list');
+            }
+            $recipeNestings = $grocy->get('objects/recipes_nestings', 'Grocy');
+            if (!is_array($recipeNestings)) {
+                throw new SetupException('Grocy: /objects/recipes_nestings did not return a list');
+            }
+            $products = $grocy->get('objects/products', 'Grocy');
+            if (!is_array($products)) {
+                throw new SetupException('Grocy: /objects/products did not return a list');
+            }
+            $quantityUnits = $grocy->get('objects/quantity_units', 'Grocy');
+            if (!is_array($quantityUnits)) {
+                throw new SetupException('Grocy: /objects/quantity_units did not return a list');
+            }
+            try {
+                $conversions = $grocy->get('objects/quantity_unit_conversions_resolved', 'Grocy');
+            } catch (SetupException $e) {
+                if (str_contains($e->getMessage(), 'HTTP 404') || str_contains($e->getMessage(), 'HTTP 400')) {
+                    throw new SetupException(
+                        $e->getMessage()
+                        . ' — the entity ' . "'quantity_unit_conversions_resolved'" . ' requires '
+                        . 'Grocy >= 4.0; please update Grocy'
+                    );
+                }
+                throw $e;
+            }
+            if (!is_array($conversions)) {
+                throw new SetupException('Grocy: /objects/quantity_unit_conversions_resolved did not return a list');
+            }
+
+            // The instance's decimal places for stock amounts (the same
+            // preference the screen's document reads).
+            $amountDecimals = RowPipeline::DEFAULT_AMOUNT_DECIMALS;
+            try {
+                $setting = $grocy->get('user/settings/stock_decimal_places_amounts', 'Grocy');
+                $rawValue = is_array($setting) ? ($setting['value'] ?? RowPipeline::DEFAULT_AMOUNT_DECIMALS) : RowPipeline::DEFAULT_AMOUNT_DECIMALS;
+                $amountDecimals = (int)Decimal::toDecimalString($rawValue);
+            } catch (SetupException $e) {
+                if (!(str_contains($e->getMessage(), 'HTTP 404') || str_contains($e->getMessage(), 'HTTP 400'))) {
+                    throw $e; // unreachable / rejected: a real setup error
+                }
+            } catch (\InvalidArgumentException $e) {
+                throw new SetupException(sprintf('Grocy: stock_decimal_places_amounts is not a number: %s', $e->getMessage()));
+            }
+
+            $today = date('Y-m-d');
+            // The stock fetches target exactly the products the window
+            // needs (summarize is pure and cheap — the same products the
+            // screen's document lists).
+            $summary = MealPlan::summarize(
+                $mealPlan,
+                $recipes,
+                $recipePositions,
+                $recipeNestings,
+                $products,
+                $quantityUnits,
+                $conversions,
+                $today,
+                $amountDecimals,
+            );
+            $entries = [];
+            foreach (array_unique(array_column($summary['products'], 'id')) as $productId) {
+                $lots = $grocy->get("stock/products/$productId/entries?include_sub_products=true", 'Grocy');
+                if (!is_array($lots)) {
+                    throw new SetupException('Grocy: /stock/products/' . $productId . '/entries did not return a list');
+                }
+                $entries[$productId] = $lots;
+            }
+
+            // The target list's current entries — the in-place update's
+            // match candidates (the whole shopping list is fetched once,
+            // as the screen's document does, and filtered here).
+            $shopping = $grocy->get('objects/shopping_list', 'Grocy');
+            if (!is_array($shopping)) {
+                throw new SetupException('Grocy: /objects/shopping_list did not return a list');
+            }
+            $listEntries = [];
+            foreach ($shopping as $row) {
+                if ((int)($row['shopping_list_id'] ?? 0) === $listId) {
+                    $listEntries[] = $row;
+                }
+            }
+
+            $additions = MealPlan::shoppingEntries(
+                $mealPlan,
+                $recipes,
+                $recipePositions,
+                $recipeNestings,
+                $products,
+                $quantityUnits,
+                $conversions,
+                $entries,
+                $listEntries,
+                $today,
+                $amountDecimals,
+            );
+
+            $added = 0;
+            $updated = 0;
+            foreach ($additions as $addition) {
+                $amount = Decimal::toJsonLiteral((string)$addition['amount']);
+                $updateId = $addition['update_id'];
+                if ($updateId !== null) {
+                    // In place: the amount only (the entry's display
+                    // unit and done state stay).
+                    ['status' => $status, 'body' => $body] = $grocy->put(
+                        'objects/shopping_list/' . $updateId,
+                        sprintf('{"amount": %s}', $amount),
+                    );
+                    if ($status >= 200 && $status < 300) {
+                        $updated++;
+                        continue;
+                    }
+                    throw new SetupException(sprintf(
+                        'Grocy: PUT objects/shopping_list/%s returned HTTP %d: %s',
+                        $updateId,
+                        $status,
+                        mb_substr((string)$body, 0, 200),
+                    ));
+                }
+                // New: the amount in the product's stock unit, the
+                // display unit the addition writes, the note, in the
+                // target list.
+                $quId = (int)$addition['qu_id'];
+                $quPart = $quId > 0 ? sprintf('"qu_id": %d, ', $quId) : '';
+                ['status' => $status, 'body' => $body] = $grocy->post(
+                    'objects/shopping_list',
+                    sprintf(
+                        '{"product_id": %d, "amount": %s, %s"note": %s, "shopping_list_id": %d}',
+                        (int)$addition['product_id'],
+                        $amount,
+                        $quPart,
+                        json_encode((string)$addition['note'], JSON_UNESCAPED_UNICODE),
+                        $listId,
+                    ),
+                );
+                if ($status >= 200 && $status < 300) {
+                    $added++;
+                    continue;
+                }
+                throw new SetupException(sprintf(
+                    'Grocy: POST objects/shopping_list returned HTTP %d: %s',
+                    $status,
+                    mb_substr((string)$body, 0, 200),
+                ));
+            }
+
+            return new DataResponse([
+                'status' => 'ok',
+                'added' => $added,
+                'updated' => $updated,
+                'list' => $listName,
             ]);
         } catch (SetupException $e) {
             return new DataResponse(['status' => 'setup_error', 'message' => $e->getMessage()]);

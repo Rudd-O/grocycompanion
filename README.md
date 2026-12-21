@@ -80,6 +80,15 @@ from Grocy, writes nothing).
   default order is the pantry's (default location, then name), so
   checking walks one location at a time. After changing the meal plan
   or a shopping list in Grocy, press **Refresh**.
+- **To shopping list** — the cart button next to **Refresh** adds the
+  products the plan still misses to the Grocy shopping list: for each
+  product the plan's needs are counted against the stock you have, and
+  what the stock does not cover becomes a shopping-list entry — noted
+  "Needed for … on …" after the plan entry that caused it — plus a
+  top-up to the product's minimum stock when it has one. Entries that
+  already match are updated in place, so pressing the button twice
+  duplicates nothing; the screen then re-fetches itself, and the new
+  entries show in the boxes.
 
 **Bulk import — your shopping list or a delivery, as stock entries,
 with a full preview before anything is written.**

@@ -5,6 +5,20 @@ Updated on every release (see `AGENTS.md` → Releasing).
 
 ## Unreleased
 
+Meal plan: the "To shopping list" button next to Refresh —
+`POST /meal-plan/shop-missing` adds the window's missing products and
+the minimum-stock top-ups to the Grocy shopping list, computed
+server-side at click time by the pure `MealPlan::shoppingEntries`: per
+product the plan's needs are counted against the stock, each need that
+drives the stock below zero becomes an entry ("Needed for <source> on
+<day>"), and a non-zero minimum stock above the remainder adds a
+top-up ("Needed for minimum stock"). The additions are grouped by
+(product, display unit, note) and a matching entry is updated in place
+(the amount only, its done state kept), so pressing the button twice
+updates the same entries instead of duplicating them; on success the
+screen re-fetches its document and the status line reports the added
+and updated counts.
+
 Meal plan: the two metric cards are the list's view tabs now —
 "Products" (everything the next 15 days need) and "To shop for" (only
 what needs shopping: a non-zero shortfall or unconvertible positions)

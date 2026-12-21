@@ -156,3 +156,50 @@ export async function grocyStockLog(): Promise<Array<Record<string, unknown>> | 
 		return null
 	}
 }
+
+/**
+ * The Grocy shopping list as seen from the HOST (null when Grocy is
+ * unreachable — specs that verify on the Grocy side skip that
+ * assertion in that case).
+ */
+export async function grocyShoppingList(): Promise<Array<Record<string, unknown>> | null> {
+	try {
+		const res = await fetch(GROCY_HOST_URL + '/api/objects/shopping_list', {
+			headers: { 'GROCY-API-KEY': GROCY_API_KEY },
+			signal: AbortSignal.timeout(5000),
+		})
+		if (!res.ok) {
+			return null
+		}
+		return (await res.json()) as Array<Record<string, unknown>>
+	} catch {
+		return null
+	}
+}
+
+/**
+ * A write on the Grocy shopping list from the HOST — DELETE an entry
+ * or PUT an entry's amount. Specs that mutate the shopping list use
+ * it to restore the stack afterwards. Returns whether the write
+ * succeeded.
+ */
+export async function grocyShoppingWrite(
+	method: 'DELETE' | 'PUT',
+	id: string,
+	body?: Record<string, unknown>,
+): Promise<boolean> {
+	try {
+		const res = await fetch(GROCY_HOST_URL + `/api/objects/shopping_list/${id}`, {
+			method,
+			headers: {
+				'GROCY-API-KEY': GROCY_API_KEY,
+				'Content-Type': 'application/json',
+			},
+			body: body === undefined ? undefined : JSON.stringify(body),
+			signal: AbortSignal.timeout(5000),
+		})
+		return res.ok
+	} catch {
+		return false
+	}
+}

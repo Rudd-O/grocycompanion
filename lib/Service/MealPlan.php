@@ -148,83 +148,24 @@ final class MealPlan {
         int $amountDecimals,
     ): array {
         $windowEnd = self::windowEnd($today);
-        $recipesById = self::indexById($recipes);
-        $positionsByRecipe = self::positionsByRecipe($recipePositions);
-        $nestingsByRecipe = self::nestingsByRecipe($recipeNestings);
         $productsById = self::indexById($products);
         $unitNames = self::idToName($quantityUnits);
-        $factors = self::conversionFactors($conversions);
 
         // productId => ['amount' => decimal string, 'entries' => list]
         $unitName = static fn (array $product): string =>
             $unitNames[(string)($product['qu_id_stock'] ?? '')] ?? '';
 
-        $needs = [];
-        foreach ($mealPlan as $entry) {
-            if (!self::inWindow($entry['day'] ?? null, $today, $windowEnd)) {
-                continue;
-            }
-            if (self::flagOn($entry['done'] ?? null)) {
-                continue; // consumed
-            }
-            $type = (string)($entry['type'] ?? '');
-            $note = trim((string)($entry['note'] ?? ''));
-            $day = substr(trim((string)($entry['day'] ?? '')), 0, 10);
-
-            if ($type === 'product') {
-                $productId = (string)($entry['product_id'] ?? '');
-                if ($productId === '' || !isset($productsById[$productId])) {
-                    continue;
-                }
-                // A product entry's amount is in the product's stock
-                // unit (product_qu_id is a display unit only): count
-                // it as-is and show it in the stock unit, the way
-                // Grocy's calendar card does.
-                $amount = Decimal::parseQuantity($entry['product_amount'] ?? null);
-                if ($amount === null || bccomp($amount, '0', 20) <= 0) {
-                    continue;
-                }
-                $counted = self::quantize($amount, $amountDecimals);
-                self::addNeed($needs, $productId, $day, 'Meal plan', $note, $counted, $counted, $unitName($productsById[$productId]));
-                continue;
-            }
-
-            if ($type !== 'recipe') {
-                continue; // 'note' (and unknown types): no product
-            }
-
-            $recipeId = (string)($entry['recipe_id'] ?? '');
-            if ($recipeId === '' || !isset($recipesById[$recipeId])) {
-                continue;
-            }
-            $recipe = $recipesById[$recipeId];
-            if (in_array((string)($recipe['type'] ?? ''), self::PSEUDO_RECIPE_TYPES, true)) {
-                continue; // Grocy's per-day/week mirrors of the plan itself
-            }
-            $servings = Decimal::parseQuantity($entry['recipe_servings'] ?? null);
-            if ($servings === null || bccomp($servings, '0', 20) <= 0) {
-                continue;
-            }
-
-            $source = self::recipeSourceName($recipe, $servings);
-            $scale = self::scale($servings, self::baseServings($recipe));
-            $visited = new \ArrayObject();
-            foreach (self::expand(
-                $recipeId,
-                $scale,
-                $recipesById,
-                $positionsByRecipe,
-                $nestingsByRecipe,
-                $productsById,
-                $factors,
-                $unitNames,
-                $visited,
-                $amountDecimals,
-            ) as [$productId, $counted, $displayAmount, $displayUnit, $uncertain]) {
-                self::addNeed($needs, $productId, $day, $source, $note, $counted, $displayAmount, $displayUnit, $uncertain);
-            }
-        }
-
+        $needs = self::needs(
+            $mealPlan,
+            $recipes,
+            $recipePositions,
+            $recipeNestings,
+            $products,
+            $quantityUnits,
+            $conversions,
+            $today,
+            $amountDecimals,
+        );
         $productsOut = [];
         foreach ($needs as $productId => $need) {
             // The accumulator is keyed by product id: PHP coerces
@@ -262,6 +203,190 @@ final class MealPlan {
             'window_end' => $windowEnd,
             'products' => $productsOut,
         ];
+    }
+
+    /**
+     * The shopping-list additions — the Meal plan screen's "To shopping
+     * list" button (NCSPEC.md §4.4): per product, X starts at the
+     * counted stock (the screen's "available": the product's own lots
+     * plus its active direct sub products' lots, in the product's
+     * stock unit); every "Needed from the plan" row of that product
+     * subtracts its counted stock-unit amount in the order the screen
+     * lists the rows (day, then source, then note, then the larger
+     * counted amount), and a row driving X negative adds a part for
+     * `abs(X)` with the note "Needed for <source> on <day>" —
+     * `<source>` the Source-cell text as the screen shows it (the
+     * entry's note in quotes when it carries one) — zeroing X. After
+     * the rows, a non-zero `min_stock_amount` above X adds one more
+     * part for `min_stock_amount − X` with the note "Needed for
+     * minimum stock".
+     *
+     * The parts are the writes' raw material: they are grouped by
+     * (product, display unit, note) — the display unit the addition
+     * would write (the product's purchase unit, else its stock unit,
+     * '' when the product has neither) — and the parts of one group
+     * are summed into a single amount, so two rows of the same source
+     * and day for one product land in one entry. Each group then
+     * updates, in place, the target list's existing entry with the
+     * same key (the first match in entry-id order; its amount only —
+     * the done state stays), or is created new when the list carries
+     * none: pressing the button twice updates the same entries
+     * instead of duplicating them. X starts from the stock alone —
+     * existing entries do not count toward it — and a group whose
+     * summed amount is zero is never written (an entry of zero is
+     * never added).
+     *
+     * @param array<int, array<string, mixed>> $mealPlan        /api/objects/meal_plan
+     * @param array<int, array<string, mixed>> $recipes         /api/objects/recipes
+     * @param array<int, array<string, mixed>> $recipePositions /api/objects/recipes_pos
+     * @param array<int, array<string, mixed>> $recipeNestings  /api/objects/recipes_nestings
+     * @param array<int, array<string, mixed>> $products        /api/objects/products (carries min_stock_amount, qu_id_purchase)
+     * @param array<int, array<string, mixed>> $quantityUnits   /api/objects/quantity_units
+     * @param array<int, array<string, mixed>> $conversions     /api/objects/quantity_unit_conversions_resolved
+     * @param array<string, array<int, array<string, mixed>>> $stockEntries product id → /api/stock/products/{id}/entries?include_sub_products=true
+     * @param array<int, array<string, mixed>> $listEntries     the target list's current entries (/api/objects/shopping_list, filtered by shopping_list_id)
+     * @param string $today         reference date, `Y-m-d`
+     * @param int $amountDecimals   the instance's stock_decimal_places_amounts
+     * @return list<array{product_id: string, amount: string, note: string, qu_id: string, update_id: string|null}> the writes — in product-name order and, within a product, in the order the parts were computed (the rows, then the minimum)
+     */
+    public static function shoppingEntries(
+        array $mealPlan,
+        array $recipes,
+        array $recipePositions,
+        array $recipeNestings,
+        array $products,
+        array $quantityUnits,
+        array $conversions,
+        array $stockEntries,
+        array $listEntries,
+        string $today,
+        int $amountDecimals,
+    ): array {
+        $needs = self::needs(
+            $mealPlan,
+            $recipes,
+            $recipePositions,
+            $recipeNestings,
+            $products,
+            $quantityUnits,
+            $conversions,
+            $today,
+            $amountDecimals,
+        );
+        $productsById = self::indexById($products);
+        $subsByParent = self::subsByParent($products, $productsById);
+        $factors = self::conversionFactors($conversions);
+
+        // The target list's current entries, keyed for the match:
+        // (product, display unit, note) → the entry id, the first in
+        // entry-id order when a list anomalously carries two.
+        $byKey = [];
+        foreach ($listEntries as $entry) {
+            $productId = (string)($entry['product_id'] ?? '');
+            $id = (string)($entry['id'] ?? '');
+            if ($productId === '' || $id === '') {
+                continue;
+            }
+            $key = self::entryKey($productId, $entry['qu_id'] ?? null, $entry['note'] ?? null);
+            if (!isset($byKey[$key]) || (int)$id < (int)$byKey[$key]) {
+                $byKey[$key] = $id;
+            }
+        }
+
+        // The display unit an addition for a product writes: the
+        // product's purchase unit, else its stock unit ('' when the
+        // product has neither — Grocy's DB default, matching only
+        // entries with no display unit).
+        $displayUnit = static function (array $product): string {
+            foreach (['qu_id_purchase', 'qu_id_stock'] as $field) {
+                $qu = $product[$field] ?? null;
+                $qu = $qu === null ? '' : (string)$qu;
+                if ($qu !== '' && $qu !== '0') {
+                    return $qu;
+                }
+            }
+            return '';
+        };
+
+        // The products in the name order the document lists them, so
+        // the writes are deterministic. (The need accumulator is keyed
+        // by product id: PHP coerces numeric-string keys to int, as in
+        // summarize().)
+        $order = array_keys($needs);
+        usort($order, static fn (int|string $a, int|string $b): int =>
+            strcasecmp((string)($productsById[(string)$a]['name'] ?? ''), (string)($productsById[(string)$b]['name'] ?? ''))
+            ?: strcmp((string)($productsById[(string)$a]['name'] ?? ''), (string)($productsById[(string)$b]['name'] ?? '')));
+
+        $out = [];
+        foreach ($order as $productId) {
+            $productId = (string)$productId;
+            $product = $productsById[$productId] ?? [];
+            // The id as the summary document carries it (a string):
+            // stockRows() compares it against the lot rows strictly.
+            $product['id'] = $productId;
+            $quId = $displayUnit($product);
+
+            // X: the counted stock — the screen's "available" total.
+            // (The rows' amounts arrive as the API's exact strings or
+            // as numbers; parse them like the lots() rule does.)
+            $x = '0';
+            foreach (self::stockRows($stockEntries[$productId] ?? [], $product, $productsById, $subsByParent, $factors, $amountDecimals) as $row) {
+                $rowAmount = Decimal::parseQuantity($row['amount'] ?? null);
+                if ($rowAmount !== null) {
+                    $x = bcadd($x, $rowAmount, 20);
+                }
+            }
+
+            // The parts: one per row driving X negative (noted after
+            // the row, X zeroed after it), then the minimum-stock
+            // top-up. The parts of one note are summed — two rows of
+            // the same source and day land in one entry.
+            $groups = [];
+            $groupOrder = [];
+            $addPart = static function (string $note, string $amount) use (&$groups, &$groupOrder): void {
+                if (!isset($groups[$note])) {
+                    $groups[$note] = '0';
+                    $groupOrder[] = $note;
+                }
+                $groups[$note] = bcadd($groups[$note], $amount, 20);
+            };
+
+            foreach (self::sortEntries($needs[$productId]['entries']) as $entry) {
+                $x = bcsub($x, $entry['counted'], 20);
+                if (bccomp($x, '0', 20) >= 0) {
+                    continue;
+                }
+                $source = $entry['note'] !== ''
+                    ? $entry['source'] . ' · “' . $entry['note'] . '”'
+                    : $entry['source'];
+                $addPart(
+                    'Needed for ' . $source . ' on ' . $entry['day'],
+                    self::quantize(bcsub('0', $x, 20), $amountDecimals),
+                );
+                $x = '0';
+            }
+
+            $min = Decimal::parseQuantity($product['min_stock_amount'] ?? 0) ?? '0';
+            if (bccomp($min, '0', 20) !== 0 && bccomp($x, $min, 20) < 0) {
+                $addPart('Needed for minimum stock', self::quantize(bcsub($min, $x, 20), $amountDecimals));
+            }
+
+            foreach ($groupOrder as $note) {
+                $amount = self::quantize($groups[$note], $amountDecimals);
+                if ($amount === '0') {
+                    continue; // an entry of zero is never added (nor zeroed)
+                }
+                $out[] = [
+                    'product_id' => $productId,
+                    'amount' => $amount,
+                    'note' => $note,
+                    'qu_id' => $quId,
+                    'update_id' => $byKey[self::entryKey($productId, $quId, $note)] ?? null,
+                ];
+            }
+        }
+
+        return $out;
     }
 
     /**
@@ -427,6 +552,134 @@ final class MealPlan {
      */
     public static function windowEnd(string $today): string {
         return date('Y-m-d', strtotime($today . ' +14 days'));
+    }
+
+    /**
+     * The per-product need accumulator behind summarize() and
+     * shoppingEntries(): one entry per contributing meal plan row,
+     * carrying the internal "counted" (stock-unit) amount and the
+     * "uncertain" flag — summarize() strips both from its payload, the
+     * shopping-list additions (shoppingEntries()) use them. The
+     * entries are unsorted (the callers sort them). The window,
+     * exclusion and expansion rules are the class docblock's.
+     *
+     * @param array<int, array<string, mixed>> $mealPlan        /api/objects/meal_plan
+     * @param array<int, array<string, mixed>> $recipes         /api/objects/recipes
+     * @param array<int, array<string, mixed>> $recipePositions /api/objects/recipes_pos
+     * @param array<int, array<string, mixed>> $recipeNestings  /api/objects/recipes_nestings
+     * @param array<int, array<string, mixed>> $products        /api/objects/products
+     * @param array<int, array<string, mixed>> $quantityUnits   /api/objects/quantity_units
+     * @param array<int, array<string, mixed>> $conversions     /api/objects/quantity_unit_conversions_resolved
+     * @param string $today         reference date, `Y-m-d`
+     * @param int $amountDecimals   the instance's stock_decimal_places_amounts
+     * @return array<string, array{amount: string, entries: list<array{day: string, source: string, note: string, amount: string, unit: string, counted: string, uncertain: bool}>}>
+     */
+    private static function needs(
+        array $mealPlan,
+        array $recipes,
+        array $recipePositions,
+        array $recipeNestings,
+        array $products,
+        array $quantityUnits,
+        array $conversions,
+        string $today,
+        int $amountDecimals,
+    ): array {
+        $windowEnd = self::windowEnd($today);
+        $recipesById = self::indexById($recipes);
+        $positionsByRecipe = self::positionsByRecipe($recipePositions);
+        $nestingsByRecipe = self::nestingsByRecipe($recipeNestings);
+        $productsById = self::indexById($products);
+        $unitNames = self::idToName($quantityUnits);
+        $factors = self::conversionFactors($conversions);
+
+        // productId => ['amount' => decimal string, 'entries' => list]
+        $unitName = static fn (array $product): string =>
+            $unitNames[(string)($product['qu_id_stock'] ?? '')] ?? '';
+
+        $needs = [];
+        foreach ($mealPlan as $entry) {
+            if (!self::inWindow($entry['day'] ?? null, $today, $windowEnd)) {
+                continue;
+            }
+            if (self::flagOn($entry['done'] ?? null)) {
+                continue; // consumed
+            }
+            $type = (string)($entry['type'] ?? '');
+            $note = trim((string)($entry['note'] ?? ''));
+            $day = substr(trim((string)($entry['day'] ?? '')), 0, 10);
+
+            if ($type === 'product') {
+                $productId = (string)($entry['product_id'] ?? '');
+                if ($productId === '' || !isset($productsById[$productId])) {
+                    continue;
+                }
+                // A product entry's amount is in the product's stock
+                // unit (product_qu_id is a display unit only): count
+                // it as-is and show it in the stock unit, the way
+                // Grocy's calendar card does.
+                $amount = Decimal::parseQuantity($entry['product_amount'] ?? null);
+                if ($amount === null || bccomp($amount, '0', 20) <= 0) {
+                    continue;
+                }
+                $counted = self::quantize($amount, $amountDecimals);
+                self::addNeed($needs, $productId, $day, 'Meal plan', $note, $counted, $counted, $unitName($productsById[$productId]));
+                continue;
+            }
+
+            if ($type !== 'recipe') {
+                continue; // 'note' (and unknown types): no product
+            }
+
+            $recipeId = (string)($entry['recipe_id'] ?? '');
+            if ($recipeId === '' || !isset($recipesById[$recipeId])) {
+                continue;
+            }
+            $recipe = $recipesById[$recipeId];
+            if (in_array((string)($recipe['type'] ?? ''), self::PSEUDO_RECIPE_TYPES, true)) {
+                continue; // Grocy's per-day/week mirrors of the plan itself
+            }
+            $servings = Decimal::parseQuantity($entry['recipe_servings'] ?? null);
+            if ($servings === null || bccomp($servings, '0', 20) <= 0) {
+                continue;
+            }
+
+            $source = self::recipeSourceName($recipe, $servings);
+            $scale = self::scale($servings, self::baseServings($recipe));
+            $visited = new \ArrayObject();
+            foreach (self::expand(
+                $recipeId,
+                $scale,
+                $recipesById,
+                $positionsByRecipe,
+                $nestingsByRecipe,
+                $productsById,
+                $factors,
+                $unitNames,
+                $visited,
+                $amountDecimals,
+            ) as [$productId, $counted, $displayAmount, $displayUnit, $uncertain]) {
+                self::addNeed($needs, $productId, $day, $source, $note, $counted, $displayAmount, $displayUnit, $uncertain);
+            }
+        }
+
+        return $needs;
+    }
+
+    /**
+     * The (product, display unit, note) match key of a shopping-list
+     * entry (NCSPEC.md §4.4): the product id, the display unit and the
+     * note as strings, "none" normalized (a null, 0 or empty display
+     * unit is '') — so an entry with no display unit matches only an
+     * addition with no display unit. The \x00 separators keep the
+     * three parts from colliding.
+     */
+    private static function entryKey(mixed $productId, mixed $quId, mixed $note): string {
+        $quId = $quId === null ? '' : (string)$quId;
+        if ($quId === '0') {
+            $quId = '';
+        }
+        return (string)$productId . "\x00" . $quId . "\x00" . trim((string)$note);
     }
 
     /**
