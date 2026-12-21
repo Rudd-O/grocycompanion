@@ -15,7 +15,7 @@ who uses it.
 | Software | Version | Used by |
 |---|---|---|
 | Node.js | ≥ 22 (npm ships with it) | the front-end build (`npm ci && npm run build`), the L4 Playwright runner |
-| PHP | ≥ 8.1, with `ext-bcmath` and `ext-curl` | the L1 standalone runner, the L2/L3/L4-host PHPUnit suites (bcmath: exact amounts; curl: the L3 functional suite and the stack scripts) |
+| PHP | ≥ 8.3 (the Nextcloud 35 floor), with `ext-bcmath` and `ext-curl` | the L1 standalone runner, the L2/L3/L4-host PHPUnit suites (bcmath: exact amounts; curl: the L3 functional suite and the stack scripts) |
 | Composer | any recent | **required for development**: it installs `vendor/` — PHPUnit and the `nextcloud/ocp` dev dependency that the L2 unit/PHPUnit suites load (`composer install`) |
 | podman | recent | the local end-to-end stack (L2 in-process tests run inside the NC container; L3/L4 talk to it) |
 | curl | recent | `Makefile` stack health checks, the Grocy seed script |
@@ -26,12 +26,14 @@ What the suites install/use during testing:
 
 - `npm ci` → `node_modules/` (Vite, `@nextcloud/vue`, `@playwright/test`);
 - `composer install` → `vendor/` (PHPUnit, `nextcloud/ocp`);
-- podman pulls `docker.io/nextcloud:34` for the stack; the Grocy image
-  `grocy-deb:4.7.1` is **built locally** from `ci/grocy-deb/`
-  (`make grocy-image`, which copies the unmodified Grocy code —
-  including `vendor/` — from `lscr.io/linuxserver/grocy:latest`; Grocy
-  publishes no official Docker Hub image). Why: the Alpine-based grocy
-  images ship `sqlite-libs 3.53.4`, in which the CTE queries against
+- podman pulls `docker.io/nextcloud:35` for the stack; the Grocy image
+  `grocy-deb:4.8.1` is **built locally** from `ci/grocy-deb/`
+  (`make grocy-image`; `make grocy-zip` downloads the official Grocy
+  4.8.1 release archive — sha256-checked — into `ci/grocy-deb/dist/`,
+  git-ignored; the archive is self-contained, its dependencies vendored
+  under `packages/`). No registry publishes a 4.8.1 image (linuxserver
+  stops at 4.8.0). Why Debian: the Alpine-based grocy images ship
+  `sqlite-libs 3.53.4`, in which the CTE queries against
   `recipes_pos_resolved` take ~30 s per recipe; on Debian's SQLite 3.46.1
   the same queries run in ~0.06 s (measured on the same database).
 - Playwright either downloads its own browser (`npx playwright
@@ -108,14 +110,14 @@ On this host the Playwright CDN browser download is unreachable — always
 use the system Chromium (`GI_E2E_CHROMIUM=/usr/bin/chromium-browser`);
 anywhere else, `npx playwright install` first.
 
-CI runs all of this (lint, PHPUnit across the NC 30–35 matrix,
-Playwright) — see `NCTESTS.md` §5 and `.github/workflows/`.
+CI runs all of this (lint, PHPUnit and Playwright on Nextcloud 35 +
+Grocy 4.8.1) — see `NCTESTS.md` §5 and `.github/workflows/`.
 
 ## Local end-to-end stack (podman)
 
 ```sh
-make nc-up        # Nextcloud 34 (sqlite) on grocy-net, http://localhost:8080 — admin / grocy-test-2026
-make grocy-image  # build the local grocy-deb:4.7.1 image (ci/grocy-deb/; no-op if present)
+make nc-up        # Nextcloud 35 (sqlite) on grocy-net, http://localhost:8080 — admin / grocy-test-2026
+make grocy-image  # build the local grocy-deb:4.8.1 image (ci/grocy-deb/; no-op if present)
 make grocy-up     # Grocy on grocy-net, http://localhost:8090 (fresh DB: first login admin / admin)
 ci/seed-grocy.sh  # seed Grocy deterministically (units, locations, products,
                   # conversions, stock lots, chores; the suites' expected data)
@@ -169,31 +171,34 @@ Pitfalls found the hard way (documented so they are not rediscovered):
   `date_offset` helper uses `date -d "N days ago"` /
   `date -d "today + N days"` (BSD `date` has none of these forms).
 - **Deploying an older `grocy.db` into the stack**: Grocy runs its schema
-  migrations only from the web UI's system page (`SystemController::Root`),
+  migrations from the web UI's system page (`SystemController::Root`),
   which sits behind the login — a database from before migration 256 fails
   web login with `table sessions has no column named token_type` (the
   session insert wants the new schema) while the API keeps working (it
-  never touches `sessions`); a normal Grocy upgrade escapes this because an
-  existing session cookie reaches the system page. Apply the pending
-  migrations by hand before the first login — run each missing
+  never touches `sessions`). The `grocy-deb` image's entrypoint escapes
+  this: it runs `DatabaseMigrationService::MigrateDatabase()` at container
+  boot, before the first web login, so an older DB is migrated in place
+  (hit 2026-12-12 with a pre-256 production dump, before the boot
+  migration existed). On an image without a boot migration, apply the
+  pending migrations by hand before the first login — run each missing
   `migrations/0NNN.sql` as one statement batch and then
   `INSERT INTO migrations (migration) VALUES (NNN)`, the bookkeeping
-  `DatabaseMigrationService` uses — hit 2026-12-12 with a pre-256
-  production dump.
+  `DatabaseMigrationService` uses.
 - **Grocy image / slow recipe queries**: the Alpine-based grocy images
   (linuxserver, bbx0) ship `sqlite-libs 3.53.4`, in which the CTE queries
   against `recipes_pos_resolved` take ~30 s per recipe. Debian's SQLite
   3.46.1 runs the same query in ~0.06 s on the same database. The stack
   therefore uses a local `grocy-deb` image (`ci/grocy-deb/`, Debian
   trixie / official `php:8.5-fpm`) that wraps the **unmodified** Grocy
-  code copied from the linuxserver image. If the upstream fix changes,
-  rebuild with `make grocy-image-force`.
+  code — the official release archive (`make grocy-zip`; no registry
+  publishes a 4.8.1 image). If the upstream fix changes, rebuild with
+  `make grocy-image-force`.
 
 `make nc-down` stops both containers (data kept in the volumes);
 `make nc-down-hard` removes the containers, both volumes and the
 `grocy-net` network.
 
-## Compatibility notes (Nextcloud 30–35)
+## Compatibility notes (Nextcloud 35)
 
 - `lib/AppInfo/Application.php` follows the current
   `IBootstrap` contract (like the official Contacts app): the server
@@ -216,7 +221,11 @@ Pitfalls found the hard way (documented so they are not rediscovered):
   `OCP\Settings\IIconSection` / `OCP\Settings\ISettings` — the abstract
   `OCP\Settings\Section` / `Settings` base classes were removed from
   the server, and the classic `ISettings::getForm()` mechanism is still
-  rendered by the bundled `settings` app on 30–35.
+  rendered by the bundled `settings` app on 35.
+- Per-user configuration and the queue are stored via
+  `OCP\Config\IUserConfig` (NC 32+): the `IConfig` user-value methods
+  (`setUserValue` / `getUserValue` / `deleteUserValue`) are deprecated
+  since NC 33 and are not used.
 - `npm install` prints one `EBADENGINE` warning
   (`@nextcloud/files@4.1.1` wants node ≥ 24; it is pulled in only as a
   peer of the `@nextcloud/vue` chain and never imported) plus two

@@ -127,8 +127,12 @@ test.describe('shortfall screen', () => {
 			// The re-fetched table: the additions are on the list now,
 			// so no row reads "Add" any more.
 			await expect
-				.poll(async () => table.locator('tbody tr td:nth-child(4)').allTextContents(), { timeout: 20_000 })
-				.every((text) => text !== 'Add')
+				.poll(
+					async () =>
+						(await table.locator('tbody tr td:nth-child(4)').allTextContents()).every((text) => text !== 'Add'),
+					{ timeout: 20_000 },
+				)
+				.toBe(true)
 
 			// The second press: the same entries are updated in place —
 			// the status reports updates, and nothing is duplicated.

@@ -10,11 +10,11 @@ declare(strict_types=1);
 namespace OCA\GrocyCompanion\Service;
 
 use OCA\GrocyCompanion\Exception\SetupException;
-use OCP\IConfig;
+use OCP\Config\IUserConfig;
 
 /**
- * The user's import queue, stored as a per-user JSON blob (an IConfig user
- * value of the app). It replaces the Nextcloud Tables table the importer
+ * The user's import queue, stored as a per-user JSON blob (an IUserConfig
+ * user value of the app). It replaces the Nextcloud Tables table the importer
  * used to read from: the user types rows into the app's own grid and they
  * are kept here, so a queue can be built up over several page loads and
  * imported later.
@@ -43,7 +43,7 @@ final class QueueService {
     /** @var list<string> the row fields, in queue order */
     private const FIELDS = ['product', 'quantity', 'unit', 'location', 'note'];
 
-    public function __construct(private readonly IConfig $config) {
+    public function __construct(private readonly IUserConfig $config) {
     }
 
     /**
@@ -89,6 +89,9 @@ final class QueueService {
      * @throws SetupException when the payload does not look like queue rows
      */
     public function save(string $userId, array $rows): void {
+        if ($userId === '') {
+            return; // nobody is logged in: the write is ignored.
+        }
         $rows = array_values($rows);
         if (count($rows) > self::MAX_ROWS) {
             throw new SetupException(
@@ -106,7 +109,7 @@ final class QueueService {
             }
             $normalized[] = ['id' => $id] + $this->cleanFields($row);
         }
-        $this->config->setUserValue(
+        $this->config->setValueString(
             $userId,
             self::APP,
             self::KEY,
@@ -130,7 +133,7 @@ final class QueueService {
         if (count($kept) === count($rows)) {
             return; // nothing to do
         }
-        $this->config->setUserValue(
+        $this->config->setValueString(
             $userId,
             self::APP,
             self::KEY,
@@ -170,7 +173,10 @@ final class QueueService {
      * @return list<array<string, string>>
      */
     private function decode(string $userId): array {
-        $raw = $this->config->getUserValue($userId, self::APP, self::KEY);
+        if ($userId === '') {
+            return []; // IUserConfig rejects an empty user id; nobody is logged in.
+        }
+        $raw = $this->config->getValueString($userId, self::APP, self::KEY);
         if ($raw === '') {
             return [];
         }

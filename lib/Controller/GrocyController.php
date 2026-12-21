@@ -286,12 +286,23 @@ class GrocyController extends Controller {
             // typeahead): units that convert into the product's stock unit
             // (the resolved-conversions view carries no stock-unit column,
             // so the products' own qu_id_stock is the reference — the same
-            // one the pipeline's unit resolution uses).
+            // one the pipeline's unit resolution uses). Keyed off the
+            // product list above — only products the grid shows can have a
+            // pool, so no key dangles for a product it never lists (real
+            // Grocies carry inactive products with conversions).
+            $listedIds = [];
+            foreach ($productList as $listed) {
+                $listedIds[$listed['id']] = true;
+            }
             $stockQuByProduct = [];
             foreach ($products as $product) {
+                $id = (string)($product['id'] ?? '');
+                if (!isset($listedIds[$id])) {
+                    continue;
+                }
                 $stockQuId = $product['qu_id_stock'] ?? null;
                 if ($stockQuId !== null) {
-                    $stockQuByProduct[(string)($product['id'] ?? '')] = (string)$stockQuId;
+                    $stockQuByProduct[$id] = (string)$stockQuId;
                 }
             }
             $unitsByProduct = [];

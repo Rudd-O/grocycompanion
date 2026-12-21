@@ -9,10 +9,11 @@ declare(strict_types=1);
 
 namespace OCA\GrocyCompanion\Service;
 
-use OCP\IConfig;
+use OCP\Config\IUserConfig;
 
 /**
- * Nextcloud-native configuration: per-user values via IConfig, replacing
+ * Nextcloud-native configuration: per-user values via IUserConfig (the
+ * IConfig user-value methods are deprecated since NC 33), replacing
  * the CLI's ~/.config/import-grocy.json.
  *
  * The Nextcloud credentials are no longer needed — the rows live in the
@@ -28,7 +29,7 @@ final class ConfigService {
     /** Legacy keys from the Tables-based version, cleaned up on save. */
     private const LEGACY_KEYS = ['table_id', 'auto_import'];
 
-    public function __construct(private readonly IConfig $config) {
+    public function __construct(private readonly IUserConfig $config) {
     }
 
     /**
@@ -38,9 +39,15 @@ final class ConfigService {
      * }
      */
     public function forUser(string $userId): array {
+        // IUserConfig rejects an empty user id (NC 33+), and the
+        // controllers pass '' when nobody is logged in: an empty store,
+        // not an error.
+        if ($userId === '') {
+            return ['grocy_base_url' => '', 'grocy_api_key' => ''];
+        }
         return [
-            'grocy_base_url' => $this->config->getUserValue($userId, self::APP, 'grocy_base_url'),
-            'grocy_api_key' => $this->config->getUserValue($userId, self::APP, 'grocy_api_key'),
+            'grocy_base_url' => $this->config->getValueString($userId, self::APP, 'grocy_base_url'),
+            'grocy_api_key' => $this->config->getValueString($userId, self::APP, 'grocy_api_key'),
         ];
     }
 
@@ -57,19 +64,22 @@ final class ConfigService {
      * }
      */
     public function save(string $userId, array $values): array {
+        if ($userId === '') {
+            return ['grocy_base_url' => '', 'grocy_api_key' => '']; // nobody is logged in
+        }
         $grocyBaseUrl = trim((string)($values['grocy_base_url'] ?? ''));
         $grocyApiKey = (string)($values['grocy_api_key'] ?? '');
         if ($grocyApiKey === '') {
-            $grocyApiKey = $this->config->getUserValue($userId, self::APP, 'grocy_api_key');
+            $grocyApiKey = $this->config->getValueString($userId, self::APP, 'grocy_api_key');
         }
 
-        $this->config->setUserValue($userId, self::APP, 'grocy_base_url', $grocyBaseUrl);
-        $this->config->setUserValue($userId, self::APP, 'grocy_api_key', $grocyApiKey);
+        $this->config->setValueString($userId, self::APP, 'grocy_base_url', $grocyBaseUrl);
+        $this->config->setValueString($userId, self::APP, 'grocy_api_key', $grocyApiKey);
 
         // The Tables-based version stored more keys; drop them so the
         // upgrade does not leave dead values behind.
         foreach (self::LEGACY_KEYS as $key) {
-            $this->config->deleteUserValue($userId, self::APP, $key);
+            $this->config->deleteUserConfig($userId, self::APP, $key);
         }
 
         return $this->forUser($userId);

@@ -57,7 +57,7 @@ The app has four screens, reached from the app's sidebar:
     semantics.
 
 The queue is the user's own: it is stored per user on the server
-(`QueueService`, a JSON blob in an `IConfig` user value), autosaved as it
+(`QueueService`, a JSON blob in an `IUserConfig` user value), autosaved as it
 is edited, restored on every Bulk import page load, and — when the user
 opts in — trimmed by the import itself. No other Nextcloud app is
 involved.
@@ -78,7 +78,7 @@ Core properties:
 
 | System | Role | Access |
 |---|---|---|
-| Nextcloud 30–35 | Host + storage of the queue and the per-user configuration | per-user `OCP\IConfig` values (app id `grocycompanion`) |
+| Nextcloud 35 | Host + storage of the queue and the per-user configuration | per-user `OCP\Config\IUserConfig` values (app id `grocycompanion`) |
 | Grocy (REST API) | Target for stock entries | API key sent in the `GROCY-API-KEY` header |
 
 The CLI needed Nextcloud base URL + app password because it ran outside
@@ -92,7 +92,9 @@ run aborts with an actionable message.
 ## 3. Configuration
 
 Nextcloud-native, **per user**, stored as user values of the app
-(app id `grocycompanion`, via `OCP\IConfig`). There is no config file and
+(app id `grocycompanion`, via `OCP\Config\IUserConfig` — the `IConfig`
+user-value methods are deprecated since NC 33 and not used). There is no
+config file and
 no admin-level configuration.
 
 | Key | Meaning |
@@ -125,7 +127,7 @@ Settings are edited in **Settings → Personal settings → Grocy companion**
 resolves the icon and route itself). The section/form classes implement
 the `IIconSection`/`ISettings` interfaces — the abstract
 `OCP\Settings\Section`/`Settings` base classes were removed from the
-server, and the interface form is what NC 30–35 render. Initial state is
+server, and the interface form is what NC 35 render. Initial state is
 provided via `OCP\AppFramework\Services\IInitialState` (the removed
 `OCP\Util::initialState()` is not used).
 
@@ -350,7 +352,7 @@ Endpoints (all under `/apps/grocycompanion/`):
 | `/meal-plan-data` | GET | the Meal plan screen's Grocy summary (§4.4; NoCSRF — read-only) |
 | `/meal-plan/shop-missing/preview` | GET | the Shortfall screen's table: one row per group — the action, the amount to write, the covered amount, the entry an update amends (§4.5; NoCSRF — read-only) |
 | `/meal-plan/shop-missing` | POST | write the listed additions into the Grocy shopping list (a checked-off entry is never amended); the Shortfall screen re-fetches its table on success (§4.5; CSRF) |
-| `/reference` | GET | Grocy reference data for the typeahead: active products (id, name, default purchase unit, default storage area — the id keys the per-product unit pool), quantity-unit names, location names, and the per-product convertible unit names keyed by product id (NoCSRF — read-only) |
+| `/reference` | GET | Grocy reference data for the typeahead: active products (id, name, default purchase unit, default storage area — the id keys the per-product unit pool), quantity-unit names, location names, and the per-product convertible unit names keyed by the listed products' ids — no pool for a product the list does not carry (NoCSRF — read-only) |
 | `/rows` | GET | the user's stored queue rows (NoCSRF) |
 | `/rows` | POST | replace the stored queue with the grid's rows (CSRF) |
 | `/preview` | GET | on-screen dry run (§6.5) |
@@ -1077,7 +1079,7 @@ pinned by the tests):
 
 **App-specific decisions:**
 
-1. **The queue is a per-user JSON blob in an `IConfig` user value**
+1. **The queue is a per-user JSON blob in an `IUserConfig` user value**
     (`grocycompanion/queue`) instead of a Nextcloud Tables table: no
     second app to install, no table to create and configure, no in-
     process foreign service calls, and the rows are the app's own data —
@@ -1093,7 +1095,7 @@ pinned by the tests):
     added or removed in the meantime. On screen rows are referred to by
     their position in the queue (row 1, row 2, …); the full id travels
     in the data (and in the tooltip).
-3. **Per-user `IConfig` values** instead of `~/.config/import-grocy.json`:
+3. **Per-user `IUserConfig` values** instead of `~/.config/import-grocy.json`:
     configuration is where Nextcloud puts configuration (survives
     upgrades, editable in the UI, isolated per user); the two keys
     replace the CLI's six values (Nextcloud base URL and app password
@@ -1109,7 +1111,7 @@ pinned by the tests):
     the exact requests; the only difference is that the transport is not
     invoked. What you see is what would be sent (secrets masked).
 7. **Classic app layout (appinfo/lib/src, Vue 3, Vite, unhashed build
-    output in `js/` + `css/`)** targeting Nextcloud 30–35: stable,
+    output in `js/` + `css/`)** targeting Nextcloud 35: stable,
     boring, and installable by copying the folder into `apps/`.
     The `Application` class follows the current IBootstrap contract
     (no-arg constructor, `register()`/`boot()` — the server instantiates
@@ -1125,19 +1127,19 @@ pinned by the tests):
     bcmath this keeps `2.94 × 0.35` at exactly `1.029` end to end.
 9. **Guzzle exceptions live in `GuzzleHttp\Exception\`**
     (`GuzzleHttp\Exception\RequestException`,
-    `GuzzleHttp\Exception\ConnectException`): Nextcloud 30–35 bundle
+    `GuzzleHttp\Exception\ConnectException`): Nextcloud 35 bundles
     Guzzle 7, where the bare `GuzzleHttp\RequestException` /
     `GuzzleHttp\ConnectException` names **do not exist** — `catch`
     blocks against them silently never match (verified with
     `class_exists` on the bundled copy), so connection errors surface as
     the wrong error class and HTTP-error detail handling is dead code.
     The `Exception\` namespace is stable across Guzzle 6/7, so it is the
-    correct choice across the whole NC 30–35 range.
+    correct choice across the whole supported range.
 10. **PSR-3 `Psr\Log\LoggerInterface`** is the only logging interface
-    form that compiles and runs across the NC 30–35 range (see the
+    form that compiles and runs across the supported range (see the
     project history): `OCP\ILogger` is deprecated since NC 20 and gone
-    by NC 34; `Psr\Log\LoggerInterface` is DI-resolvable in NC 30 and 34
-    alike.
+    by NC 34; `Psr\Log\LoggerInterface` is DI-resolvable in NC 35 as
+    well.
 11. **No `name=` on single boolean `NcCheckboxRadioSwitch` checkboxes**
     (front end): in `@nextcloud/vue` v9 the component's `mounted()` hook
     **throws** ("When using groups of checkboxes, the updated value will
@@ -1252,8 +1254,9 @@ pinned by the tests):
   from the user's own Grocy instance (active products, quantity-unit
   names, locations); a Grocy that is unreachable or not yet configured
   simply means no suggestions, and the grid remains fully usable.
-- Requires **Nextcloud 30–35**, PHP ≥ 8.1 with `ext-bcmath`, and
-  **Grocy ≥ 4.0**. No other Nextcloud app is required.
+- Requires **Nextcloud 35**, PHP ≥ 8.3 with `ext-bcmath`, and
+  **Grocy ≥ 4.0** (the app's API surface is unchanged through 4.8.1).
+  No other Nextcloud app is required.
 
 ## 12. Local end-to-end test stack
 
@@ -1261,28 +1264,37 @@ The project root ships a podman-based test stack (`Makefile` targets
 `nc-up` / `grocy-up` / `nc-deploy` / `nc-down` / `nc-down-hard`,
 documented in [`Development.md`](Development.md)):
 
-- a `docker.io/nextcloud:34` container (sqlite; the `SQLITE_DATABASE`
+- a `docker.io/nextcloud:35` container (sqlite; the `SQLITE_DATABASE`
   env var is required for the image's entrypoint to auto-install — the
   admin user/password vars alone are not enough);
-- a real Grocy container (`lscr.io/linuxserver/grocy:latest` — Grocy
-  publishes no official Docker Hub image), fresh DB, first login
-  `admin` / `admin`, API key created under Settings → "Manage API
-  keys";
+- a real Grocy container (the local `grocy-deb:4.8.1` image — unmodified
+  Grocy from the official release archive; no registry publishes a 4.8.1
+  image), fresh DB, first login `admin` / `admin` (the image's entrypoint
+  runs the schema migrations at boot), API key created under Settings →
+  "Manage API keys";
 - `ci/seed-grocy.sh` — a deterministic seed (units, locations,
-  products, conversions, stock lots, chores, meal plan) that the
-  suites assert against: 5 products (Apple / Milk / Butter / Egg /
-  Dried mushrooms), Apple with one expired lot and one fresh lot, Milk
-  with one fresh lot, Egg and Dried mushrooms deliberately without
-  stock, 4 chores (one due today, one overdue, one not due yet, one
-  manually tracked), and the meal plan screen's fixtures: one recipe
+  products, conversions, stock lots, chores, meal plan, shopping
+  list) that the suites assert against: nine products (Apple, Milk,
+  Butter + the sub product Kerrygold Butter, Egg, Dried mushrooms,
+  Waxy potatoes + the sub products Ratte potatoes and Potato bags
+  500g); Apple with one expired lot and one fresh lot, Milk with one
+  fresh lot, the Waxy sub products stocked (300 g + 1 pack — the bags
+  lot carrying a note the meal plan screen lists) and Kerrygold Butter
+  with 50 g, Egg, Dried mushrooms and the Waxy parent deliberately
+  without stock; 4 chores (one due today, one overdue, one not due yet,
+  one manually tracked); the meal plan screen's fixtures: one recipe
   ("Oat porridge", 2 base servings: Milk 1 l + Butter 200 g + Dried
   mushrooms 1 cup, the last in a unit without a conversion into the
-  product's stock unit — the informational-line fixture) and meal plan
-  entries around the seed day (a
-  direct product entry today, the recipe +3 days, a product entry
-  +10 days, one out of the +15 window, one in the past, one done, one
-  note) — idempotent by `seed:mp` note marker (stale marker entries are
-  removed before the fresh set is created).
+  product's stock unit — the informational-line fixture) and eight
+  meal plan entries around the seed day (a direct product entry today,
+  the recipe +3 days, the Waxy potatoes 900 g +1 day — the sub
+  products' stock covers 800 g, leaving the 100 g shortfall the screen
+  shows, a product entry +10 days, one out of the +15 window, one in
+  the past, one done, one note); and the shopping side: the built-in
+  "Shopping list" plus a seeded "Seed list", five `seed:shop` entries
+  (one done) counting toward the meal plan's needs — idempotent by the
+  `seed:` note markers (stale marker entries are removed before the
+  fresh set is created).
 
 Both containers run on the shared `grocy-net` podman network, so the NC
 container reaches Grocy by container name (`http://grocy`); the app's

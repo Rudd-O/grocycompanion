@@ -8,7 +8,7 @@ declare(strict_types=1);
  * trips, the pipeline mapping, deletion by stable id, tolerance of a
  * corrupt blob, and the payload validation limits.
  *
- * Reuses the FakeIConfig and queue_fixture() from tests/fixtures.php
+ * Reuses the FakeIUserConfig and queue_fixture() from tests/fixtures.php
  * (loaded before this file by the runners).
  */
 
@@ -19,7 +19,7 @@ use OCA\GrocyCompanion\Service\RowPipeline;
 function test_queue(): void {
     echo "QueueService\n";
 
-    $fake = new FakeIConfig();
+    $fake = new FakeIUserConfig();
     $svc = new QueueService($fake);
 
     // empty store -> empty queue

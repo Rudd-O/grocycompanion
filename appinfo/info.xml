@@ -36,8 +36,8 @@
 	<category>integration</category>
 	<bugs>https://github.com/grocy-bulk-importer/grocy-bulk-importer/issues</bugs>
 	<dependencies>
-		<php min-version="8.1"/>
-		<nextcloud min-version="30" max-version="35"/>
+		<php min-version="8.3"/>
+		<nextcloud min-version="35"/>
 	</dependencies>
 	<navigations>
 		<navigation>

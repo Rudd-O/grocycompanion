@@ -3,16 +3,16 @@
 declare(strict_types=1);
 
 /**
- * Tests for ConfigService against the real IConfig contract.
+ * Tests for ConfigService against the real IUserConfig contract.
  *
- * The user-value methods take $userId FIRST in v30–v35
- * (setUserValue($userId, $appName, $key, $value)). A call in the other
+ * The user-value methods take $userId FIRST (NC 32+:
+ * setValueString($userId, $app, $key, $value)). A call in the other
  * order stores under the wrong user/app silently — the assertions below
  * pin the argument order, not just the round trip.
  *
- * FakeIConfig and the OCP\IConfig stub (standalone mode) live in
- * tests/fixtures.php / tests/IConfigStub.php, shared with the other
- * suites.
+ * FakeIUserConfig and the OCP\Config\IUserConfig stub (standalone mode)
+ * live in tests/fixtures.php / tests/IUserConfigStub.php, shared with
+ * the other suites.
  */
 
 namespace OCA\GrocyCompanion\Service {
@@ -26,7 +26,7 @@ namespace {
     function test_config(): void {
         echo "ConfigService\n";
 
-        $fake = new FakeIConfig();
+        $fake = new FakeIUserConfig();
         $svc = new ConfigService($fake);
 
         // save() must store under the user id and the app id
@@ -90,7 +90,7 @@ namespace {
 
         // A subclass with a controllable clock so the stale-marker window
         // can be exercised without sleeping.
-        $state = new class(new FakeIConfig()) extends \OCA\GrocyCompanion\Service\ImportState {
+        $state = new class(new FakeIUserConfig()) extends \OCA\GrocyCompanion\Service\ImportState {
             public int $nowMs = 1_000_000;
             protected function now(): int {
                 return $this->nowMs;

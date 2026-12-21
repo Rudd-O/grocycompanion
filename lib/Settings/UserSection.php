@@ -17,7 +17,7 @@ use OCP\Settings\IIconSection;
  * The "Grocy companion" section in Personal settings.
  *
  * Implements IIconSection (the abstract OCP\Settings\Section base class
- * was removed from the server) so this works on Nextcloud 30-35.
+ * was removed from the server).
  */
 class UserSection implements IIconSection {
     public function __construct(

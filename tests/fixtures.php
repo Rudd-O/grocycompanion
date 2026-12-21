@@ -5,121 +5,239 @@ declare(strict_types=1);
 /**
  * Shared test fixtures, used by both the standalone runner and PHPUnit:
  *
- *  - FakeIConfig: an in-memory OCP\IConfig with the full v30–v35 method
- *    set (so it works against the real interface from nextcloud/ocp as
- *    well as the minimal standalone stub), recording every call;
+ *  - FakeIUserConfig: an in-memory OCP\Config\IUserConfig with the full
+ *    NC 32+ method set (so it works against the real interface from
+ *    nextcloud/ocp as well as the minimal standalone stub), recording
+ *    every call;
  *  - pipeline_fixture(): the pipeline test data (Grocy reference + queue
  *    rows, the CLI's example numbers);
  *  - queue_fixture(): queue rows in the grid's stored shape.
  *
- * The OCP\IConfig interface comes from nextcloud/ocp when composer has
- * run (PHPUnit); for the standalone runner, the minimal stub in
- * tests/IConfigStub.php is loaded instead.
+ * The OCP\Config\IUserConfig interface comes from nextcloud/ocp when
+ * composer has run (PHPUnit); for the standalone runner, the minimal
+ * stub in tests/IUserConfigStub.php is loaded instead.
  */
 
-use OCP\IConfig;
+use OCP\Config\IUserConfig;
+use OCP\Config\ValueType;
 
-if (!interface_exists(IConfig::class)) {
-    require_once __DIR__ . '/IConfigStub.php';
+if (!interface_exists(IUserConfig::class)) {
+    require_once __DIR__ . '/IUserConfigStub.php';
 }
 
-final class FakeIConfig implements IConfig {
+final class FakeIUserConfig implements IUserConfig {
     /** @var array<string, array<string, array<string, string>>> user/app/key => value */
     public array $store = [];
-    /** @var array<int, array<int, mixed>> recorded calls: [verb, userId, appName, key, value?] */
+    /** @var array<int, array<int, mixed>> recorded calls: [verb, userId, app, key, value?] */
     public array $calls = [];
 
-    // --- user values (what the app services use) --------------------------------
+    // --- the user-value methods the app services use ----------------------------
 
-    public function setUserValue($userId, $appName, $key, $value, $preCondition = null): void {
-        $this->calls[] = ['set', $userId, $appName, $key, $value];
-        $this->store[$userId][$appName][$key] = (string) $value;
+    public function getValueString(string $userId, string $app, string $key, string $default = '', bool $lazy = false): string {
+        $this->calls[] = ['get', $userId, $app, $key, null];
+        return $this->store[$userId][$app][$key] ?? (string) $default;
     }
 
-    public function getUserValue($userId, $appName, $key, $default = ''): string {
-        $this->calls[] = ['get', $userId, $appName, $key, null];
-        return $this->store[$userId][$appName][$key] ?? (string) $default;
+    public function setValueString(string $userId, string $app, string $key, string $value, bool $lazy = false, int $flags = 0): bool {
+        $this->calls[] = ['set', $userId, $app, $key, $value];
+        $this->store[$userId][$app][$key] = $value;
+        return true;
     }
 
-    public function deleteUserValue($userId, $appName, $key): void {
-        $this->calls[] = ['del', $userId, $appName, $key, null];
-        unset($this->store[$userId][$appName][$key]);
+    public function deleteUserConfig(string $userId, string $app, string $key): void {
+        $this->calls[] = ['del', $userId, $app, $key, null];
+        unset($this->store[$userId][$app][$key]);
     }
 
-    // --- the rest of the interface: no-op recording --------------------------------
+    // --- the rest of the interface: in-memory where it reads the store, no-op
+    // --- elsewhere (the app services use none of these) ------------------------
 
-    public function setSystemValues(array $configs): void {
-        $this->calls[] = ['setSystemValues', null, null, null, $configs];
+    public function getUserIds(string $appId = ''): array {
+        $ids = [];
+        foreach ($this->store as $user => $apps) {
+            if ($appId === '' || isset($apps[$appId])) {
+                $ids[] = $user;
+            }
+        }
+        return $ids;
     }
 
-    public function setSystemValue($key, $value): void {
-        $this->calls[] = ['setSystemValue', null, null, $key, $value];
+    public function getApps(string $userId): array {
+        return array_keys($this->store[$userId] ?? []);
     }
 
-    public function getSystemValue($key, $default = '') {
-        return $default;
+    public function getKeys(string $userId, string $app): array {
+        return array_keys($this->store[$userId][$app] ?? []);
     }
 
-    public function getSystemValueBool(string $key, bool $default = false): bool {
-        return $default;
+    public function hasKey(string $userId, string $app, string $key, ?bool $lazy = false): bool {
+        return isset($this->store[$userId][$app][$key]);
     }
 
-    public function getSystemValueInt(string $key, int $default = 0): int {
-        return $default;
+    public function isSensitive(string $userId, string $app, string $key, ?bool $lazy = false): bool {
+        return false;
     }
 
-    public function getSystemValueString(string $key, string $default = ''): string {
-        return $default;
+    public function isIndexed(string $userId, string $app, string $key, ?bool $lazy = false): bool {
+        return false;
     }
 
-    public function getFilteredSystemValue($key, $default = '') {
-        return $default;
+    public function isLazy(string $userId, string $app, string $key): bool {
+        return false;
     }
 
-    public function deleteSystemValue($key): void {
+    public function getValues(string $userId, string $app, string $prefix = '', bool $filtered = false): array {
+        $values = $this->store[$userId][$app] ?? [];
+        if ($prefix !== '') {
+            $values = array_filter($values, static fn (string $k): bool => str_starts_with($k, $prefix), ARRAY_FILTER_USE_KEY);
+        }
+        return $values;
     }
 
-    public function getAppKeys($appName): array {
-        return [];
-    }
-
-    public function setAppValue($appName, $key, $value): void {
-    }
-
-    public function getAppValue($appName, $key, $default = ''): string {
-        return (string) $default;
-    }
-
-    public function deleteAppValue($appName, $key): void {
-    }
-
-    public function deleteAppValues($appName): void {
-    }
-
-    public function getUserValueForUsers($appName, $key, $userIds): array {
-        return [];
-    }
-
-    public function getUserKeys($userId, $appName): array {
-        return array_keys($this->store[$userId][$appName] ?? []);
-    }
-
-    public function getAllUserValues(string $userId): array {
+    public function getAllValues(string $userId, bool $filtered = false): array {
         return $this->store[$userId] ?? [];
     }
 
-    public function deleteAllUserValues($userId): void {
-        unset($this->store[$userId]);
+    public function getValuesByApps(string $userId, string $key, bool $lazy = false, ?ValueType $typedAs = null): array {
+        $out = [];
+        foreach ($this->store[$userId] ?? [] as $app => $keys) {
+            if (isset($keys[$key])) {
+                $out[$app] = $keys[$key];
+            }
+        }
+        return $out;
     }
 
-    public function deleteAppFromAllUsers($appName): void {
+    public function getValuesByUsers(string $app, string $key, ?ValueType $typedAs = null, ?array $userIds = null): array {
+        $out = [];
         foreach ($this->store as $user => $apps) {
-            unset($this->store[$user][$appName]);
+            if ($userIds !== null && !in_array($user, $userIds, true)) {
+                continue;
+            }
+            if (isset($apps[$app][$key])) {
+                $out[$user] = $apps[$app][$key];
+            }
+        }
+        return $out;
+    }
+
+    public function searchUsersByValueString(string $app, string $key, string $value, bool $caseInsensitive = false): Generator {
+        yield from [];
+    }
+
+    public function searchUsersByValueInt(string $app, string $key, int $value): Generator {
+        yield from [];
+    }
+
+    public function searchUsersByValues(string $app, string $key, array $values): Generator {
+        yield from [];
+    }
+
+    public function searchUsersByValueBool(string $app, string $key, bool $value): Generator {
+        yield from [];
+    }
+
+    public function getValueInt(string $userId, string $app, string $key, int $default = 0, bool $lazy = false): int {
+        $raw = $this->store[$userId][$app][$key] ?? null;
+        return $raw === null ? $default : (int) $raw;
+    }
+
+    public function getValueFloat(string $userId, string $app, string $key, float $default = 0, bool $lazy = false): float {
+        $raw = $this->store[$userId][$app][$key] ?? null;
+        return $raw === null ? $default : (float) $raw;
+    }
+
+    public function getValueBool(string $userId, string $app, string $key, bool $default = false, bool $lazy = false): bool {
+        $raw = $this->store[$userId][$app][$key] ?? null;
+        return $raw === null ? $default : in_array($raw, ['1', 'true', 'on', 'yes'], true);
+    }
+
+    public function getValueArray(string $userId, string $app, string $key, array $default = [], bool $lazy = false): array {
+        $raw = $this->store[$userId][$app][$key] ?? null;
+        if ($raw === null) {
+            return $default;
+        }
+        $decoded = json_decode($raw, true);
+        return is_array($decoded) ? $decoded : $default;
+    }
+
+    public function getValueType(string $userId, string $app, string $key, ?bool $lazy = null): ValueType {
+        return ValueType::STRING;
+    }
+
+    public function getValueFlags(string $userId, string $app, string $key, bool $lazy = false): int {
+        return 0;
+    }
+
+    public function setValueInt(string $userId, string $app, string $key, int $value, bool $lazy = false, int $flags = 0): bool {
+        $this->calls[] = ['set', $userId, $app, $key, $value];
+        $this->store[$userId][$app][$key] = (string) $value;
+        return true;
+    }
+
+    public function setValueFloat(string $userId, string $app, string $key, float $value, bool $lazy = false, int $flags = 0): bool {
+        $this->calls[] = ['set', $userId, $app, $key, $value];
+        $this->store[$userId][$app][$key] = (string) $value;
+        return true;
+    }
+
+    public function setValueBool(string $userId, string $app, string $key, bool $value, bool $lazy = false): bool {
+        $this->calls[] = ['set', $userId, $app, $key, $value];
+        $this->store[$userId][$app][$key] = $value ? '1' : '0';
+        return true;
+    }
+
+    public function setValueArray(string $userId, string $app, string $key, array $value, bool $lazy = false, int $flags = 0): bool {
+        $this->calls[] = ['set', $userId, $app, $key, $value];
+        $this->store[$userId][$app][$key] = json_encode($value);
+        return true;
+    }
+
+    public function updateSensitive(string $userId, string $app, string $key, bool $sensitive): bool {
+        return true;
+    }
+
+    public function updateGlobalSensitive(string $app, string $key, bool $sensitive): void {
+    }
+
+    public function updateIndexed(string $userId, string $app, string $key, bool $indexed): bool {
+        return true;
+    }
+
+    public function updateGlobalIndexed(string $app, string $key, bool $indexed): void {
+    }
+
+    public function updateLazy(string $userId, string $app, string $key, bool $lazy): bool {
+        return true;
+    }
+
+    public function updateGlobalLazy(string $app, string $key, bool $lazy): void {
+    }
+
+    public function getDetails(string $userId, string $app, string $key): array {
+        return [];
+    }
+
+    public function deleteKey(string $app, string $key): void {
+        foreach (array_keys($this->store) as $user) {
+            unset($this->store[$user][$app][$key]);
         }
     }
 
-    public function getUsersForUserValue($appName, $key, $value): array {
-        return [];
+    public function deleteApp(string $app): void {
+        foreach (array_keys($this->store) as $user) {
+            unset($this->store[$user][$app]);
+        }
+    }
+
+    public function deleteAllUserConfig(string $userId): void {
+        unset($this->store[$userId]);
+    }
+
+    public function clearCache(string $userId, bool $reload = false): void {
+    }
+
+    public function clearCacheAll(): void {
     }
 }
 

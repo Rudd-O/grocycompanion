@@ -3,13 +3,15 @@
 declare(strict_types=1);
 
 /**
- * The Overview screen's endpoints over HTTP, against the seeded stack:
+ * The Overview screen's endpoints over HTTP, against the live stack:
  * GET /overview (product count, expired products, chores due) and
  * GET /product (the product search: lots or "not in stock").
  *
  * The expected numbers are not hard-coded: each test re-reads the same
  * data through Grocy's own REST API (host side) and checks the app's
- * summary against it — so the suite stays green whatever lots earlier
+ * summary against it, and the product search picks its products from
+ * the instance's own data — so the suite stays green on any populated
+ * stack (the seeded one or a real household's), whatever lots earlier
  * import tests added.
  */
 
@@ -121,32 +123,81 @@ final class OverviewHttpTest extends FunctionalTestCase {
         $this->assertSame($dueChores, $appDueChores, 'chores due list');
         $this->assertSame(count($dueChores), $json['overview']['due_chores']['total'], 'chores due total');
 
-        // The seeded stack carries at least one of each state (the seed
-        // script creates them): the overview is not vacuously empty.
-        $this->assertGreaterThan(0, count($products), 'seeded products present');
+        // The instance carries products (requireGrocy() skips an empty
+        // one): the overview is not vacuously empty.
+        $this->assertGreaterThan(0, count($products), 'products present');
     }
 
     public function test_product_returns_the_lots(): void {
         $this->requireGrocy();
         $this->saveConfig();
 
-        // Apple: the seeded product with stock (two lots).
-        $resp = $this->http('GET', $this->appPath('/product?name=Apple'));
+        // The searched product: the first active one the instance has in
+        // stock, picked from its own data (the suite runs on any
+        // populated stack — seeded or a real household's). The name is
+        // deduplicated against earlier active products: the search
+        // resolves the first active match, so a stocked product whose
+        // name an earlier active product carries would not be the one
+        // found.
+        [$status, $products] = $this->grocy('GET', 'objects/products');
+        $this->assertSame(200, $status);
+        [$status, $stock] = $this->grocy('GET', 'stock');
+        $this->assertSame(200, $status);
+        $stockedIds = [];
+        foreach ($stock as $row) {
+            if ((float)$row['amount'] > 0) {
+                $stockedIds[(string)($row['product']['id'] ?? '')] = true;
+            }
+        }
+        $chosen = null;
+        $seenActiveNames = [];
+        foreach ($products as $product) {
+            if ((int)($product['active'] ?? 1) !== 1) {
+                continue;
+            }
+            $name = trim((string)($product['name'] ?? ''));
+            if (!isset($seenActiveNames[$name]) && isset($stockedIds[(string)($product['id'] ?? '')])) {
+                $chosen = $product;
+                break;
+            }
+            $seenActiveNames[$name] = true;
+        }
+        $this->assertNotNull($chosen, 'the stack carries an active product in stock');
+
+        // The product's stock unit and its plural, host side (the way
+        // Units::forms resolves them).
+        [$status, $units] = $this->grocy('GET', 'objects/quantity_units');
+        $this->assertSame(200, $status);
+        [$status, $locations] = $this->grocy('GET', 'objects/locations');
+        $this->assertSame(200, $status);
+        $unitNames = [];
+        $unitPlurals = [];
+        foreach ($units as $unit) {
+            $unitName = trim((string)($unit['name'] ?? ''));
+            if ($unitName !== '') {
+                $unitNames[(string)($unit['id'] ?? '')] = $unitName;
+                $plural = trim((string)($unit['name_plural'] ?? ''));
+                $unitPlurals[$unitName] = $plural !== '' ? $plural : $unitName;
+            }
+        }
+        $name = trim((string)($chosen['name'] ?? ''));
+        $stockUnit = $unitNames[(string)($chosen['qu_id_stock'] ?? '')] ?? '';
+        $expectedUnits = $stockUnit === '' ? [] : [$stockUnit => $unitPlurals[$stockUnit]];
+
+        $resp = $this->http('GET', $this->appPath('/product?name=' . rawurlencode($name)));
         $this->assertSame(200, $resp['status']);
         $json = $resp['json'];
         $this->assertSame('ok', $json['status']);
-        $this->assertNotNull($json['product'], 'Apple must be found');
-        $this->assertSame('Apple', $json['product']['name']);
-        $this->assertSame('g', $json['product']['stock_unit']);
+        $this->assertNotNull($json['product'], "$name must be found");
+        $this->assertSame($name, $json['product']['name']);
+        $this->assertSame($stockUnit, $json['product']['stock_unit']);
         $this->assertTrue($json['product']['in_stock']);
         $this->assertNotEmpty($json['product']['lots']);
-        $this->assertSame(['g' => 'grams'], $json['units'], 'the units map carries the plural form of the product\'s stock unit');
+        $this->assertSame($expectedUnits, $json['units'], 'the units map carries the plural form of the product\'s stock unit');
 
-        // Every lot carries the exact amount, the unit name, the
+        // Every lot carries the exact amount, the stock unit's name, the
         // location, and the two dates.
-        [$status, $entries] = $this->grocy('GET', 'stock/products/1/entries');
-        $this->assertSame(200, $status);
-        [$status, $locations] = $this->grocy('GET', 'objects/locations');
+        [$status, $entries] = $this->grocy('GET', 'stock/products/' . (string)$chosen['id'] . '/entries');
         $this->assertSame(200, $status);
         $locationNames = [''];
         foreach ($locations as $location) {
@@ -154,7 +205,7 @@ final class OverviewHttpTest extends FunctionalTestCase {
         }
         foreach ($json['product']['lots'] as $lot) {
             $this->assertIsString($lot['amount']);
-            $this->assertSame('g', $lot['unit']);
+            $this->assertSame($stockUnit, $lot['unit']);
             $this->assertIsString($lot['location']);
             $this->assertContains($lot['location'], $locationNames, 'location is a known location name (or empty)');
             $this->assertMatchesRegularExpression('/^\d+(\.\d+)?$/', $lot['amount'], 'amount is an exact decimal string');
@@ -180,16 +231,61 @@ final class OverviewHttpTest extends FunctionalTestCase {
         $this->requireGrocy();
         $this->saveConfig();
 
-        // Egg: seeded product with no stock — the "not in stock" state.
-        $resp = $this->http('GET', $this->appPath('/product?name=Egg'));
+        // The searched product: the first active one the instance has no
+        // stock for (no stock row with a remaining amount) — the "not in
+        // stock" state, picked from its own data.
+        [$status, $products] = $this->grocy('GET', 'objects/products');
+        $this->assertSame(200, $status);
+        [$status, $stock] = $this->grocy('GET', 'stock');
+        $this->assertSame(200, $status);
+        $stockedIds = [];
+        foreach ($stock as $row) {
+            if ((float)$row['amount'] > 0) {
+                $stockedIds[(string)($row['product']['id'] ?? '')] = true;
+            }
+        }
+        $chosen = null;
+        $seenActiveNames = [];
+        foreach ($products as $product) {
+            if ((int)($product['active'] ?? 1) !== 1) {
+                continue;
+            }
+            $name = trim((string)($product['name'] ?? ''));
+            if (!isset($seenActiveNames[$name]) && !isset($stockedIds[(string)($product['id'] ?? '')])) {
+                $chosen = $product;
+                break;
+            }
+            $seenActiveNames[$name] = true;
+        }
+        if ($chosen === null) {
+            $this->markTestSkipped('the stack carries no active product without stock');
+        }
+
+        [$status, $units] = $this->grocy('GET', 'objects/quantity_units');
+        $this->assertSame(200, $status);
+        $unitNames = [];
+        $unitPlurals = [];
+        foreach ($units as $unit) {
+            $unitName = trim((string)($unit['name'] ?? ''));
+            if ($unitName !== '') {
+                $unitNames[(string)($unit['id'] ?? '')] = $unitName;
+                $plural = trim((string)($unit['name_plural'] ?? ''));
+                $unitPlurals[$unitName] = $plural !== '' ? $plural : $unitName;
+            }
+        }
+        $name = trim((string)($chosen['name'] ?? ''));
+        $stockUnit = $unitNames[(string)($chosen['qu_id_stock'] ?? '')] ?? '';
+        $expectedUnits = $stockUnit === '' ? [] : [$stockUnit => $unitPlurals[$stockUnit]];
+
+        $resp = $this->http('GET', $this->appPath('/product?name=' . rawurlencode($name)));
         $this->assertSame(200, $resp['status']);
         $json = $resp['json'];
         $this->assertSame('ok', $json['status']);
-        $this->assertNotNull($json['product'], 'Egg must be found');
-        $this->assertSame('Egg', $json['product']['name']);
+        $this->assertNotNull($json['product'], "$name must be found");
+        $this->assertSame($name, $json['product']['name']);
         $this->assertFalse($json['product']['in_stock']);
         $this->assertSame([], $json['product']['lots']);
-        $this->assertSame(['pcs' => 'pieces'], $json['units']);
+        $this->assertSame($expectedUnits, $json['units']);
     }
 
     public function test_product_unknown_name_returns_null(): void {

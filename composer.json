@@ -4,16 +4,16 @@
 	"type": "project",
 	"license": "AGPL-3.0-or-later",
 	"require": {
-		"php": ">=8.1",
+		"php": ">=8.3",
 		"ext-bcmath": "*"
 	},
 	"require-dev": {
-		"nextcloud/ocp": "^34.0",
+		"nextcloud/ocp": "^35.0",
 		"phpunit/phpunit": "^10.5"
 	},
 	"config": {
 		"platform": {
-			"php": "8.1"
+			"php": "8.3"
 		}
 	},
 	"scripts": {

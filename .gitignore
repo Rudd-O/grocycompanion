@@ -8,4 +8,5 @@
 /playwright-report
 /.phpunit.cache
 grocy*.db
+ci/grocy-deb/dist/
 tmp-*

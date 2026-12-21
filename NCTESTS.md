@@ -4,8 +4,9 @@ What the app's automated tests look like today: the layered plan from the
 original (Tables-era) report, **implemented in full** for the queue-based
 architecture. Every layer below exists, runs, and is wired into CI.
 
-Date: 2026-11-19 · App version: 1.2.6 · Target servers: NC 30–35 ·
-Grocy: `lscr.io/linuxserver/grocy`
+Date: 2026-12-21 · App version: 1.4.0 · Target servers: NC 35 ·
+Grocy: 4.8.1 (the local `grocy-deb:4.8.1` image, built from the
+official release archive — no registry publishes a 4.8.1 image)
 
 ---
 
@@ -25,8 +26,8 @@ testing?**
 `.github/workflows/` (see §5).
 
 **Architectural difference from the original plan:** the app no longer
-uses Nextcloud Tables. The per-user import queue is a JSON blob stored in
-`IConfig` (user value `queue`, app id `grocycompanion`) via
+uses Nextcloud Tables. The per-user import queue is a JSON blob stored in the user config
+(`OCP\Config\IUserConfig`, key `queue`, app id `grocycompanion`) via
 `lib/Service/QueueService.php`. There is no auto-import — the user
 previews and explicitly imports. The "seed a Tables table" step from the
 old plan is replaced by the app's own queue endpoint, and Grocy reference
@@ -71,19 +72,23 @@ tests/
                      # unit/location matching, notes, dry-run, progress
   QueueTest.php      # QueueService: JSON blob contract, 500-row / 500-char
                      # / 64-char limits, per-user isolation
-  ConfigTest.php     # ConfigService against the IConfig v30–v35 contract
+  ConfigTest.php     # ConfigService against the IUserConfig contract
   OverviewTest.php   # GrocyOverview: product count, expired products,
                      # chores due (Grocy's own next-due times, the manual
                      # sentinel), product lots (sort, "not in stock",
                      # name matching)
-  IConfigStub.php    # no-composer fallback IConfig
+  MealPlanTest.php   # MealPlan: the 15-day window, per-product needs
+                     # (positions, servings, nestings, display rules),
+                     # stock breakdown, the shopping side, the shortfall
+                     # entries (grouping, in-place updates)
+  IUserConfigStub.php # no-composer fallback IUserConfig
   Unit/              # thin PHPUnit wrappers (Decimal/ExactJson/Pipeline/
-                     # Queue/Config/Overview)
+                     # Queue/Config/Overview/MealPlan)
 ```
 
 OCP types resolve through the `nextcloud/ocp` static-analysis package
-(`^34.0`, `composer.json` `autoload-dev` maps `OCP\` to it); PHPUnit is
-pinned to a PHP 8.1 platform (NC 30 compatibility).
+(`^35.0`, `composer.json` `autoload-dev` maps `OCP\` to it); PHPUnit is
+pinned to a PHP 8.3 platform (the NC 35 floor).
 
 **Run:** `make test` (426 assertions) · `composer run test:unit`
 (PHUnit: 8 tests, 450 assertions). Both run the identical code.
@@ -104,7 +109,8 @@ handled by the bootstrap and `IntegrationTestCase`:
   private `Controller::$request` via reflection;
 - scratch users are created with `IUserManager::createUser()` and
   deleted after the test; initial state is seeded through the
-  server-level `OCP\IInitialStateService` and reset by reflection;
+  server-level `OC\InitialStateService` (the concrete class behind the
+  deprecated `OCP\IInitialStateService`) and reset by reflection;
 - if no server root is found the suite skips itself
   (`GI_SERVER_AVAILABLE`).
 
@@ -126,23 +132,29 @@ tests/Integration/
 
 **Run:** `make nc-test-integration` (copies `tests/` + `vendor/` +
 configs into the running `grocy-nc` container and runs
-`phpunit -c phpunit-integration.xml` inside it) → **27 tests, 139
-assertions**.
+`phpunit -c phpunit-integration.xml` inside it) → **28 tests**. The
+5 Grocy-reference cases need a key the stack's Grocy accepts: the
+seeded key works on a freshly seeded stack (CI); on a stack holding
+real keys, re-run the phpunit step with `-e
+GI_GROCY_API_KEY=<the instance's key>` — without it they skip. The
+assertion count scales with the instance's products (the typeahead
+test asserts per product).
 
 ### L3 — Functional tests (host-side, real HTTP, real Grocy)
 
 No Nextcloud boot on the host: plain `php-curl` against the running
 stack. `tests/Functional/bootstrap.php` defines
-env-overridable `GI_FUNCTIONAL_*` constants (defaults match the local
-stack and CI): base `http://localhost:8080`, admin /
+env-overridable `GI_FUNCTIONAL_*` constants (defaults match a freshly
+seeded stack and CI — on a stack whose Grocy holds real keys, pass
+`GI_FUNCTIONAL_GROCY_KEY`): base `http://localhost:8080`, admin /
 `grocy-test-2026`, app-side Grocy URL `http://grocy`, host-side
-verify `http://localhost:8090`, seeded key. A `/status.php` probe
+verify `http://localhost:8090`, the seeded key. A `/status.php` probe
 skips the suite when the stack is down.
 
 `FunctionalTestCase` gives each test a fresh login (tempnam cookie
 jar) and pins the HTTP contracts:
 
-- NC34 login: token from `data-requesttoken` on `<head>` (XOR-encrypted
+- Login flow: token from `data-requesttoken` on `<head>` (XOR-encrypted
   `value:secret`); the POST needs an **Origin header** (rejected
   empty/untrusted); success → `303 /apps/dashboard/`, failure →
   `303 /login?direct=1&user=…`;
@@ -168,14 +180,24 @@ tests/Functional/
                          # import (Grocy-side stock verified via its own
                          # REST API), failure path (no write, precise
                          # per-row reasons), progress document lifecycle
-  OverviewHttpTest.php   # GET /overview + GET /product against the
-                         # seeded stack, cross-checked against Grocy's
-                         # own REST API (products / stock / chores /
-                         # entries); "not in stock", unknown name,
-                         # missing name, missing configuration
+  OverviewHttpTest.php   # GET /overview + GET /product against the live
+                         # stack, cross-checked against Grocy's own REST
+                         # API (products / stock / chores / entries);
+                         # the searched products are picked from the
+                         # instance's own data; "not in stock", unknown
+                         # name, missing name, missing configuration
+  MealPlanHttpTest.php   # GET /meal-plan-data cross-checked against a
+                         # host-side recompute (the pure MealPlan
+                         # service over Grocy's own API data); the
+                         # shop-missing preview/write cycle (idempotent
+                         # presses, the crossed-off skip, the shortfall
+                         # top-up, the list restored afterwards)
 ```
 
-**Run:** `make nc-test-functional` → **26 tests, 566 assertions**.
+**Run:** `make nc-test-functional` → **29 tests**; the assertion
+count scales with the instance's stock and meal-plan data (the suite
+picks its products from the data — no seed fixtures — so it runs on
+any populated stack).
 
 ### L4 — Playwright E2E (real browser)
 
@@ -184,13 +206,13 @@ against the live stack:
 
 ```
 tests/playwright/e2e/
-  helpers.ts     # stack probe/skip, NC34 login, app-API state reset
+  helpers.ts     # stack probe/skip, login flow, app-API state reset
                  # (page.request + head[data-requesttoken]), Grocy-side
                  # verification
   settings.spec.ts  # (2) stored URL shown, key masked; save shows
                  #   "Saved.", key still masked after reload
   overview.spec.ts  # (7) metric cards match the /overview API; the
-                 #   seeded counts (4 products, 1 expired, 2 chores
+                 #   seeded counts (5 in stock, 1 expired, 2 chores
                  #   due); sidebar switching between the two screens;
                  #   needs-config state; search autocomplete + the lot
                  #   listing (amount + stock unit, purchase and
@@ -213,12 +235,13 @@ tests/playwright/e2e/
                  #   restack vertically on narrow screens; the sidebar
                  #   switches between the four screens; needs-config
                  #   state
-  shortfall.spec.ts # (3) the table lists what the cart would write
+  shortfall.spec.ts # (4) the table lists what the cart would write
                  #   (one row per group — product, amount, note,
                  #   action); the cart button writes the additions and
                  #   re-fetches the table (the written groups read as
                  #   updates; the second press duplicates nothing); the
-                 #   sidebar links to the screen below Meal plan
+                 #   sidebar links to the screen below Meal plan; the
+                 #   table restacks into vertical cards on narrow screens
   import.spec.ts    # (5) preview: plan, masked requests (POST Grocy +
                  #   DELETE queue row), writes nothing; a row without a
                  #   note falls back to "<qty> <unit>" and a duplicate
@@ -250,30 +273,37 @@ local headless Chromium — see §5.
 `npx playwright test` (with `GI_E2E_CHROMIUM=/usr/bin/chromium-browser`
 on hosts where Playwright's own browser download is unreachable; on CI
 the stock `npx playwright install --with-deps chromium` works) →
-**23 passed**.
+**34 passed**.
 
-### L5 — CI (GitHub Actions, NC 30–35 matrix)
+### L5 — CI (GitHub Actions, Nextcloud 35 + Grocy 4.8.1)
 
 Three workflows in `.github/workflows/`, adapted from the
 `nextcloud/server` templates (pinned action SHAs,
 `permissions: contents: read`, `persist-credentials: false`,
-concurrency groups, `on: pull_request` + push `main`):
+concurrency groups, `on: pull_request` + push `master`):
 
-**5.1 `lint.yml`** — L0. PHP `make lint` on a PHP 8.1/8.3 matrix (the
-app's `info.xml` range), plus a JS job (`npm ci && npm run build`).
+**5.1 `lint.yml`** — L0. PHP `make lint` on a PHP 8.3/8.5 matrix (the
+app's `info.xml` floor and the PHP the `nextcloud:35` image ships),
+plus a JS job (`npm ci && npm run build`).
 
-**5.2 `phpunit-sqlite.yml`** — L1+L2+L3 on an NC **30–35 matrix**
-(`fail-fast: false`), two service containers per leg:
+**5.2 `phpunit-sqlite.yml`** — L1+L2+L3 on Nextcloud **35** (the app's
+min-version — the 30–35 matrix is gone; 35 is the only supported
+server). Grocy publishes no 4.8.1 image, so the stack is two job-run
+containers on a shared docker network instead of Actions services:
 
-- `nextcloud`: `docker.io/nextcloud:<nc>` with the entrypoint's
+- `nextcloud`: `docker.io/library/nextcloud:35` with the entrypoint's
   auto-install env (`NEXTCLOUD_ADMIN_USER` /
   `NEXTCLOUD_ADMIN_PASSWORD` / `SQLITE_DATABASE=owncloud.db` — the
   SQLITE var is what actually triggers the install), port 8080;
-- `grocy`: `lscr.io/linuxserver/grocy:latest`, port 8090, seeded by
-  `ci/seed-grocy.sh` before anything runs.
+- `grocy`: the local `grocy-deb:4.8.1` image (`ci/grocy-deb/`) —
+  unmodified Grocy from the official release archive
+  (`grocy_4.8.1.zip`, sha256-checked before the build), port 8090,
+  seeded by `ci/seed-grocy.sh` before anything runs. Its entrypoint
+  runs the schema migrations at boot (a fresh container comes up with
+  the full schema + the default admin user).
 
-Both services share the Actions network, so the Nextcloud container
-reaches Grocy by service name — `http://grocy` — exactly like the
+The containers share a docker network, so the Nextcloud container
+reaches Grocy by container name — `http://grocy` — exactly like the
 local `grocy-net` stack. Host PHP 8.3 + composer; `make package` →
 `docker cp` tarball → extract into `apps/` → `occ app:enable` → copy
 test tooling (`tests/` is excluded from the package). In-container:
@@ -287,42 +317,56 @@ A fresh Grocy container must be seeded before any suite can run:
 
 1. Wait for the login page to answer.
 2. In-container bootstrap (`ci/grocy-bootstrap.php`): run the schema
-   migrations and install the fixed test API key. **Gotcha:** a fresh
-   container never reaches grocy's PHP root route — nginx serves the
-   SPA for `/` directly — so the DB stays empty until something
-   triggers `DatabaseMigrationService::MigrateDatabase()`; the
-   bootstrap is that trigger (defines `GROCY_DATAPATH`, loads
-   `packages/autoload.php` + the two config files).
+   migrations and install the fixed test API key. **Note:** the
+   `grocy-deb` image's entrypoint already runs the migrations at boot
+   (a fresh container comes up with the full schema + the default
+   admin user), so the bootstrap's migration step is a no-op there —
+   it remains for images without a boot migration and is what installs
+   the test API key (defines `GROCY_DATAPATH`, loads
+   `packages/autoload.php` + the two config files; idempotent).
 3. Hand the DB back to the app user: the bootstrap runs as root, the
-   web app as the image user (uid 911) — without
+   web app as `www-data` in the `grocy-deb` image — without
    `chown --reference=/config/data/config.php grocy.db` every API
    write fails with "attempt to write a readonly database".
 4. REST seed (idempotent by name, dynamic ids from
-   `created_object_id`): units `g kg ml l pcs`; locations `Freezer`
-   (is_freezer) + `Pantry` (Fridge ships built-in); products
-   Apple/Milk/Butter/Egg — note `qu_id_purchase` is NOT NULL, so the
-   full unit set is required; QU conversions kg→g (Apple) and l→ml
-   (Milk) — grocy **auto-creates the inverse**, seeding it would fail;
-   stock lots via `/api/stock/products/{id}/add` (Apple: one lot 14
-   days past its best-before date + one fresh lot 90 days ahead; Milk:
-   one fresh lot 30 days ahead; Egg deliberately gets **no** stock —
-   the Overview search's "not in stock" state); chores via
-   `/api/objects/chores` (Grocy 4.7 schema: `period_type` /
+   `created_object_id`): units `g kg ml l pcs cup pack`; locations
+   `Freezer` (is_freezer) + `Pantry` (Fridge ships built-in); products
+   Apple, Milk, Butter (+ sub product Kerrygold Butter), Egg, Dried
+   mushrooms, Waxy potatoes (no own stock) (+ sub products Ratte
+   potatoes, Potato bags 500g) — note `qu_id_purchase` is NOT NULL, so
+   the full unit set is required; QU conversions (kg→g Apple, l→ml
+   Milk, the Potato bags pack→g into the parent's stock unit, …) —
+   grocy **auto-creates the inverse**, seeding it would fail; stock
+   lots via `/api/stock/products/{id}/add` (Apple: one lot 14 days
+   past its best-before date + one fresh lot 90 days ahead; Milk: one
+   fresh lot 30 days ahead; the Waxy sub products: 300 g + 1 pack
+   through the product-specific conversion (the bags lot carries the
+   note the meal plan screen lists); Kerrygold Butter: 50 g; Egg
+   deliberately gets **no** stock — the Overview search's "not in
+   stock" state);
+   chores via `/api/objects/chores` (Grocy 4.7 schema: `period_type` /
    `period_days` / `period_interval` / `start_date`,
    `track_date_only: 1`) — "Water the plants" due today, "Change bed
    linen" overdue, "Clean the oven" not due yet, "Service the car"
-   manually tracked (never due).
+   manually tracked (never due); the Oat porridge recipe (its
+   positions recreated deterministically) + 8 meal plan entries (in
+   window, out of window, past, done, a note entry — the meal plan
+   screen's cases); shopping lists: the built-in "Shopping list" + a
+   seeded "Seed list", with `seed:shop` entries (one done) counting
+   toward the meal plan's needs.
 
-   Fresh state after seeding (identical to the local stack, verified
-   on a throwaway container): units Piece(2)/Pack(3)/g(4)/kg(5)/ml(6)/
-   l(7)/pcs(8); locations Fridge(2)/Freezer(3)/Pantry(4); products
-   Apple(1)/Milk(2)/Butter(3)/Egg(4); conversions 1–4; stock: Apple
-   3000 g (earliest best-before 14 days ago), Milk 750 ml (30 days
-   ahead); 4 active chores; API key
+   Fresh state after seeding (verified on a throwaway container): the
+   units above plus the built-in Piece/Pack; locations
+   Fridge/Freezer/Pantry; the nine products; the conversions; stock
+   lots (Apple 3000 g total, earliest best-before 14 days ago; Milk
+   750 ml; the Waxy subs 300 g + 1 pack; Kerrygold 50 g); 4 active
+   chores; the porridge recipe + 8 meal plan entries; shopping lists
+   1–2 with the `seed:shop` entries; API key
    `1c7ff45ddc8c3661735bd201787fa0c09acf043420392801`.
 
-**5.4 `playwright.yml`** — L4, same service stack on the NC 30–35
-matrix, Node 22: `make package` (npm ci + build), seed Grocy,
+**5.4 `playwright.yml`** — L4, the same stack (Nextcloud 35 + the
+`grocy-deb:4.8.1` image, job-run containers on a shared network),
+Node 22: `make package` (npm ci + build), seed Grocy,
 `npx playwright install --with-deps chromium`, deploy the app,
 `npx playwright test`; on failure the `test-results/` directory
 (traces, screenshots, error context) is uploaded as an artifact.
@@ -408,7 +452,7 @@ make test                     # standalone runner → 426 assertions
 composer run test:unit        # PHPUnit, no server
 
 # L2/L3/L4 — need the local stack
-make nc-up                    # podman Nextcloud 34 (sqlite), port 8080
+make nc-up                    # podman Nextcloud 35 (sqlite), port 8080
 make grocy-up                 # real Grocy on grocy-net, port 8090
 ci/seed-grocy.sh              # seed Grocy (idempotent)
 make nc-deploy                # ship the current package into the stack;
@@ -423,7 +467,7 @@ npx playwright test           # L4
 
 # L5 — CI
 # .github/workflows/{lint,phpunit-sqlite,playwright}.yml run on every
-# pull request and on push to main; NC 30–35 matrix.
+# pull request and on push to master; Nextcloud 35 + Grocy 4.8.1.
 # release.yml runs no tests — on a v* tag push it packages the app and
 # publishes the GitHub release (Development.md → Packaging and checks).
 ```

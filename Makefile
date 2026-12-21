@@ -18,7 +18,7 @@ PKG      := $(DIST_DIR)/$(APP_ID)-$(VERSION).tar.gz
 RUNTIME_DIRS := appinfo img js css lib templates
 
 .PHONY: all build test lint package verify check install clean help
-.PHONY: nc-up nc-down nc-down-hard nc-deploy grocy-image grocy-image-force grocy-up nc-test-integration nc-test-functional
+.PHONY: nc-up nc-down nc-down-hard nc-deploy grocy-zip grocy-image grocy-image-force grocy-up nc-test-integration nc-test-functional
 
 all: package
 
@@ -88,7 +88,7 @@ clean:
 
 # --- Local dev stack (podman) --------------------------------------------------
 #
-# Throwaway Nextcloud 34 (sqlite, no external DB) plus a real Grocy
+# Throwaway Nextcloud 35 (sqlite, no external DB) plus a real Grocy
 # container — both on a shared podman network, so the NC container
 # reaches Grocy by container name (http://grocy):
 #
@@ -114,7 +114,7 @@ clean:
 # created with --network grocy-net; a container started without it has to be
 # recreated (its data volume keeps all state).
 
-NC_IMAGE  ?= docker.io/nextcloud:34
+NC_IMAGE  ?= docker.io/nextcloud:35
 NC_NAME   ?= grocy-nc
 NC_PORT   ?= 8080
 NC_ADMIN  ?= admin
@@ -123,10 +123,14 @@ NC_DATA   ?= grocy-nc-data
 
 # Local image: unmodified Grocy on a Debian base (see ci/grocy-deb/ and the
 # rationale in Development.md — the Alpine images' SQLite 3.53.4 makes the
-# recipe CTE queries ~30 s slow). Its app code is copied from GROCY_SRC.
-GROCY_IMAGE    ?= grocy-deb:4.7.1
-GROCY_SRC      ?= lscr.io/linuxserver/grocy:latest
-GROCY_DEB_DIR  ?= ci/grocy-deb
+# recipe CTE queries ~30 s slow). Its app code is the official release
+# archive for GROCY_VERSION (self-contained; linuxserver publishes no 4.8.1
+# image), downloaded into ci/grocy-deb/dist/ — sha256-checked, git-ignored —
+# by `make grocy-zip` before the image build.
+GROCY_VERSION   ?= 4.8.1
+GROCY_IMAGE     ?= grocy-deb:$(GROCY_VERSION)
+GROCY_ZIP_SHA256 ?= 5fa8724ae2441f327c319c9b21ff2e583f09d9458f77f44cc78ff980d6e938e0
+GROCY_DEB_DIR   ?= ci/grocy-deb
 GROCY_NAME     ?= grocy
 GROCY_PORT     ?= 8090
 GROCY_DATA     ?= grocy-data
@@ -192,20 +196,38 @@ nc-deploy: package
 	podman exec $(NC_NAME) php occ config:app:set theming cachebuster --value=$(shell date +%s)
 	@echo "deployed $(APP_ID) $(VERSION) — open http://localhost:$(NC_PORT)/apps/$(APP_ID)/"
 
+## grocy-zip: the official Grocy release archive the grocy-deb image is built
+# from — downloaded once into $(GROCY_DEB_DIR)/dist/ (git-ignored) and
+# sha256-checked on every use (a mismatch deletes the archive).
+GROCY_ZIP := $(GROCY_DEB_DIR)/dist/grocy_$(GROCY_VERSION).zip
+
+grocy-zip:
+	@mkdir -p $(GROCY_DEB_DIR)/dist
+	@if [ ! -f $(GROCY_ZIP) ]; then \
+		echo "downloading Grocy $(GROCY_VERSION) …"; \
+		curl -fsSL -o $(GROCY_ZIP).part 'https://github.com/grocy/grocy/releases/download/v$(GROCY_VERSION)/grocy_$(GROCY_VERSION).zip' \
+		&& mv $(GROCY_ZIP).part $(GROCY_ZIP); \
+	else \
+		echo "$(GROCY_ZIP) present"; \
+	fi
+	@echo "$(GROCY_ZIP_SHA256)  $(GROCY_ZIP)" | sha256sum -c --quiet \
+		|| { echo "FAIL: $(GROCY_ZIP) does not match the expected sha256" >&2; rm -f $(GROCY_ZIP); exit 1; }
+	@echo "$(GROCY_ZIP): sha256 ok"
+
 ## grocy-image: build the local Grocy image if it is missing
-# The unmodified Grocy code (including vendor/) comes from GROCY_SRC; the
-# image adds a Debian-based runtime (fast SQLite) around it. Use
-# grocy-image-force to rebuild it.
-grocy-image:
+# The unmodified Grocy code is the official release archive (see
+# grocy-zip); the image adds a Debian-based runtime (fast SQLite) around
+# it. Use grocy-image-force to rebuild it.
+grocy-image: grocy-zip
 	@if ! podman image exists $(GROCY_IMAGE) >/dev/null 2>&1; then \
-		podman build -t $(GROCY_IMAGE) --build-arg GROCY_SRC=$(GROCY_SRC) $(GROCY_DEB_DIR); \
+		podman build -t $(GROCY_IMAGE) $(GROCY_DEB_DIR); \
 	else \
 		echo "$(GROCY_IMAGE) present"; \
 	fi
 
 ## grocy-image-force: rebuild the local Grocy image
-grocy-image-force:
-	podman build -t $(GROCY_IMAGE) --build-arg GROCY_SRC=$(GROCY_SRC) $(GROCY_DEB_DIR)
+grocy-image-force: grocy-zip
+	podman build -t $(GROCY_IMAGE) $(GROCY_DEB_DIR)
 
 ## grocy-up: start a real Grocy container on the shared dev network
 # Fresh DB: first login is admin / admin. After that, create an API key

@@ -138,11 +138,11 @@ function gi_delete_user(\OCP\IUser $user): void {
 }
 
 /**
- * The app's ConfigService (fresh instance over the real IConfig, so it
+ * The app's ConfigService (fresh instance over the real IUserConfig, so it
  * sees the same store the controllers use).
  */
 function gi_config_service(): \OCA\GrocyCompanion\Service\ConfigService {
-    return new \OCA\GrocyCompanion\Service\ConfigService(gi_server()->get(\OCP\IConfig::class));
+    return new \OCA\GrocyCompanion\Service\ConfigService(gi_server()->get(\OCP\Config\IUserConfig::class));
 }
 
 /**
@@ -150,7 +150,10 @@ function gi_config_service(): \OCA\GrocyCompanion\Service\ConfigService {
  * ['config' => ..., 'queue' => ..., 'settingsUrl' => ...].
  */
 function gi_initial_states(): array {
-    $states = gi_server()->get(\OCP\IInitialStateService::class)->getInitialStates();
+    // The concrete server class, not the OCP\IInitialStateService interface
+    // (deprecated since NC 21; Server.php registers it as an alias, so both
+    // keys resolve to the same instance).
+    $states = gi_server()->get(\OC\InitialStateService::class)->getInitialStates();
     $out = [];
     foreach ($states as $key => $json) {
         if (str_starts_with((string)$key, GI_APP_ID . '-')) {
@@ -165,7 +168,7 @@ function gi_initial_states(): array {
  * across tests in one process).
  */
 function gi_reset_initial_states(): void {
-    $service = gi_server()->get(\OCP\IInitialStateService::class);
+    $service = gi_server()->get(\OC\InitialStateService::class);
     foreach (['states', 'lazyStates'] as $prop) {
         $rp = new \ReflectionProperty(get_class($service), $prop);
         $rp->setAccessible(true);

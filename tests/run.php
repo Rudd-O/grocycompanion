@@ -9,8 +9,8 @@ declare(strict_types=1);
  *
  * Covers: exact decimal arithmetic (Decimal), exact JSON parsing
  * (ExactJson), the full import pipeline (RowPipeline + Importer),
- * per-user configuration (ConfigService, against the real IConfig
- * v30–v35 contract), the in-flight import marker (ImportState), the
+ * per-user configuration (ConfigService, against the real IUserConfig
+ * contract), the in-flight import marker (ImportState), the
  * Overview summary (GrocyOverview) and the meal plan aggregation
  * (MealPlan).
  */

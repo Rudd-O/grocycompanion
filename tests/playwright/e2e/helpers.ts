@@ -1,6 +1,6 @@
 /**
  * Shared helpers for the L4 E2E suite: environment, the stack probe,
- * the NC34 login flow, and test-only access to the app's own HTTP API
+ * the login flow, and test-only access to the app's own HTTP API
  * (used to set the per-user state — queue and config — deterministically
  * before the UI is exercised).
  */
@@ -41,7 +41,7 @@ export async function requireStack(): Promise<void> {
 }
 
 /**
- * The NC34 login flow: GET the login page, fill #user / #password,
+ * The login flow: GET the login page, fill #user / #password,
  * press the "Log in" button. (Browsers send the Origin header on the
  * POST, which the server requires — the L3 functional suite had to add
  * it by hand for curl.)

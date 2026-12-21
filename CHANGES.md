@@ -3,6 +3,33 @@
 Concise change log. Newest first; a few literal lines per entry.
 Updated on every release (see `AGENTS.md` → Releasing).
 
+## Unreleased
+
+- **Nextcloud 35 is the minimum supported version** (info.xml
+  min-version 35; the PHP floor rises to 8.3 — the NC 35 requirement):
+  the CI matrices collapse to Nextcloud 35 (and the workflow push
+  triggers are fixed to `master`, the default branch), the local stack
+  runs `nextcloud:35`, and the deprecated `IConfig` user-value methods
+  are ported to `OCP\Config\IUserConfig` (ConfigService, QueueService,
+  ImportState).
+- **Grocy 4.8.1**: the dev stack's Grocy container and the CI Grocy
+  image are 4.8.1 — the local `grocy-deb` image is now built from the
+  official Grocy release archive (sha256-checked; no registry publishes
+  a 4.8.1 image), and its entrypoint runs the schema migrations at boot
+  (fresh container: schema + admin user; upgraded container: the new
+  migrations). The app's Grocy API surface is unchanged across
+  4.6.0 → 4.8.1 (verified against the release archives' OpenAPI specs:
+  only additive endpoints and fields).
+- **Tests run against any populated stack**: the functional suite (L3)
+  picks its test products from the instance's own Grocy data instead of
+  seed fixtures — CI seeds a fresh stack; a stack holding real data runs
+  unchanged.
+- **Bulk import typeahead**: the reference payload's per-product unit
+  pools (`units_by_product`) are keyed by the listed active products
+  only — they no longer carry entries for inactive products (the grid
+  never shows those; found by the integration suite against a real
+  Grocy holding inactive products with conversions).
+
 ## 1.4.0 (app) — 2026-12-21
 
 Meal plan / Shortfall: a new **Shortfall** screen (sidebar, below Meal

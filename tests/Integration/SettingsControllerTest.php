@@ -3,14 +3,14 @@
 declare(strict_types=1);
 
 /**
- * SettingsController read/write against the real IConfig store:
+ * SettingsController read/write against the real IUserConfig store:
  * round trip, key masking, "empty key keeps the stored one" semantics,
  * per-user isolation, legacy (Tables-era) key cleanup, logged-out.
  */
 
 namespace OCA\GrocyCompanion\Tests\Integration;
 
-use OCP\IConfig;
+use OCP\Config\IUserConfig;
 use OCP\IUserSession;
 
 final class SettingsControllerTest extends IntegrationTestCase {
@@ -89,16 +89,16 @@ final class SettingsControllerTest extends IntegrationTestCase {
 
     public function test_save_removes_legacy_tables_keys(): void {
         $user = $this->scratchUser();
-        $config = gi_server()->get(IConfig::class);
-        $config->setUserValue($user->getUID(), GI_APP_ID, 'table_id', '42');
-        $config->setUserValue($user->getUID(), GI_APP_ID, 'auto_import', '1');
+        $config = gi_server()->get(IUserConfig::class);
+        $config->setValueString($user->getUID(), GI_APP_ID, 'table_id', '42');
+        $config->setValueString($user->getUID(), GI_APP_ID, 'auto_import', '1');
 
         $controller = $this->settingsController();
         gi_swap_request($controller, gi_make_request(['grocy_base_url' => 'http://grocy'], 'POST'));
         $controller->saveConfig();
 
-        $this->assertSame('', $config->getUserValue($user->getUID(), GI_APP_ID, 'table_id'));
-        $this->assertSame('', $config->getUserValue($user->getUID(), GI_APP_ID, 'auto_import'));
+        $this->assertSame('', $config->getValueString($user->getUID(), GI_APP_ID, 'table_id'));
+        $this->assertSame('', $config->getValueString($user->getUID(), GI_APP_ID, 'auto_import'));
     }
 
     public function test_get_config_for_logged_out_user(): void {

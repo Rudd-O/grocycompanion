@@ -1,8 +1,9 @@
 # L0 — static checks. Adapted from the nextcloud/server template
 # .github/workflows/lint-php.yml (MIT): PHP syntax lint on a version
-# matrix (the app supports Nextcloud 30 → PHP 8.1 up to 35), plus the
-# front-end build as the JavaScript check (no eslint is configured —
-# a clean Vite build is the JS gate).
+# matrix (the app supports Nextcloud 35 — PHP 8.3 is the floor, and the
+# NC 35 image ships PHP 8.5), plus the front-end build as the
+# JavaScript check (no eslint is configured — a clean Vite build is the
+# JS gate).
 
 name: Lint
 
@@ -10,7 +11,7 @@ on:
   pull_request:
   push:
     branches:
-      - main
+      - master
 
 permissions:
   contents: read
@@ -26,8 +27,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # App range: PHP >= 8.1 (NC 30) … 8.3 (NC 34/35).
-        php-version: ['8.1', '8.3']
+        # App range: PHP >= 8.3 (the NC 35 floor) … 8.5 (what the NC 35
+        # image ships).
+        php-version: ['8.3', '8.5']
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

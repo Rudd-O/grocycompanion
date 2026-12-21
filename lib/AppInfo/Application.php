@@ -18,7 +18,7 @@ use OCP\AppFramework\Bootstrap\IRegistrationContext;
 use OCP\Settings\IManager;
 
 /**
- * App bootstrap (Nextcloud 30-35, IBootstrap contract since NC 20).
+ * App bootstrap (Nextcloud 35+, IBootstrap contract since NC 20).
  *
  * The server instantiates this class WITHOUT arguments
  * (ServerContainer::getAppContainer: `new $applicationClassName()`) and
@@ -28,9 +28,9 @@ use OCP\Settings\IManager;
  * The navigation entry is declared in appinfo/info.xml (<navigations>),
  * as modern apps do; the server resolves the icon and the route itself.
  * Only the personal settings section is registered from PHP.
- * OCP\Settings\IManager is the stable, cross-version way to register
- * settings sections (the classic ISettings::getForm() mechanism is still
- * rendered by the bundled settings app on 30-35).
+ * OCP\Settings\IManager is the stable way to register settings sections
+ * (the classic ISettings::getForm() mechanism is still rendered by the
+ * bundled settings app on 35).
  */
 class Application extends App implements IBootstrap {
     public const ID = 'grocycompanion';
@@ -56,9 +56,9 @@ class Application extends App implements IBootstrap {
 
         // registerSection()/registerSetting() take a class-string; the DI
         // container instantiates the class and its dependencies. The third
-        // argument (the app id) only exists on Nextcloud 35 and is silently
-        // ignored on older versions — it scopes the entry to this app so
-        // the server can hide it when the app is unavailable to a user.
+        // argument (the app id, since Nextcloud 35) scopes the entry to this
+        // app so the server can hide it when the app is unavailable to a
+        // user.
         $settingsManager->registerSection(IManager::SETTINGS_PERSONAL, UserSection::class, self::ID);
         $settingsManager->registerSetting(IManager::SETTINGS_PERSONAL, UserSettings::class, self::ID);
     }

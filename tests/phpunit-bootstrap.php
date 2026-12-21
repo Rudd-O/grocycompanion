@@ -7,9 +7,9 @@ declare(strict_types=1);
  * runner (tests/run.php), with the t_* assertion helpers dispatching to
  * PHPUnit's assertions (see tests/bootstrap.php).
  *
- * The OCP\IConfig interface comes from the nextcloud/ocp dev dependency
- * (composer install); without composer the standalone runner + its
- * minimal stub cover the same ground.
+ * The OCP\Config\IUserConfig interface comes from the nextcloud/ocp dev
+ * dependency (composer install); without composer the standalone runner +
+ * its minimal stub cover the same ground.
  */
 
 define('GROCYCOMPANION_PHPUNIT', true);

@@ -9,7 +9,7 @@ declare(strict_types=1);
 
 namespace OCA\GrocyCompanion\Service;
 
-use OCP\IConfig;
+use OCP\Config\IUserConfig;
 
 /**
  * Tracks whether the logged-in user has a bulk import in flight, so the
@@ -49,7 +49,7 @@ class ImportState {
     /** Markers older than this are orphans: the request never finished. */
     private const STALE_AFTER_MS = 300_000; // 5 minutes
 
-    public function __construct(private readonly IConfig $config) {
+    public function __construct(private readonly IUserConfig $config) {
     }
 
     /**
@@ -57,8 +57,11 @@ class ImportState {
      * the caller must pass back to markImportFinished().
      */
     public function markImportStarted(string $userId): int {
+        if ($userId === '') {
+            return 0; // nobody is logged in: nothing is marked.
+        }
         $start = $this->now();
-        $this->config->setUserValue($userId, self::APP, self::IN_PROGRESS_KEY, (string) $start);
+        $this->config->setValueString($userId, self::APP, self::IN_PROGRESS_KEY, (string) $start);
         return $start;
     }
 
@@ -69,29 +72,35 @@ class ImportState {
      * started in the meantime and must keep its flag.
      */
     public function markImportFinished(string $userId, int $startMs): void {
-        $current = $this->config->getUserValue($userId, self::APP, self::IN_PROGRESS_KEY);
-        if ($current === '' || (int) $current === $startMs) {
-            $this->config->deleteUserValue($userId, self::APP, self::IN_PROGRESS_KEY);
+        if ($userId === '') {
+            return; // nobody is logged in: nothing is marked.
         }
-        $this->config->setUserValue($userId, self::APP, self::LAST_AT_KEY, (string) $this->now());
+        $current = $this->config->getValueString($userId, self::APP, self::IN_PROGRESS_KEY);
+        if ($current === '' || (int) $current === $startMs) {
+            $this->config->deleteUserConfig($userId, self::APP, self::IN_PROGRESS_KEY);
+        }
+        $this->config->setValueString($userId, self::APP, self::LAST_AT_KEY, (string) $this->now());
     }
 
     /**
      * @return array{import_in_progress: bool, last_import_at: int|null}
      */
     public function snapshot(string $userId): array {
+        if ($userId === '') {
+            return ['import_in_progress' => false, 'last_import_at' => null];
+        }
         $inProgress = false;
-        $startRaw = $this->config->getUserValue($userId, self::APP, self::IN_PROGRESS_KEY);
+        $startRaw = $this->config->getValueString($userId, self::APP, self::IN_PROGRESS_KEY);
         if ($startRaw !== '') {
             if ($this->now() - (int) $startRaw < self::STALE_AFTER_MS) {
                 $inProgress = true;
             } else {
                 // Orphan marker — remove it so no future preview waits on it.
-                $this->config->deleteUserValue($userId, self::APP, self::IN_PROGRESS_KEY);
+                $this->config->deleteUserConfig($userId, self::APP, self::IN_PROGRESS_KEY);
             }
         }
 
-        $lastRaw = $this->config->getUserValue($userId, self::APP, self::LAST_AT_KEY);
+        $lastRaw = $this->config->getValueString($userId, self::APP, self::LAST_AT_KEY);
 
         return [
             'import_in_progress' => $inProgress,
@@ -183,7 +192,7 @@ class ImportState {
         if (($doc['status'] ?? '') === 'running') {
             $started = (int)($doc['started'] ?? 0);
             if ($started > 0 && $this->now() - $started > self::STALE_AFTER_MS) {
-                $this->config->deleteUserValue($userId, self::APP, self::PROGRESS_KEY);
+                $this->config->deleteUserConfig($userId, self::APP, self::PROGRESS_KEY);
                 return null;
             }
         }
@@ -194,14 +203,17 @@ class ImportState {
      * @return array<string, mixed>|null
      */
     private function readProgress(string $userId): ?array {
-        $raw = $this->config->getUserValue($userId, self::APP, self::PROGRESS_KEY);
+        if ($userId === '') {
+            return null; // IUserConfig rejects an empty user id; nobody is logged in.
+        }
+        $raw = $this->config->getValueString($userId, self::APP, self::PROGRESS_KEY);
         if ($raw === '') {
             return null;
         }
         $doc = json_decode($raw, true);
         if (!is_array($doc) || !isset($doc['items']) || !is_array($doc['items'])) {
             // Corrupt document — drop it rather than render it.
-            $this->config->deleteUserValue($userId, self::APP, self::PROGRESS_KEY);
+            $this->config->deleteUserConfig($userId, self::APP, self::PROGRESS_KEY);
             return null;
         }
         return $doc;
@@ -211,7 +223,10 @@ class ImportState {
      * @param array<string, mixed> $doc
      */
     private function writeProgress(string $userId, array $doc): void {
-        $this->config->setUserValue(
+        if ($userId === '') {
+            return; // nobody is logged in: the write is ignored.
+        }
+        $this->config->setValueString(
             $userId,
             self::APP,
             self::PROGRESS_KEY,

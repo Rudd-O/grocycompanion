@@ -38,7 +38,7 @@ validation, exact decimal arithmetic.
   - `Service/GrocyOverview.php` — the pure Overview logic: product
     count, expired products, chores due (against Grocy's own
     next-due times), and the product search's lot listing.
-  - `Service/QueueService.php` — the per-user queue (an IConfig blob).
+  - `Service/QueueService.php` — the per-user queue (an IUserConfig blob).
   - `Service/Importer.php` / `ImportState.php` / `ImportProgress.php`
     — the import run and its state.
   - `Service/ConfigService.php` — the per-user Grocy settings.

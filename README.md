@@ -148,7 +148,7 @@ on your Nextcloud server.
 
 ## Requirements
 
-- Nextcloud 30–35, PHP ≥ 8.1 with the `bcmath` extension
+- Nextcloud 35, PHP ≥ 8.3 with the `bcmath` extension
 - Grocy ≥ 4.0 (older versions produce an actionable error message)
 - No other Nextcloud app is required
 

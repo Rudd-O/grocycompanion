@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 /**
  * PHPUnit port of the standalone ConfigTest (same scenario functions:
- * ConfigService against the IConfig v30–v35 contract, and the ImportState
- * in-flight marker + per-row progress document).
+ * ConfigService against the IUserConfig contract (NC 32+), and the
+ * ImportState in-flight marker + per-row progress document).
  */
 
 namespace OCA\GrocyCompanion\Tests\Unit;

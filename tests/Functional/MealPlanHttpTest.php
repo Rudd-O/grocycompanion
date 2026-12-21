@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 /**
- * The Meal plan screen's endpoints over HTTP, against the seeded stack:
+ * The Meal plan screen's endpoints over HTTP, against the live stack:
  * GET /meal-plan-data (the per-product needs of the next 15 days —
  * direct entries plus recipe entries expanded to their positions — with
  * each product's stock breakdown and shopping-list entries),
@@ -149,15 +149,10 @@ final class MealPlanHttpTest extends FunctionalTestCase {
             }
         }
 
-        // The seeded stack carries the seed's meal plan entries (the seed
-        // script creates them): the needed products include the seed's
-        // Apple, Milk, Butter and Dried mushrooms, and the window's
-        // 15 days are echoed.
+        // The window is 15 days; the document's content is pinned by the
+        // full-document compare above — the recompute over the
+        // instance's own meal plan (seeded or a real household's).
         $this->assertSame(15, $json['meal_plan']['window_days']);
-        $names = array_map(static fn (array $p) => $p['name'], $json['meal_plan']['products']);
-        foreach (['Apple', 'Milk', 'Butter', 'Dried mushrooms', 'Waxy potatoes'] as $seedName) {
-            $this->assertContains($seedName, $names, "seeded needed product missing: $seedName");
-        }
 
         // The units map covers every unit name the document displays
         // (the stock units, the entry display units and the shopping
@@ -177,57 +172,6 @@ final class MealPlanHttpTest extends FunctionalTestCase {
         foreach ($json['meal_plan']['units'] as $plural) {
             $this->assertIsString($plural);
             $this->assertNotSame('', $plural);
-        }
-
-        // The seed's Waxy potatoes: no own stock, but two active sub
-        // products are stocked — 300 g in the parent's unit and 1 pack ×
-        // 500 g through the sub product's own conversion — so the
-        // sub products' stock counts toward the parent (as in Grocy's
-        // stock_current), and the sub product's lots carry the sub
-        // product's name. The same rule on the shopping side: the seed's
-        // Potato bags entry (1 pack, in the seed's second list) counts
-        // 500 g toward the parent — stock + shopping list cover the 900
-        // g need.
-        $potatoes = null;
-        foreach ($json['meal_plan']['products'] as $product) {
-            if ($product['name'] === 'Waxy potatoes') {
-                $potatoes = $product;
-            }
-        }
-        $this->assertNotNull($potatoes, 'the seeded Waxy potatoes product is listed');
-        $this->assertSame('900', $potatoes['needed']);
-        $this->assertSame('800', $potatoes['available'], "the sub products' stock, converted into the parent's unit");
-        $this->assertSame('500', $potatoes['shopping_available'], "the sub product's shopping entry, converted into the parent's unit");
-        $this->assertSame('0', $potatoes['short'], 'stock + shopping list cover the need');
-        $this->assertCount(2, $potatoes['lots'], "the two active sub products' lots");
-        $lotNames = array_map(static fn (array $lot) => $lot['product'], $potatoes['lots']);
-        $this->assertContains('Ratte potatoes', $lotNames, "the sub product's name on its lot");
-        $this->assertContains('Potato bags 500g', $lotNames, "the converted sub product's name on its lot");
-        $this->assertCount(1, $potatoes['shopping'], 'one shopping row: the sub product\'s entry (the inactive sub\'s entry is excluded)');
-        $this->assertSame('Potato bags 500g', $potatoes['shopping'][0]['product'], "the sub product's name on its shopping row");
-        $this->assertSame('1', $potatoes['shopping'][0]['amount']);
-        $this->assertSame('pack', $potatoes['shopping'][0]['unit'], 'the entry is shown in its own unit');
-
-        // The seed's Dried mushrooms position: 1 pack (the product's
-        // stock unit) per 2 base servings, display unit cup (no
-        // pack→cup conversion): counted in the need, shown as "1 cup" —
-        // the way Grocy's recipe page shows it.
-        $mushrooms = null;
-        foreach ($json['meal_plan']['products'] as $product) {
-            if ($product['name'] === 'Dried mushrooms') {
-                $mushrooms = $product;
-            }
-        }
-        $this->assertNotNull($mushrooms, 'the seeded Dried mushrooms product is listed');
-        $this->assertSame('pack', $mushrooms['stock_unit']);
-        $this->assertSame('1', $mushrooms['needed'], 'the position is counted in the stock unit');
-        $this->assertSame('0', $mushrooms['shopping_available'], 'no shopping entries for the mushrooms');
-        $this->assertSame([], $mushrooms['shopping'], 'no shopping rows for the mushrooms');
-        $this->assertSame('1', $mushrooms['short'], 'no stock for the mushrooms: the whole need is the shortfall');
-        $this->assertNotEmpty($mushrooms['entries']);
-        foreach ($mushrooms['entries'] as $entry) {
-            $this->assertSame('1', $entry['amount']);
-            $this->assertSame('cup', $entry['unit']);
         }
     }
 
@@ -281,7 +225,7 @@ final class MealPlanHttpTest extends FunctionalTestCase {
                 $listName = trim((string)($list['name'] ?? ''));
             }
         }
-        $this->assertNotNull($listId, 'the seeded stack carries a shopping list');
+        $this->assertNotNull($listId, 'the stack carries a shopping list');
 
         // The baseline: the whole shopping list — the match candidates
         // and the cleanup's reference.
