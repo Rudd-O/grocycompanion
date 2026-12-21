@@ -404,8 +404,10 @@ onBeforeUnmount(() => {
 		<div class="grocycompanion__scroll">
 			<div class="grocycompanion">
 				<p class="grocycompanion__subtitle">
-					Keep the rows to import in the queue below, then import them into
-					Grocy as stock entries.
+					Create a list of product stock entries you want to bulk import
+					using the table below, then push
+					<strong>Preview requests</strong> above to preview what the
+					import would add to your stock.
 				</p>
 
 				<div v-if="!hasConfig" class="grocycompanion__needs-config">

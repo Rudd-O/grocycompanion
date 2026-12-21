@@ -964,12 +964,6 @@
 	padding: 32px 0;
 }
 
-.grocycompanion__shop-preview-intro {
-	margin: 0;
-	font-size: 13px;
-	color: var(--color-text-maxcontrast);
-}
-
 .grocycompanion__shop-table {
 	width: 100%;
 	border-collapse: collapse;
@@ -999,8 +993,25 @@
 	text-align: right;
 }
 
+/* The action column never breaks: its labels are short ("Update",
+   "No change"), and a squeezed wide table would otherwise break them
+   mid-word (the cells' overflow-wrap: anywhere allows it). In the
+   stacked cards the rule keeps the label on its line (the value
+   track is wide enough). */
+.grocycompanion__shop-table td:last-child {
+	white-space: nowrap;
+}
+
 .grocycompanion__shop-cell {
 	display: inline-block;
+}
+
+/* The amount cell's contents share one box — the narrow screens'
+   stacked card keeps the amount and the covered hint together, in
+   the value track (the cells are display: contents there, and two
+   bare spans would become two grid items). */
+.grocycompanion__shop-amounts {
+	display: block;
 }
 
 /* The covered hint: the amount the checked-off entries already carry
@@ -1016,4 +1027,81 @@
    happens to them. */
 .grocycompanion__shop-table tr.is-skip td {
 	color: var(--color-text-maxcontrast);
+}
+
+/* --- Shortfall screen, narrow screens ------------------------------------ */
+
+/* The table restacks into vertical cards — the Meal plan screen's
+   mini-table pattern: the table is the two-track grid (the label
+   track takes the widest label's own width, every value starts at
+   the same place), the column headers are hidden, each row is a card
+   subgriding the pair, and the cells become label / value lines (the
+   labels from the cells' data-labels). The amount cell's wrapper
+   keeps the covered hint in the value track, under the amount. The
+   skip rows keep their muted colour (it inherits through the
+   display: contents cells). */
+@media (max-width: 720px) {
+	.grocycompanion__shop-table {
+		display: grid;
+		grid-template-columns: max-content 1fr;
+		column-gap: 16px;
+		row-gap: 8px;
+	}
+
+	.grocycompanion__shop-table thead {
+		display: none;
+	}
+
+	.grocycompanion__shop-table tbody {
+		display: contents;
+	}
+
+	.grocycompanion__shop-table tbody tr {
+		display: grid;
+		grid-template-columns: subgrid;
+		grid-column: 1 / -1;
+		row-gap: 6px;
+		padding: 8px 12px;
+		border: 1px solid var(--color-border);
+		border-radius: var(--border-radius-large);
+		background: var(--color-main-background);
+	}
+
+	/* The cells have no box of their own: their label and value are
+	   the card's grid items (the label in the label track, the value
+	   in the rest), so the lines of the rows line up. */
+	.grocycompanion__shop-table tbody td {
+		display: contents;
+	}
+
+	.grocycompanion__shop-table tbody td::before {
+		content: attr(data-label);
+		font-size: 13px;
+		color: var(--color-text-maxcontrast);
+	}
+
+	/* No column to align against in the stacked rows: the amount
+	   reads left, next to its label (the wide table keeps right). */
+	.grocycompanion__shop-table .num {
+		text-align: left;
+	}
+}
+
+/* --- Overview and Bulk import, narrow screens ----------------------------- */
+
+/* The detail lines wrap instead of stretching the box (the wide
+   layout keeps them on one line). The queue grid keeps its columns —
+   a data-entry grid is unreadable stacked without labels — and
+   scrolls horizontally within its own region instead of stretching
+   the page; its rows share the tracks' minima, so the columns stay
+   lined up while it scrolls. */
+@media (max-width: 720px) {
+	.grocycompanion__overview-detail {
+		white-space: normal;
+		overflow-wrap: anywhere;
+	}
+
+	.grocycompanion__grid {
+		overflow-x: auto;
+	}
 }

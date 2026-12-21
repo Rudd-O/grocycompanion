@@ -153,4 +153,43 @@ test.describe('shortfall screen', () => {
 		await page.waitForURL(/shortfall/)
 		await expect(page.locator('.grocycompanion__header h2')).toHaveText('Shortfall')
 	})
+
+	test('the table restacks into vertical cards on narrow screens', async ({ page }) => {
+		const data = await preview(page)
+		expect(data.entries.length, 'the seeded plan misses products').toBeGreaterThan(0)
+
+		// Narrow portrait: the column headers are hidden and each row is
+		// a card of label / value lines (the labels from the
+		// data-labels) — the Meal plan screen's mini-table pattern.
+		// Every value starts at the same place (the shared value
+		// track), and the covered hint (when the row carries one)
+		// stays in that track, under the amount.
+		await page.setViewportSize({ width: 500, height: 900 })
+		await page.goto('/apps/grocycompanion/shortfall', { waitUntil: 'load' })
+		const table = page.locator('.grocycompanion__shop-table')
+		await expect(table.locator('thead')).toBeHidden({ timeout: 20_000 })
+		const cards = table.locator('tbody tr')
+		await expect(cards).toHaveCount(data.entries.length)
+		const first = cards.first().locator('td')
+		for (const [i, label] of ['Product', 'Amount', 'Note', 'Action'].entries()) {
+			const content = await first.nth(i).evaluate((el) => getComputedStyle(el, '::before').content)
+			expect(content, `the ${label} label`).toContain(label)
+		}
+		const productValue = await first.nth(0).locator('.grocycompanion__shop-cell').boundingBox()
+		const amountValue = await first.nth(1).locator('.grocycompanion__shop-cell').boundingBox()
+		expect(productValue && amountValue, 'both values must be laid out').toBeTruthy()
+		expect(productValue!.x).toBe(amountValue!.x)
+		const covered = first.nth(1).locator('.grocycompanion__shop-covered')
+		if (await covered.count()) {
+			const coveredBox = await covered.boundingBox()
+			expect(coveredBox!.x, 'the covered hint stays in the value track').toBe(amountValue!.x)
+		}
+
+		// Normal landscape: the wide table — the column headers are
+		// visible again, one row per entry.
+		await page.setViewportSize({ width: 900, height: 500 })
+		await page.reload({ waitUntil: 'load' })
+		await expect(table.locator('thead')).toBeVisible({ timeout: 20_000 })
+		await expect(cards).toHaveCount(data.entries.length)
+	})
 })

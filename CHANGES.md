@@ -29,7 +29,12 @@ stock unit — never the stock-unit amount under a purchase-unit label
 (Grocy's own below-minimum auto-add writes that; this does not mirror
 it). A product outside the plan window counts its stock the same way
 a window product's does: its own lots plus its active direct sub
-products' lots.
+products' lots. The screens are responsive: below 720 px the Meal plan
+and Shortfall tables re-stack into vertical cards (the Meal plan
+screen's mini-table pattern — headers hidden, one card per row, label /
+value lines sharing one value track), the Overview's detail lines wrap
+and the import queue grid scrolls horizontally within its own region;
+the Shortfall action column never breaks mid-word.
 
 Meal plan: the two metric cards are the list's view tabs now —
 "Products" (everything the next 15 days need) and "To shop for" (only

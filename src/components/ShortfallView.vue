@@ -198,12 +198,11 @@ function actionLabel(entry) {
 					</div>
 
 					<template v-else-if="data">
-						<p class="grocycompanion__shop-preview-intro">
-							The entries below go to “{{ data.list }}” — the products the
-							plan still misses, the minimum-stock top-ups, and every
-							product below its minimum stock. Checked-off entries are
-							never changed — they count as bought and on their way, so
-							only what they do not cover is added.
+						<p class="grocycompanion__subtitle">
+							These are all the products needed for the meal plan — and
+							their minimum stock top-ups — as well as any other product
+							currently below its minimum stock. The shopping cart button
+							above amends your “{{ data.list }}” as shown below.
 						</p>
 						<p v-if="rows.length === 0" class="grocycompanion__overview-empty">
 							Nothing to add — the plan is covered by stock.
@@ -222,9 +221,11 @@ function actionLabel(entry) {
 									:class="{ 'is-skip': entry.action === 'skip' }">
 									<td data-label="Product"><span class="grocycompanion__shop-cell">{{ entry.product_name }}</span></td>
 									<td class="num" data-label="Amount">
-										<span class="grocycompanion__shop-cell">{{ amountLabel(entry) }}</span>
-										<span v-if="entry.covered !== '0'" class="grocycompanion__shop-covered">
-											{{ coveredLabel(entry) }} already on the list (checked off)
+										<span class="grocycompanion__shop-amounts">
+											<span class="grocycompanion__shop-cell">{{ amountLabel(entry) }}</span>
+											<span v-if="entry.covered !== '0'" class="grocycompanion__shop-covered">
+												{{ coveredLabel(entry) }} already on the list (checked off)
+											</span>
 										</span>
 									</td>
 									<td data-label="Note"><span class="grocycompanion__shop-cell">{{ entry.note }}</span></td>

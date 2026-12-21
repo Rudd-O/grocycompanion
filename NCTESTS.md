@@ -179,7 +179,7 @@ tests/Functional/
 
 ### L4 — Playwright E2E (real browser)
 
-`playwright.config.ts` + `tests/playwright/e2e/` — 33 tests, driven
+`playwright.config.ts` + `tests/playwright/e2e/` — 34 tests, driven
 against the live stack:
 
 ```

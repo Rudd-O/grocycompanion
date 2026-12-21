@@ -189,6 +189,22 @@ sidebar link URLs (`navUrls`). The panel styles ship inside the
 app's own CSS (bundled from `@nextcloud/vue`), so the look is
 identical on any supported server.
 
+**Responsive** — the app works in portrait and landscape, on phone and
+standard PC form factors: the breakpoint is the viewport width, 720 px.
+Below it the Meal plan screen's boxes and the Shortfall screen's table
+re-stack into vertical cards — the mini-table pattern (§4.4, §4.5):
+the column headers are hidden, one card per row, each cell a label /
+value line (the labels from the cells' `data-label`), every value
+sharing one track; the Overview screen's detail lines wrap; the Bulk
+import queue grid keeps its columns and scrolls horizontally within
+its own region (a data-entry grid is unreadable stacked without
+labels). Above 720 px the wide layouts with column headers. The top
+row (heading, window annotation, action buttons) stays on one line at
+every width, and `.grocycompanion__scroll` remains the page's only
+vertical scroll region — no screen scrolls horizontally at 390 px. A
+new screen's narrow-screen rules belong in its own section and follow
+the same pattern.
+
 ### 4.1 The Overview screen
 
 A read-only summary of the user's Grocy, fetched from the app's own
@@ -707,12 +723,21 @@ the action — **Add**, **Update** or **No change**. A group a
 checked-off entry covers is the muted "No change" row, and every row a
 checked-off entry partially covers carries, under the amount, the
 covered amount ("150 grams already on the list (checked off)"). An
-intro line names the target list and states the checked-off rule
-("Checked-off entries are never changed — they count as bought and on
-their way, so only what they do not cover is added"). An empty list
+intro line says what the table lists — the products the meal plan
+needs, their minimum-stock top-ups, and every other product below its
+minimum stock — and that the cart button above amends the target list
+as shown; the checked-off rule shows in the rows themselves (the
+covered hint under the amount, the muted "No change" row). An empty
+list
 reads "Nothing to add — the plan is covered by stock." The heading
 carries the window as an italic, subdued annotation — "for the next 15
-days" (the Meal plan screen's window).
+days" (the Meal plan screen's window). **Narrow screens** — below
+720 px the table restacks into vertical cards, the Meal plan screen's
+mini-table pattern: the column headers are hidden, each row becomes a
+card, and each cell becomes a line with the column label (from the
+cell's `data-label`) at the start and the value after it — every value
+starts at the same place (the shared value track), and the amount
+cell's covered hint stays in that track, under the amount.
 
 The header bar's **cart button** (accessible name "To shopping list";
 its title doubles as the tooltip — the products the plan still misses,

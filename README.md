@@ -37,6 +37,12 @@ interaction, and insist on amending the last lot of a product you add,
 whereas this interface is a keyboard-accessible grid that enforces
 individual lots and also guesses omitted values based on the previous row.
 
+The screens adapt to the window: on narrow ones (phone, portrait) the
+Meal plan and Shortfall tables re-stack into vertical cards, the
+Overview's detail lines wrap and the import grid scrolls horizontally
+within its own region; on wider windows every screen keeps its wide
+tables.
+
 ## Features
 
 The app opens on the **Overview** screen; the other screens are reached
