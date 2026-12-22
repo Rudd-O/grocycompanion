@@ -49,22 +49,3 @@ then that's what shall be done, although I am open to creative suggestions
 of how to lay out the user interface elements in that scenario.
 
 Same caveat about substring autocomplete as product search todo item.
-
-## Opened stock items in the shortfall's stock count
-
-Status: pending.
-
-MealPlan::shoppingEntries() counts every stock row it is given (the
-product's own lots and its active sub products' lots — stockRows())
-toward the counted stock X, opened rows included.  When the product has
-Grocy's "Treat opened as out of stock" flag (products.treat_opened_as_out_of_stock,
-the product-form checkbox), opened rows must not count as in stock.
-That mirrors Grocy's own below-minimum calculation, where the opened
-amount is added back to the missing amount when the flag is on
-(the stock_missing_products view).  The stock-entries endpoint returns
-the opened rows as-is (it reads stock_next_use, which is stock.* plus a
-priority, so each row carries `open`), so the filtering belongs in the
-app.  Decide at implementation time whether opened rows drop out of X
-for the meal-plan rows' subtraction as well, or only for the
-minimum-stock top-up — Grocy's flag governs the below-minimum
-calculation.

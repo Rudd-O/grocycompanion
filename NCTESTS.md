@@ -90,8 +90,8 @@ OCP types resolve through the `nextcloud/ocp` static-analysis package
 (`^35.0`, `composer.json` `autoload-dev` maps `OCP\` to it); PHPUnit is
 pinned to a PHP 8.3 platform (the NC 35 floor).
 
-**Run:** `make test` (426 assertions) · `composer run test:unit`
-(PHUnit: 8 tests, 450 assertions). Both run the identical code.
+**Run:** `make test` (430 assertions) · `composer run test:unit`
+(PHUnit: 8 tests, 454 assertions). Both run the identical code.
 
 ### L2 — Integration tests (in-process, real Nextcloud server)
 
@@ -201,7 +201,7 @@ any populated stack).
 
 ### L4 — Playwright E2E (real browser)
 
-`playwright.config.ts` + `tests/playwright/e2e/` — 34 tests, driven
+`playwright.config.ts` + `tests/playwright/e2e/` — 35 tests, driven
 against the live stack:
 
 ```
@@ -273,7 +273,7 @@ local headless Chromium — see §5.
 `npx playwright test` (with `GI_E2E_CHROMIUM=/usr/bin/chromium-browser`
 on hosts where Playwright's own browser download is unreachable; on CI
 the stock `npx playwright install --with-deps chromium` works) →
-**34 passed**.
+**35 passed**.
 
 ### L5 — CI (GitHub Actions, Nextcloud 35 + Grocy 4.8.1)
 
@@ -357,9 +357,11 @@ A fresh Grocy container must be seeded before any suite can run:
 
    Fresh state after seeding (verified on a throwaway container): the
    units above plus the built-in Piece/Pack; locations
-   Fridge/Freezer/Pantry; the nine products; the conversions; stock
+   Fridge/Freezer/Pantry; the ten products; the conversions; stock
    lots (Apple 3000 g total, earliest best-before 14 days ago; Milk
-   750 ml; the Waxy subs 300 g + 1 pack; Kerrygold 50 g); 4 active
+   750 ml; the Waxy subs 300 g + 1 pack; Kerrygold 50 g; Sea salt:
+   opened 250 g + unopened 300 g against the 400 g minimum, the
+   opened flag on); 4 active
    chores; the porridge recipe + 8 meal plan entries; shopping lists
    1–2 with the `seed:shop` entries; API key
    `1c7ff45ddc8c3661735bd201787fa0c09acf043420392801`.
@@ -448,7 +450,7 @@ make lint                     # php -l over the app
 make verify                   # package layout
 
 # L1 — always
-make test                     # standalone runner → 426 assertions
+make test                     # standalone runner → 430 assertions
 composer run test:unit        # PHPUnit, no server
 
 # L2/L3/L4 — need the local stack

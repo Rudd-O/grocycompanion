@@ -1273,4 +1273,112 @@ function test_meal_plan(): void {
         $additionsAt3,
         'shopping entries: the note survives a servings edit — the entry written at 1 serving updates in place at 3 servings, no duplicate',
     );
+
+    // Opened stock and the minimum (NCSPEC.md §4.5): a product whose
+    // Grocy flag treats opened stock as out of stock protects its
+    // minimum with the unopened lots only — the plan rows keep
+    // counting every lot and consume the opened ones first (Grocy's
+    // consumption order), so with no rows the top-up is Grocy's own
+    // amount_missing (min − unopened). Salt: opened 1500 + unopened
+    // 500, min 1000 — the top-up is 500, not the 0 the full 2000
+    // would give. Pepper (the flag off) counts the opened lots:
+    // 2000 ≥ 1000 — nothing.
+    $shopProducts8 = [
+        ['id' => 76, 'name' => 'Salt', 'active' => 1, 'qu_id_stock' => 4, 'min_stock_amount' => 1000, 'treat_opened_as_out_of_stock' => 1],
+        ['id' => 77, 'name' => 'Pepper', 'active' => 1, 'qu_id_stock' => 4, 'min_stock_amount' => 1000],
+    ];
+    $shopStock8 = [
+        '76' => [
+            ['id' => 12, 'product_id' => 76, 'amount' => 1500, 'open' => 1, 'location_id' => 1, 'purchased_date' => '2026-12-01', 'best_before_date' => ''],
+            ['id' => 13, 'product_id' => 76, 'amount' => 500, 'open' => 0, 'location_id' => 1, 'purchased_date' => '2026-12-01', 'best_before_date' => ''],
+        ],
+        '77' => [
+            ['id' => 14, 'product_id' => 77, 'amount' => 1500, 'open' => 1, 'location_id' => 1, 'purchased_date' => '2026-12-01', 'best_before_date' => ''],
+            ['id' => 15, 'product_id' => 77, 'amount' => 500, 'open' => 0, 'location_id' => 1, 'purchased_date' => '2026-12-01', 'best_before_date' => ''],
+        ],
+    ];
+    $additions8 = MealPlan::shoppingEntries([], [], [], [], $shopProducts8, $units, [], $shopStock8, [], $shopToday, 4);
+    t_eq(
+        [
+            ['product_id' => '76', 'amount' => '500', 'note' => 'Needed for minimum stock', 'qu_id' => '4', 'update_id' => null, 'action' => 'add', 'covered' => '0'],
+        ],
+        $additions8,
+        'shopping entries: opened stock does not protect the minimum when the product treats opened as out of stock — the top-up is Grocy\'s amount_missing (min − unopened); the flag-off product counts the opened lots (2000 ≥ 1000 — nothing)',
+    );
+
+    // The rows consume the opened lots first (NCSPEC.md §4.5): Brine
+    // needs 300 g of the Salt above — the row is covered by stock (no
+    // entry for it), and the top-up stays 500: the 300 came out of the
+    // opened lot, the unopened 500 are untouched.
+    $shopRecipes8 = [
+        ['id' => 78, 'name' => 'Brine', 'base_servings' => 1, 'type' => ''],
+    ];
+    $shopPositions8 = [
+        ['id' => 16, 'recipe_id' => 78, 'product_id' => 76, 'amount' => 300, 'qu_id' => 4, 'round_up' => 0],
+    ];
+    $shopPlan8 = [
+        ['id' => 17, 'day' => '2026-12-05', 'type' => 'recipe', 'product_id' => '', 'product_amount' => '', 'recipe_id' => 78, 'recipe_servings' => 1, 'done' => 0, 'note' => ''],
+    ];
+    $additions8b = MealPlan::shoppingEntries($shopPlan8, $shopRecipes8, $shopPositions8, [], [$shopProducts8[0]], $units, [], $shopStock8, [], $shopToday, 4);
+    t_eq(
+        [
+            ['product_id' => '76', 'amount' => '500', 'note' => 'Needed for minimum stock', 'qu_id' => '4', 'update_id' => null, 'action' => 'add', 'covered' => '0'],
+        ],
+        $additions8b,
+        'shopping entries: the plan rows keep counting the opened lots (no entry for the covered 300) and consume them first — the minimum check runs against the untouched unopened 500',
+    );
+
+    // The rows eat into the unopened lots too (NCSPEC.md §4.5): Relish
+    // needs 1200 g of Pickle — opened 500 + unopened 500 — X goes 200
+    // negative (the entry for the 200), and the top-up is the full
+    // 1000: the rows consumed the opened and the unopened lots alike,
+    // so nothing is left to protect the minimum.
+    $shopProducts8c = [
+        ['id' => 79, 'name' => 'Pickle', 'active' => 1, 'qu_id_stock' => 4, 'min_stock_amount' => 1000, 'treat_opened_as_out_of_stock' => 1],
+    ];
+    $shopRecipes8c = [
+        ['id' => 80, 'name' => 'Relish', 'base_servings' => 1, 'type' => ''],
+    ];
+    $shopPositions8c = [
+        ['id' => 20, 'recipe_id' => 80, 'product_id' => 79, 'amount' => 1200, 'qu_id' => 4, 'round_up' => 0],
+    ];
+    $shopPlan8c = [
+        ['id' => 21, 'day' => '2026-12-05', 'type' => 'recipe', 'product_id' => '', 'product_amount' => '', 'recipe_id' => 80, 'recipe_servings' => 1, 'done' => 0, 'note' => ''],
+    ];
+    $shopStock8c = [
+        '79' => [
+            ['id' => 18, 'product_id' => 79, 'amount' => 500, 'open' => 1, 'location_id' => 1, 'purchased_date' => '2026-12-01', 'best_before_date' => ''],
+            ['id' => 19, 'product_id' => 79, 'amount' => 500, 'open' => 0, 'location_id' => 1, 'purchased_date' => '2026-12-01', 'best_before_date' => ''],
+        ],
+    ];
+    $additions8c = MealPlan::shoppingEntries($shopPlan8c, $shopRecipes8c, $shopPositions8c, [], $shopProducts8c, $units, [], $shopStock8c, [], $shopToday, 4);
+    t_eq(
+        [
+            ['product_id' => '79', 'amount' => '200', 'note' => 'Needed for Relish on 2026-12-05', 'qu_id' => '4', 'update_id' => null, 'action' => 'add', 'covered' => '0'],
+            ['product_id' => '79', 'amount' => '1000', 'note' => 'Needed for minimum stock', 'qu_id' => '4', 'update_id' => null, 'action' => 'add', 'covered' => '0'],
+        ],
+        $additions8c,
+        'shopping entries: the rows consume the opened lots first and then the unopened — the shortfall entry for the 200 and the full minimum top-up (nothing unopened is left)',
+    );
+
+    // No opened lots: the flag changes nothing (NCSPEC.md §4.5) — the
+    // check runs against the same stock either way. Thyme: min 2500,
+    // unopened 2000 — the top-up is 500, as it would be with the flag
+    // off.
+    $shopProducts8d = [
+        ['id' => 81, 'name' => 'Thyme', 'active' => 1, 'qu_id_stock' => 4, 'min_stock_amount' => 2500, 'treat_opened_as_out_of_stock' => 1],
+    ];
+    $shopStock8d = [
+        '81' => [
+            ['id' => 22, 'product_id' => 81, 'amount' => 2000, 'open' => 0, 'location_id' => 1, 'purchased_date' => '2026-12-01', 'best_before_date' => ''],
+        ],
+    ];
+    $additions8d = MealPlan::shoppingEntries([], [], [], [], $shopProducts8d, $units, [], $shopStock8d, [], $shopToday, 4);
+    t_eq(
+        [
+            ['product_id' => '81', 'amount' => '500', 'note' => 'Needed for minimum stock', 'qu_id' => '4', 'update_id' => null, 'action' => 'add', 'covered' => '0'],
+        ],
+        $additions8d,
+        'shopping entries: with no opened lots the flag changes nothing — the top-up is min − stock as before',
+    );
 }

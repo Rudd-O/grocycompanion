@@ -5,6 +5,15 @@ Updated on every release (see `AGENTS.md` → Releasing).
 
 ## Unreleased
 
+- **Shortfall: opened stock no longer protects the minimum** — when a
+  product has Grocy's "Treat opened as out of stock" flag on, the
+  minimum-stock top-up is computed against the unopened lots: the
+  plan's rows still count every lot and consume the opened ones first
+  (Grocy's own consumption order), so with no plan rows the top-up
+  equals Grocy's `amount_missing`; the screen's available is unchanged.
+  Spec §4.5, the L1 scenarios (Salt/Pepper, Brine, Pickle, Thyme),
+  the seed fixture (Sea salt) with its E2E test and the README say
+  so.
 - **Nextcloud 35 is the minimum supported version** (info.xml
   min-version 35; the PHP floor rises to 8.3 — the NC 35 requirement):
   the CI matrices collapse to Nextcloud 35 (and the workflow push

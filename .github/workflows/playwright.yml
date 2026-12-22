@@ -1,7 +1,7 @@
 # L4 — Playwright E2E on Nextcloud 35 + Grocy 4.8.1. Adapted from the
 # nextcloud/server template .github/workflows/playwright.yml (MIT) —
 # the org's label-gate / sharding / blob-report merge is dropped: this
-# repo runs the whole (34-test) suite in one job.
+# repo runs the whole (35-test) suite in one job.
 #
 # Stack — identical to phpunit-sqlite.yml: nextcloud:35 (auto-install,
 # admin / grocy-test-2026, sqlite) + the local grocy-deb image (Grocy

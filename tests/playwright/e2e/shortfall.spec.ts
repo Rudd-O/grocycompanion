@@ -82,6 +82,27 @@ test.describe('shortfall screen', () => {
 		}
 	})
 
+	test('opened stock does not protect the minimum — the seeded Sea salt', async ({ page }) => {
+		const data = await preview(page)
+		const salt = data.entries.find((entry: any) => entry.product_name === 'Sea salt')
+		expect(salt, 'the seeded Sea salt tops up').toBeDefined()
+		expect(salt.note).toBe('Needed for minimum stock')
+		// min 400 g − the unopened 300 g: the opened 250 g do not
+		// protect the minimum (the product's treat_opened_as_out_of_stock
+		// flag — Grocy's own below-minimum counts them as missing).
+		expect(Number(salt.amount)).toBe(100)
+		expect(salt.action).toBe('add')
+
+		// The screen's table carries the row too.
+		await page.goto('/apps/grocycompanion/shortfall', { waitUntil: 'load' })
+		const rows = page.locator('.grocycompanion__shop-table tbody tr')
+		await expect(rows, { timeout: 20_000 }).toHaveCount(data.entries.length)
+		const saltRow = rows.filter({ hasText: 'Sea salt' })
+		await expect(saltRow).toHaveCount(1)
+		await expect(saltRow.locator('td').nth(1)).toContainText('100')
+		await expect(saltRow.locator('td').nth(2)).toHaveText('Needed for minimum stock')
+	})
+
 	test('the cart button writes the additions, then re-fetches the table', async ({ page }) => {
 		await page.goto('/apps/grocycompanion/shortfall', { waitUntil: 'load' })
 		const table = page.locator('.grocycompanion__shop-table')

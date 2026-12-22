@@ -102,8 +102,11 @@ is read-only; the cart button writes).
   counted against the stock you have — your own lots plus the lots of
   its sub products — and what the stock does not cover becomes an
   entry — plus a top-up to the product's minimum stock when it has
-  one. Products the plan never mentions but that sit below their
-  minimum stock are listed the same way. The amount an entry carries
+  one. When a product has Grocy's "Treat opened as out of stock"
+  option on, opened lots don't count toward that minimum — the plan's
+  needs still count them (they're on the shelf). Products the plan
+  never mentions but that sit below their minimum stock are listed the
+  same way. The amount an entry carries
   is written in the unit it names: your Grocy's conversions express
   it in the product's purchase unit (converted exactly) when they can,
   and its stock unit otherwise — the amount and its unit always

@@ -161,9 +161,12 @@ prod_id() { jq -r --arg n "$1" '.[] | select(.name == $n) | .id' <<<"$PRODUCTS_J
 # Prints the product id to stdout (logging goes to stderr). The optional
 # fourth argument is the parent product's id (the product is created as
 # its sub product); the optional fifth is no_own_stock (a product that
-# is only stocked through its sub products, as in Grocy's UI).
+# is only stocked through its sub products, as in Grocy's UI); the
+# optional sixth is min_stock_amount and the seventh
+# treat_opened_as_out_of_stock — set at creation; an existing product
+# is returned as it is, so the fields ride the first creation.
 product_id() {
-	local name="$1" unit="$2" location="$3" parent="${4:-}" no_own_stock="${5:-}" existing id
+	local name="$1" unit="$2" location="$3" parent="${4:-}" no_own_stock="${5:-}" min_stock="${6:-}" treat_opened="${7:-}" existing id
 	existing="$(prod_id "$name")"
 	if [ -n "$existing" ]; then
 		echo "$existing"
@@ -172,6 +175,8 @@ product_id() {
 	local body="{\"name\":\"$name\",\"qu_id_purchase\":${UNIT_ID[$unit]},\"qu_id_stock\":${UNIT_ID[$unit]},\"qu_id_consume\":${UNIT_ID[$unit]},\"qu_id_price\":${UNIT_ID[$unit]},\"location_id\":$location"
 	[ -n "$parent" ] && body="$body,\"parent_product_id\":$parent"
 	[ -n "$no_own_stock" ] && body="$body,\"no_own_stock\":$no_own_stock"
+	[ -n "$min_stock" ] && body="$body,\"min_stock_amount\":$min_stock"
+	[ -n "$treat_opened" ] && body="$body,\"treat_opened_as_out_of_stock\":$treat_opened"
 	body="$body}"
 	id="$(rest POST /api/objects/products "$body" | jq -r '.created_object_id')"
 	echo "  created product $name (id $id)" >&2
@@ -196,6 +201,12 @@ MUSHROOMS_ID="$(product_id "Dried mushrooms" pack "$FRIDGE_ID")"
 WAXY_ID="$(product_id "Waxy potatoes" g "$PANTRY_ID" "" 1)"
 RATTES_ID="$(product_id "Ratte potatoes" g "$PANTRY_ID" "$WAXY_ID")"
 BAGS_ID="$(product_id "Potato bags 500g" pack "$PANTRY_ID" "$WAXY_ID")"
+# Sea salt: the Shortfall screen's opened-stock corner case — a 400 g
+# minimum with the product's "treat opened as out of stock" flag on
+# (Grocy's stock_missing_products counts the opened lots as missing):
+# the top-up is 400 − the unopened lots, the opened lot protects
+# nothing.
+SEASALT_ID="$(product_id "Sea salt" g "$PANTRY_ID" "" "" 400 1)"
 
 # -- QU conversions ------------------------------------------------------------------
 CONV_JSON="$(rest GET /api/objects/quantity_unit_conversions)"
@@ -282,6 +293,31 @@ add_stock "$BAGS_ID"  "$PANTRY_ID" "1"   2027-01-05
 # the parent Butter — the meal plan screen lists it as the sub
 # product's lot). Fixed best-before date, stable across re-seeds.
 add_stock "$KERRYGOLD_ID" "$PANTRY_ID" "50" 2027-01-20
+# Sea salt: 250 g OPENED + 300 g unopened against the 400 g minimum —
+# the shortfall screen's top-up is 100 g (the opened lot does not
+# protect the minimum; with the flag off it would be nothing). Fixed
+# best-before dates, stable across re-seeds.
+add_stock "$SEASALT_ID" "$PANTRY_ID" "250" 2027-02-01
+add_stock "$SEASALT_ID" "$PANTRY_ID" "300" 2027-02-15
+
+# The 250 g lot is marked opened (the stock entry's open flag — the
+# effect of Grocy's "Open" action). Idempotent: the flag is set in
+# place on the existing lot; the entry edit endpoint nulls optional
+# fields absent from its body, so the whole entry goes back (minus id
+# and product_id), as set_stock_note below does.
+open_stock_lot() {
+	local product="$1" best_before="$2"
+	local entry id
+	entry="$(rest GET "/api/stock/products/$product/entries" | jq -c --arg b "$best_before" \
+		'[.[] | select(((.best_before_date // "") == $b) and ((.amount // 0) | tonumber) > 0)] | .[0] // empty')"
+	[ -z "$entry" ] && return
+	id="$(echo "$entry" | jq -r '.id')"
+	[ "$(echo "$entry" | jq -r '.open // 0')" = "1" ] && return
+	rest PUT "/api/stock/entry/$id" \
+		"$(echo "$entry" | jq -c --arg d "$(date '+%Y-%m-%d %H:%M:%S')" 'del(.id, .product_id) + {open: 1, opened_date: $d}')" >/dev/null
+	echo "  opened stock lot product $product (best before $best_before)"
+}
+open_stock_lot "$SEASALT_ID" 2027-02-01
 
 # One stock entry carries a note: the meal plan screen's "In stock"
 # table lists the entry's note (the suites assert it). Idempotent: the

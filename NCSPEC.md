@@ -781,7 +781,15 @@ carries one; `<day>` the row's day — and X is zeroed. After the rows, when the
 added for `min_stock_amount − X` with the note `Needed for minimum
 stock` (the product's own minimum only — Grocy's
 `cumulate_min_stock_amount_of_sub_products` alert setting is out of
-scope). The loop walks the window's products plus every other active
+scope). When the product carries Grocy's `treat_opened_as_out_of_stock`
+flag (the product-form checkbox), the opened lots do not protect the
+minimum — Grocy's own `stock_missing_products` view counts them as
+missing — so the check runs against the unopened remainder: the rows
+above consume the opened lots first (Grocy's consumption order,
+`stock_next_use`: opened first), and with no rows the top-up is exactly
+Grocy's `amount_missing`. The rows keep counting every lot — opened
+stock is still on the shelf for the recipe — and the screen's
+`available` is unchanged. The loop walks the window's products plus every other active
 product with a non-zero `min_stock_amount` (Grocy's stock overview
 hides inactive products, and so does this list): a product below its
 minimum that the plan never mentions tops up the same way — its counted
@@ -1274,14 +1282,18 @@ documented in [`Development.md`](Development.md)):
   "Manage API keys";
 - `ci/seed-grocy.sh` — a deterministic seed (units, locations,
   products, conversions, stock lots, chores, meal plan, shopping
-  list) that the suites assert against: nine products (Apple, Milk,
+  list) that the suites assert against: ten products (Apple, Milk,
   Butter + the sub product Kerrygold Butter, Egg, Dried mushrooms,
   Waxy potatoes + the sub products Ratte potatoes and Potato bags
-  500g); Apple with one expired lot and one fresh lot, Milk with one
-  fresh lot, the Waxy sub products stocked (300 g + 1 pack — the bags
-  lot carrying a note the meal plan screen lists) and Kerrygold Butter
-  with 50 g, Egg, Dried mushrooms and the Waxy parent deliberately
-  without stock; 4 chores (one due today, one overdue, one not due yet,
+  500g, Sea salt); Apple with one expired lot and one fresh lot, Milk
+  with one fresh lot, the Waxy sub products stocked (300 g + 1 pack —
+  the bags lot carrying a note the meal plan screen lists), Kerrygold
+  Butter with 50 g, Sea salt with one opened lot (250 g) and one
+  unopened (300 g) against its 400 g minimum and the
+  `treat_opened_as_out_of_stock` flag on — the Shortfall screen's
+  top-up is 100 g, the opened lot protecting nothing — and Egg, Dried
+  mushrooms and the Waxy parent deliberately without stock; 4 chores
+  (one due today, one overdue, one not due yet,
   one manually tracked); the meal plan screen's fixtures: one recipe
   ("Oat porridge", 2 base servings: Milk 1 l + Butter 200 g + Dried
   mushrooms 1 cup, the last in a unit without a conversion into the

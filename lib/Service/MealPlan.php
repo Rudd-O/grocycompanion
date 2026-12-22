@@ -219,10 +219,15 @@ final class MealPlan {
      * cell's servings parenthetical, so the note — part of the match
      * key — survives a plan entry's servings being edited (the entry's
      * note in quotes when it carries one) — zeroing X. After
-     * the rows, a non-zero `min_stock_amount` above X adds one more
-     * part for `min_stock_amount − X` with the note "Needed for
-     * minimum stock". The loop walks the products the plan window
-     * requires plus every other active product with a non-zero
+     * the rows, a non-zero `min_stock_amount` above the minimum
+     * check's stock adds one more part with the note "Needed for
+     * minimum stock" — the check runs against X, or against the
+     * unopened remainder when the product's Grocy flag treats opened
+     * stock as out of stock (the rows consume the opened lots first,
+     * Grocy's consumption order, so with no rows the top-up is
+     * Grocy's own amount_missing; the rows keep counting every lot).
+     * The loop walks the products the plan window requires plus
+     * every other active product with a non-zero
      * `min_stock_amount` — a product below its minimum that the plan
      * never mentions still tops up (its counted stock, the own lots
      * and the active direct sub products' lots, decides; no row
@@ -258,7 +263,7 @@ final class MealPlan {
      * @param array<int, array<string, mixed>> $recipes         /api/objects/recipes
      * @param array<int, array<string, mixed>> $recipePositions /api/objects/recipes_pos
      * @param array<int, array<string, mixed>> $recipeNestings  /api/objects/recipes_nestings
-     * @param array<int, array<string, mixed>> $products        /api/objects/products (carries min_stock_amount, qu_id_purchase)
+     * @param array<int, array<string, mixed>> $products        /api/objects/products (carries min_stock_amount, qu_id_purchase, treat_opened_as_out_of_stock)
      * @param array<int, array<string, mixed>> $quantityUnits   /api/objects/quantity_units
      * @param array<int, array<string, mixed>> $conversions     /api/objects/quantity_unit_conversions_resolved
      * @param array<string, array<int, array<string, mixed>>> $stockEntries product id → /api/stock/products/{id}/entries?include_sub_products=true
@@ -393,14 +398,22 @@ final class MealPlan {
 
             // X: the counted stock — the screen's "available" total.
             // (The rows' amounts arrive as the API's exact strings or
-            // as numbers; parse them like the lots() rule does.)
+            // as numbers; parse them like the lots() rule does.) The
+            // opened rows are summed apart as well: a product whose
+            // Grocy flag treats opened stock as out of stock protects
+            // its minimum with the unopened rows only (below).
             $x = '0';
+            $openedStart = '0';
             foreach (self::stockRows($stockEntries[$productId] ?? [], $product, $productsById, $subsByParent, $factors, $amountDecimals) as $row) {
                 $rowAmount = Decimal::parseQuantity($row['amount'] ?? null);
                 if ($rowAmount !== null) {
                     $x = bcadd($x, $rowAmount, 20);
+                    if (self::flagOn($row['open'] ?? null)) {
+                        $openedStart = bcadd($openedStart, $rowAmount, 20);
+                    }
                 }
             }
+            $stockStart = $x;
 
             // The parts: one per row driving X negative (noted after
             // the row, X zeroed after it), then the minimum-stock
@@ -432,9 +445,28 @@ final class MealPlan {
                 $x = '0';
             }
 
+            // The minimum check's stock: with Grocy's "treat opened as
+            // out of stock" flag on, the opened lots do not protect the
+            // minimum (Grocy's stock_missing_products counts them as
+            // missing), and the rows consumed the opened lots first
+            // (Grocy's consumption order, stock_next_use: opened
+            // first) — so the check runs against the unopened
+            // remainder, which with no rows is exactly Grocy's
+            // amount_missing. The rows above keep counting every lot:
+            // opened stock is still on the shelf for the recipe.
+            $xMin = $x;
+            if (self::flagOn($product['treat_opened_as_out_of_stock'] ?? null)) {
+                $unopenedStart = bcsub($stockStart, $openedStart, 20);
+                $consumed = bcsub($stockStart, $x, 20);
+                $fromUnopened = bccomp($consumed, $openedStart, 20) > 0 ? bcsub($consumed, $openedStart, 20) : '0';
+                $xMin = bcsub($unopenedStart, $fromUnopened, 20);
+                if (bccomp($xMin, '0', 20) < 0) {
+                    $xMin = '0';
+                }
+            }
             $min = Decimal::parseQuantity($product['min_stock_amount'] ?? 0) ?? '0';
-            if (bccomp($min, '0', 20) !== 0 && bccomp($x, $min, 20) < 0) {
-                $addPart('Needed for minimum stock', self::quantize(bcsub($min, $x, 20), $amountDecimals));
+            if (bccomp($min, '0', 20) !== 0 && bccomp($xMin, $min, 20) < 0) {
+                $addPart('Needed for minimum stock', self::quantize(bcsub($min, $xMin, 20), $amountDecimals));
             }
 
             foreach ($groupOrder as $note) {
@@ -1162,8 +1194,10 @@ final class MealPlan {
      * stock-unit → parent-stock-unit conversion (factor 1 when no
      * conversion exists, as Grocy's stock_current) and quantized to
      * the instance's decimal places; each row is tagged with the
-     * product it comes from (empty for the product's own lots). Rows
-     * with no remaining amount and rows of unknown products never
+     * product it comes from (empty for the product's own lots) and
+     * keeps the endpoint's other fields — `open` among them (the
+     * opened flag shoppingEntries() splits the counted stock by).
+     * Rows with no remaining amount and rows of unknown products never
      * qualify.
      *
      * @param array<int, array<string, mixed>> $entries
