@@ -3,7 +3,7 @@
 Concise change log. Newest first; a few literal lines per entry.
 Updated on every release (see `AGENTS.md` → Releasing).
 
-## Unreleased
+## 1.5.0 (app) — 2026-12-26
 
 - **Bulk import: a settings change reaches the preview without
   reloading the page** — the screen took the Grocy configuration as a
