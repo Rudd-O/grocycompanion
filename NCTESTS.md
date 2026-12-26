@@ -242,12 +242,15 @@ tests/playwright/e2e/
                  #   updates; the second press duplicates nothing); the
                  #   sidebar links to the screen below Meal plan; the
                  #   table restacks into vertical cards on narrow screens
-  import.spec.ts    # (5) preview: plan, masked requests (POST Grocy +
+  import.spec.ts    # (7) preview: plan, masked requests (POST Grocy +
                  #   DELETE queue row), writes nothing; a row without a
                  #   note falls back to "<qty> <unit>" and a duplicate
                  #   (product, location, note) gets " (2)"; preview
                  #   right after typing flushes the debounced autosave
-                 #   and plans the typed rows; import: stock lands in
+                 #   and plans the typed rows; a configuration changed
+                 #   behind the open page reaches the next preview, and
+                 #   a configuration completed in between reaches the
+                 #   re-synced (foreground) page; import: stock lands in
                  #   Grocy, rows leave the queue; validation failure:
                  #   problems listed, nothing imported
 ```
@@ -533,6 +536,18 @@ npx playwright test           # L4
   saves are chained so they reach the server in the order the grid made
   them, and a failed flush surfaces as an error instead of a stale
   plan. Pinned by `import.spec.ts` (preview right after typing).
+- **Settings edits did not reach the preview until the page was left
+  and re-entered** (user-reported): the Bulk import page took the
+  Grocy configuration as a one-shot snapshot when it loaded and never
+  re-read it — the preview action and the needs-config panel were
+  driven by that snapshot, and the re-sync paths (back/forward-cache
+  restore, tab foreground) gated on its stale `hasConfig`, so a
+  configuration completed or corrected in the settings page only showed
+  up after a full reload. Every preview now re-reads the
+  configuration (`GET /config`) before planning — refetching the
+  typeahead data when it changed — and the re-sync paths re-read it
+  before they gate on it. Pinned by the two configuration-freshness
+  tests in `import.spec.ts`.
 
 ## 6. Verification notes
 

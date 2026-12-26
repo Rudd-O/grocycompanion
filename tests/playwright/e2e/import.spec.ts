@@ -11,8 +11,10 @@ import {
 	resetUserState,
 	setQueue,
 	getQueue,
+	saveConfig,
 	grocyStockLog,
 	BASE_URL,
+	GROCY_APP_URL,
 	GROCY_API_KEY,
 } from './helpers'
 
@@ -250,5 +252,63 @@ test.describe('bulk import — preview and import', () => {
 
 		const after = await grocyStockLog()!
 		expect(after, 'nothing may reach Grocy on a validation failure').toEqual(before!)
+	})
+
+	test('configuration changes reach the next preview without a reload', async ({ page }) => {
+		const { row } = await validRow(page)
+		await setQueue(page, [row])
+		await page.goto('/apps/grocycompanion/bulk-import', { waitUntil: 'load' })
+		await previewSettled(page)
+		// The request URLs carry the configured base URL.
+		const requestUrl = page.locator('.grocycompanion__request-url').first()
+		await expect(requestUrl).toContainText(GROCY_APP_URL + '/api/stock/')
+
+		// Change the configuration behind the open page — what the
+		// settings page (or another tab) does, through the app's own API
+		// (the empty key keeps the stored one).
+		const altUrl = GROCY_APP_URL + ':80'
+		await saveConfig(page, altUrl, '')
+
+		// Press Preview requests on the still-open page: the plan must
+		// be built with the new configuration (regression: the page used
+		// to act on the configuration snapshot it loaded with).
+		await page.getByRole('button', { name: /Preview requests/ }).click()
+		await expect(requestUrl).toContainText(altUrl + '/api/stock/', { timeout: 20_000 })
+	})
+
+	test('the page re-syncs its configuration when the tab returns to the foreground', async ({
+		page,
+	}) => {
+		// Load with an incomplete configuration (no base URL): the
+		// needs-config panel, no preview action.
+		await resetUserState(page)
+		const { row } = await validRow(page)
+		await saveConfig(page, '')
+		await setQueue(page, [row])
+		await page.goto('/apps/grocycompanion/bulk-import', { waitUntil: 'load' })
+		await expect(page.locator('.grocycompanion__needs-config')).toBeVisible()
+		await expect(page.getByRole('button', { name: 'Preview requests' })).toHaveCount(0)
+
+		// Complete the configuration behind the page, then bring the page
+		// to the foreground — the path a back/forward-cache restore takes
+		// (regression: the re-sync used to act on the snapshot the page
+		// loaded with, so a configuration completed in between only
+		// showed up after a full reload).
+		await saveConfig(page, GROCY_APP_URL, GROCY_API_KEY)
+		await page.evaluate(() => {
+			Object.defineProperty(document, 'visibilityState', {
+				value: 'visible',
+				configurable: true,
+			})
+			document.dispatchEvent(new Event('visibilitychange'))
+		})
+
+		// The page shows the configured state and previews — no reload.
+		await expect(page.getByRole('button', { name: 'Preview requests' })).toBeVisible({
+			timeout: 20_000,
+		})
+		await expect(
+			page.locator('.grocycompanion__request-url').first(),
+		).toContainText(GROCY_APP_URL + '/api/stock/', { timeout: 20_000 })
 	})
 })

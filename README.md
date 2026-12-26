@@ -215,6 +215,13 @@ is fully usable in the meantime (the typeahead waits for Grocy's
 reference data); the Overview and the Meal plan show their
 configuration-needed state instead of data.
 
+Changing a value takes effect without reloading an open screen: the
+Bulk import screen re-reads the configuration before every **Preview
+requests** run (and when the tab comes back to the foreground), so a
+corrected URL or key shows up in the next preview — and a configuration
+completed in the settings page turns the screen's needs-config state
+into the preview on its own.
+
 ## Development
 
 Development (building the front end, packaging, the test suites,

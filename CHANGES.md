@@ -5,6 +5,17 @@ Updated on every release (see `AGENTS.md` → Releasing).
 
 ## Unreleased
 
+- **Bulk import: a settings change reaches the preview without
+  reloading the page** — the screen took the Grocy configuration as a
+  one-shot snapshot at load: editing or completing it in the personal
+  settings left the preview action and the needs-config panel driven by
+  the stale snapshot, and the re-sync paths (back/forward-cache
+  restore, tab foreground) gated on its stale `hasConfig`, so the
+  correct preview only showed up after leaving the page and returning.
+  Every preview now re-reads the configuration (`GET /config`) before
+  planning — refetching the typeahead data when it changed — and the
+  re-sync paths re-read it before they gate on it. Spec §4.3, the
+  README, NCTESTS and two new E2E tests (`import.spec.ts`) say so.
 - **Shortfall: opened stock no longer protects the minimum** — when a
   product has Grocy's "Treat opened as out of stock" flag on, the
   minimum-stock top-up is computed against the unopened lots: the

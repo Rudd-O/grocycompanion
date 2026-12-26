@@ -366,6 +366,13 @@ Endpoints (all under `/apps/grocycompanion/`):
   configuration, it runs the full pipeline (queue read, real Grocy
   reference fetch, full validation) and renders the result on screen
   (§7); nothing is written. The **"Preview requests"** button re-runs it.
+  Every preview (the auto-preview and the button alike) **re-reads the
+  configuration first** (`GET /config`): the page's copy of the
+  configuration is otherwise a snapshot taken when it loaded, and a
+  configuration changed behind the page's back (the settings page,
+  another tab or window) would not otherwise show up until a reload.
+  When the configuration changed, the typeahead data is refetched as
+  well — it belongs to the previously configured Grocy.
   Both the auto-preview and the button **flush the grid's pending
   autosave first** (the debounced `POST /rows` of §4.2, plus any save
   already in flight): the plan is built from the queue as the server has
@@ -401,7 +408,10 @@ Endpoints (all under `/apps/grocycompanion/`):
     tab/window re-previews and re-reads the queue immediately.
   - On a back/forward-cache restore (`pageshow` with `persisted`) and
     when the tab returns to the foreground (`visibilitychange`), the page
-    re-previews quietly.
+    re-previews quietly. These re-sync paths **re-read the configuration
+    before they gate on it**: a configuration completed or corrected in
+    the settings page in between takes effect on the restored page — the
+    needs-config panel gives way to the preview — without a full reload.
 - **Configuration-needed message** — shown on the Bulk import screen
   while a Grocy value (base URL / API key) is missing: it names exactly
   which value(s) are still missing and points to the settings page.

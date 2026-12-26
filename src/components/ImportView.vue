@@ -63,6 +63,35 @@ let saveError = null
 const hasConfig = computed(() =>
 	config.value.grocy_base_url !== '' && config.value.has_api_key === true)
 
+/**
+ * Re-read the configuration from the server. The page's copy is a
+ * snapshot taken when it loaded; the settings can change behind the
+ * page's back (the settings page, another tab or window). Every path
+ * that re-syncs the page (the preview action, the tab-foreground and
+ * back/forward-cache re-checks) refreshes it first, so a completed or
+ * corrected configuration takes effect without a full reload. When the
+ * configuration changed, the typeahead data is refetched as well — it
+ * belongs to the previously configured Grocy.
+ */
+async function refreshConfig() {
+	try {
+		const data = await api.getConfig()
+		const next = {
+			grocy_base_url: data.grocy_base_url ?? '',
+			has_api_key: data.has_api_key === true,
+		}
+		const changed = next.grocy_base_url !== config.value.grocy_base_url
+			|| next.has_api_key !== config.value.has_api_key
+		config.value = next
+		if (changed) {
+			fetchReference()
+		}
+	} catch {
+		// The last known configuration stays; the preview's own request
+		// surfaces any real problem.
+	}
+}
+
 // --- Grid autosave ----------------------------------------------------------
 
 /**
@@ -159,6 +188,10 @@ async function doPreview() {
 	busy.value = 'preview'
 	result.value = null
 	try {
+		// The configuration can have changed behind the page's back:
+		// re-read it, so the preview action and the needs-config panel
+		// match the server's configuration.
+		await refreshConfig()
 		// The plan is built from the queue as the server has it: the rows
 		// on screen must have landed there first — the autosave is
 		// debounced, so right after typing it is still pending.
@@ -328,6 +361,12 @@ function announceImportFinished() {
 }
 
 async function onOtherImportFinished() {
+	// Re-read the configuration before the guard: a page restored from
+	// the back/forward cache, or left open across a settings change, must
+	// not act on the snapshot it loaded with — a configuration completed
+	// or corrected in between has to take effect here, not only after a
+	// full reload.
+	await refreshConfig()
 	if (!hasConfig.value || busy.value !== null) {
 		return
 	}
